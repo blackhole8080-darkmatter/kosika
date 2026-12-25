@@ -1,0 +1,1020 @@
+// Kosika imagines. Not a gallery of presets: a way of having ideas and being hard to please.
+//
+// Fiction takes things that are real and joins them in a way that is not. So an idea here is a
+// host (an elephant), a gift from something far away from it (a forest), a stuff it is made of
+// (the night), a place, a light and a feeling. The more the two halves have nothing to do with
+// each other, the bolder the idea. For abstract work there is no thing at all: two feelings are
+// blended, and the blend decides the shapes, the pull between them and how the brush moves.
+//
+//   im_dream(ask)     many ideas at once, none like the pictures already made
+//   im_scene(idea)    one idea as a whole scene: body, place, light, colours, brush
+//   im_judge(looks)   reads what the eye measured in every sketch; keeps what is well made AND new
+//   im_breed(ask)     the next round: children of the kept ideas, changed, crossed, or pushed too far
+//   im_portrait(ask)  ways to paint one real person from a photograph, likeness kept
+//
+// software/imagine.mjs runs the rounds and software/imagine.js paints. No model, no picture bank.
+// Honest limits: the judge measures contrast, focus, balance and difference. It cannot tell whether
+// a picture moves anybody. A person has the last word, and their choice can be fed back as `liked`.
+
+export [ImIdea, ImIdeas, ImAsk, ImScene, ImSkin, ImRow, ImSun, ImCamera, ImPlace, ImWeather, ImHand, ImField, ImForm, ImSeen, ImLook, ImJudgeAsk, ImVerdict, ImVerdicts, ImBreedAsk, ImFaceAsk, ImFace, ImFaces, ImGrade, im_dream, im_scene, im_judge, im_breed, im_portrait, im_far, im_problems, im_words]
+
+record ImIdea { id: Text seed: Number kind: Text host: Text gift: Text stuff: Text place: Text light: Text air: Text genes: Number[] from: Text title: Text words: Text }
+record ImIdeas { ideas: ImIdea[] }
+record ImAsk { seed: Number count: Number kind: Text about: Text seen: ImSeen[] }
+record ImSkin { kind: Text base: Number[] deep: Number[] glow: Number[] scale: Number }
+record ImRow { kind: Text scale: Number height: Number near: Number }
+record ImSun { x: Number y: Number r: Number glow: Number kind: Text }
+record ImCamera { eye: Number[] aim: Number[] fov: Number near: Number }
+record ImPlace { front: Text cloud: Number stars: Number haze: Number veil: Number ripple: Number rows: ImRow[] }
+record ImWeather { kind: Text amount: Number lean: Number }
+record ImHand { big: Number small: Number length: Number bristle: Number relief: Number loose: Number colour: Number cover: Number along: Text ground: Number[] }
+record ImField { wells: Number[][] drift: Number[] unrest: Number scale: Number warp: Number fall: Number }
+record ImForm { kind: Text x: Number y: Number w: Number h: Number turn: Number colour: Number[] other: Number[] soft: Number strength: Number n: Number detail: Number light: Bool free: Bool }
+record ImScene { kind: Text seed: Number title: Text words: Text wide: Number colours: Number[]{} sun: ImSun light: Number[] camera: ImCamera place: ImPlace skins: ImSkin[] bones: Number[][] weather: ImWeather hand: ImHand field: ImField forms: ImForm[] }
+
+// What the eye saw in one sketch (KosikaImagine.look), and what is remembered of older pictures.
+record ImLook { id: Text kind: Text parts: Text[] grid: Number[] hues: Number[] light: Number spread: Number chroma: Number area: Number cut: Number clear: Number focus: Number at_x: Number at_y: Number busy: Number }
+record ImSeen { id: Text title: Text parts: Text[] grid: Number[] hues: Number[] liked: Bool }
+record ImJudgeAsk { looks: ImLook[] seen: ImSeen[] keep: Number }
+record ImVerdict { id: Text craft: Number fresh: Number score: Number kept: Bool why: Text }
+record ImVerdicts { verdicts: ImVerdict[] kept: Text[] }
+record ImBreedAsk { ideas: ImIdea[] count: Number seed: Number round: Number }
+
+// ---------------------------------------------------------------- chance, the same every time
+
+fn im_r(seed: Number, k: Number) -> Number {
+  let a = ((seed % 2147483647) * 16807 + k * 7368787 + 12345) % 2147483647
+  let b = (a * 48271 + k * 1299709) % 2147483647
+  return ((b * 16807 + 11) % 2147483647) / 2147483647
+}
+fn im_pick(from: Text[], seed: Number, k: Number) -> Text { return from[(im_r(seed, k) * from.length()).floor().min(from.length() - 1)] }
+
+// ---------------------------------------------------------------- what Kosika knows of the world
+//
+// Each thing has six marks out of ten: weight, wet, wild (10) or made by hand (0), warm, slow, old.
+// Two things are far apart when their marks are.
+
+fn im_marks(name: Text) -> Number[] {
+  return match name {
+    case "stag" { [5, 1, 10, 5, 3, 4] }
+    case "elephant" { [10, 3, 9, 6, 8, 7] }
+    case "whale" { [10, 10, 10, 3, 8, 8] }
+    case "crane" { [2, 6, 10, 4, 4, 3] }
+    case "serpent" { [4, 5, 10, 4, 5, 9] }
+    case "tortoise" { [8, 5, 10, 4, 10, 10] }
+    case "jellyfish" { [1, 10, 10, 2, 7, 6] }
+    case "wanderer" { [3, 2, 4, 7, 5, 5] }
+    case "koi" { [3, 10, 8, 5, 4, 4] }
+    case "moth" { [1, 1, 10, 5, 2, 2] }
+    case "forest" { [6, 4, 10, 5, 9, 8] }
+    case "city" { [10, 1, 0, 6, 3, 5] }
+    case "wings" { [1, 1, 9, 5, 1, 3] }
+    case "many arms" { [4, 1, 5, 7, 5, 9] }
+    case "lanterns" { [1, 0, 0, 10, 7, 4] }
+    case "fire" { [0, 0, 9, 10, 0, 10] }
+    case "roots" { [6, 5, 10, 4, 10, 9] }
+    case "a halo" { [1, 0, 3, 8, 10, 10] }
+    case "crystals" { [7, 3, 8, 0, 10, 10] }
+    case "a small moon" { [5, 0, 7, 1, 10, 10] }
+    case "rivers" { [5, 10, 10, 3, 3, 9] }
+    case "antlers" { [4, 1, 10, 5, 5, 5] }
+    case _ { [5, 5, 5, 5, 5, 5] }
+  }
+}
+fn im_hosts() -> Text[] { return ["stag", "elephant", "whale", "crane", "serpent", "tortoise", "jellyfish", "wanderer", "koi", "moth"] }
+fn im_gifts() -> Text[] { return ["forest", "city", "wings", "many arms", "lanterns", "fire", "roots", "a halo", "crystals", "a small moon", "rivers", "antlers"] }
+fn im_stuffs() -> Text[] { return ["night", "bark", "porcelain", "ember", "stone", "gold", "coral", "folk", "glass"] }
+fn im_places() -> Text[] { return ["flood", "clouds", "dunes", "deep", "drowned temple", "forest edge", "high pass", "city edge"] }
+fn im_lights() -> Text[] { return ["moonlight", "dusk", "dawn", "eclipse", "noon mist", "storm", "aurora"] }
+fn im_airs() -> Text[] { return ["sparks", "rain", "petals", "birds", "none"] }
+fn im_feelings() -> Text[] { return ["monsoon", "grief", "festival", "silence", "homesickness", "curiosity", "thunder", "forgiveness", "speed", "first morning", "jealousy", "deep sleep"] }
+
+// How far apart two things are, 0 to 1. The joy of fiction lives in the middle and far range.
+fn im_far(a: Text, b: Text) -> Number {
+  let p = im_marks(a)
+  let q = im_marks(b)
+  var s = 0
+  for i in 0 until 6 { s += (p[i] - q[i]) * (p[i] - q[i]) }
+  return (s.sqrt() / 18).min(1)
+}
+// Some gifts are only a body part the host already has, or cannot be seen on it.
+fn im_fits(host: Text, gift: Text) -> Bool {
+  if gift == "wings" { return not ["crane", "moth", "jellyfish"].contains(host) }
+  if gift == "antlers" { return not ["stag", "jellyfish", "moth"].contains(host) }
+  if gift == "many arms" { return ["wanderer", "elephant", "crane"].contains(host) }
+  if gift == "forest" or gift == "city" { return not ["moth", "crane", "wanderer"].contains(host) }
+  if gift == "roots" { return not ["whale", "koi", "serpent"].contains(host) }
+  return true
+}
+
+// ---------------------------------------------------------------- having ideas
+
+fn im_name_host(h: Text) -> Text { return h.slice(0, 1).upper() + h.slice(1, h.length()) }
+fn im_stuff_words(s: Text) -> Text {
+  return match s {
+    case "night" { "the night sky" }
+    case "bark" { "living bark" }
+    case "porcelain" { "porcelain mended with gold" }
+    case "ember" { "cooling lava" }
+    case "stone" { "mossy stone" }
+    case "gold" { "beaten gold" }
+    case "coral" { "coral" }
+    case "folk" { "painted festival cloth" }
+    case _ { "clear glass" }
+  }
+}
+fn im_gift_words(g: Text) -> Text {
+  return match g {
+    case "forest" { "carries a forest on its back" }
+    case "city" { "carries a city on its back" }
+    case "wings" { "has grown wings" }
+    case "many arms" { "has more arms than it can count" }
+    case "lanterns" { "is hung with lanterns" }
+    case "fire" { "burns and is not hurt" }
+    case "roots" { "is rooted to the ground" }
+    case "a halo" { "wears a ring of light" }
+    case "crystals" { "grows crystals" }
+    case "a small moon" { "keeps a small moon" }
+    case "rivers" { "pours rivers from its sides" }
+    case _ { "wears a crown of flowering antlers" }
+  }
+}
+fn im_place_words(p: Text) -> Text {
+  return match p {
+    case "flood" { "on a still flood" }
+    case "clouds" { "above a sea of cloud" }
+    case "dunes" { "in an empty desert" }
+    case "deep" { "where there is no ground" }
+    case "drowned temple" { "in a drowned temple" }
+    case "forest edge" { "at the edge of a forest" }
+    case "high pass" { "in a high mountain pass" }
+    case _ { "outside a sleeping city" }
+  }
+}
+fn im_light_words(l: Text) -> Text {
+  return match l {
+    case "moonlight" { "by moonlight" }
+    case "dusk" { "at dusk" }
+    case "dawn" { "at dawn" }
+    case "eclipse" { "under an eclipse" }
+    case "noon mist" { "in white mist" }
+    case "storm" { "before a storm" }
+    case _ { "under green northern light" }
+  }
+}
+fn im_title(host: Text, gift: Text, seed: Number) -> Text {
+  let h = im_name_host(host)
+  let tail = match gift {
+    case "forest" { ["Who Kept the Forest", "and the Walking Wood"] }
+    case "city" { ["Who Carried the City", "and Its Nine Hundred Windows"] }
+    case "wings" { ["Who Learned to Leave", "Before the First Flight"] }
+    case "many arms" { ["of Many Hands", "Who Could Hold Everything"] }
+    case "lanterns" { ["of the Lantern Road", "Who Lit the Way Home"] }
+    case "fire" { ["Who Would Not Burn", "at the End of Winter"] }
+    case "roots" { ["Who Stayed", "Under the Ground and Over It"] }
+    case "a halo" { ["Nobody Prayed To", "at the Centre of the Ring"] }
+    case "crystals" { ["of the Cold Mine", "Who Slept Ten Thousand Years"] }
+    case "a small moon" { ["Who Stole the Moon", "and the Borrowed Moon"] }
+    case "rivers" { ["Where Rivers Begin", "Who Cried the Sea"] }
+    case _ { ["of the Flowering Crown", "in Its Second Spring"] }
+  }
+  return "The " + h + " " + im_pick(tail, seed, 91)
+}
+fn im_words(i: ImIdea) -> Text {
+  if i.kind == "abstract" { return f"{i.host} and {i.gift}, as one feeling" }
+  let a = if i.host == "elephant" { "an" } else { "a" }
+  return f"What if {a} {i.host} {im_gift_words(i.gift)}, and was made of {im_stuff_words(i.stuff)}, {im_place_words(i.place)} {im_light_words(i.light)}?"
+}
+fn im_idea(seed: Number, kind: Text, host: Text, gift: Text, stuff: Text, place: Text, light: Text, air: Text, genes: Number[], from: Text) -> ImIdea {
+  let title = if kind == "abstract" { im_name_host(host) + ", " + im_pick(["After", "Folded Into", "Remembering", "Without", "Turning To"], seed, 92) + " " + im_name_host(gift) } else { im_title(host, gift, seed) }
+  let o = {id: "i" + seed.to_text(), seed: seed, kind: kind, host: host, gift: gift, stuff: stuff, place: place, light: light, air: air, genes: genes, from: from, title: title, words: ""}
+  return {id: o.id, seed: seed, kind: kind, host: host, gift: gift, stuff: stuff, place: place, light: light, air: air, genes: genes, from: from, title: title, words: im_words(o)}
+}
+fn im_genes(seed: Number) -> Number[] { return for k in 0 until 18 { im_r(seed, 200 + k) } }
+
+fn im_one(seed: Number, kind: Text, about: Text) -> ImIdea {
+  let abstract = kind == "abstract"
+  let hosts = if abstract { im_feelings() } else { im_hosts() }
+  var host = im_pick(hosts, seed, 1)
+  let asked = about.lower()
+  if asked != "" { for h in hosts where asked.contains(h) { host = h } }
+  // of five chance gifts, take one that is far away but still fits; the odd idea takes the farthest
+  var gift = ""
+  var best = 0 - 1
+  let want = 0.55 + 0.4 * im_r(seed, 2)
+  for k in 0 until 5 {
+    let g = im_pick(if abstract { im_feelings() } else { im_gifts() }, seed, 10 + k)
+    let good = g != host and (abstract or im_fits(host, g))
+    let v = if not good { 0 - 1 } else if abstract { im_r(seed, 30 + k) } else { 1 - (im_far(host, g) - want).abs() }
+    if v > best {
+      best = v
+      gift = g
+    }
+  }
+  if not abstract and asked != "" { for g in im_gifts() where asked.contains(g) and im_fits(host, g) { gift = g } }
+  if gift == "" { gift = if abstract { "silence" } else { "a halo" } }
+  return im_idea(seed, kind, host, gift, im_pick(im_stuffs(), seed, 3), im_pick(im_places(), seed, 4), im_pick(im_lights(), seed, 5), im_pick(im_airs(), seed, 6), im_genes(seed), "")
+}
+fn im_parts(i: ImIdea) -> Text[] { return [i.host, i.gift, i.stuff, i.place, i.light] }
+fn im_shared(a: Text[], b: Text[]) -> Number {
+  var n = 0
+  for i in 0 until a.length().min(b.length()) { n += if a[i] == b[i] { if i < 2 { 1.5 } else { 0.7 } } else { 0 } }
+  return n / 5.1
+}
+
+// Many ideas, each refused if it repeats another one here or a picture already made.
+fn im_ideas(ask: ImAsk) -> ImIdeas {
+  // one run may make 10,000 calls, so what is compared often is looked up, not worked out again
+  var out: ImIdea[] = []
+  var had: Number{} = {}
+  for s in ask.seen { if s.parts.length() > 1 { had[s.parts[0] + "+" + s.parts[1]] = 1 } }
+  // what a person liked comes back: one idea in four keeps half of a liked picture and changes the rest
+  let liked = for s in ask.seen where s.liked and s.parts.length() > 1 { s }
+  var used: Number{} = {}
+  var tries = 0
+  while out.length() < ask.count and tries < ask.count * 6 {
+    let kind = if ask.kind == "any" { if tries % 3 == 2 { "abstract" } else { "being" } } else { ask.kind }
+    let idea = im_one((ask.seed * 7919 + tries * 104729) % 2147483000 + 1, kind, if liked.length() > 0 and tries % 4 == 1 and ask.about == "" { liked[(tries / 4).floor() % liked.length()].parts[(tries / 4).floor() % 2] } else { ask.about })
+    let pair = idea.host + "+" + idea.gift
+    // no thing, gift or stuff may crowd the page, unless there is no other way to fill it
+    let crowd = used.get(idea.host).or(0) + used.get(idea.gift).or(0) + used.get(idea.stuff + idea.light).or(0)
+    if not had.has(pair) and crowd <= 2 + (tries / 5).floor() {
+      had[pair] = 1
+      used[idea.host] = used.get(idea.host).or(0) + 1
+      used[idea.gift] = used.get(idea.gift).or(0) + 1
+      used[idea.stuff + idea.light] = used.get(idea.stuff + idea.light).or(0) + 1
+      out = out.append(idea)
+    }
+    tries += 1
+  }
+  return {ideas: out}
+}
+workflow im_dream(ask: ImAsk) -> ImIdeas {
+  out = im_ideas(ask)
+}
+
+// ---------------------------------------------------------------- building a body
+
+fn im_chain(pts: Number[][], mat: Number, melt: Number) -> Number[][] {
+  var out: Number[][] = []
+  for i in 0 until pts.length() - 1 {
+    let a = pts[i]
+    let b = pts[i + 1]
+    out = out.append([a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3], mat, melt])
+  }
+  return out
+}
+// A thin sheet (a wing, a fin, an ear, a cape) between a root and a row of tips.
+fn im_sheet(root: Number[], tips: Number[][], thick: Number, mat: Number) -> Number[][] {
+  var out: Number[][] = []
+  for i in 0 until tips.length() - 1 {
+    let a = tips[i]
+    let b = tips[i + 1]
+    out = out.append([root[0], root[1], root[2], thick, a[0], a[1], a[2], thick, mat, 0.03, b[0], b[1], b[2]])
+  }
+  return out
+}
+// One feather: narrow at the root, widest two thirds along, ending in a point. deg is its lie, in the
+// picture's plane; out is how far its tip stands away from the body.
+fn im_feather(p: Number[], deg: Number, l: Number, wide: Number, out: Number, mat: Number) -> Number[][] {
+  let c = deg.cos()
+  let s = deg.sin()
+  let k = 0.66 * l
+  let a = [p[0] + k * c - wide * s, p[1] + k * s + wide * c, p[2] + out * 0.7]
+  let b = [p[0] + k * c + wide * s, p[1] + k * s - wide * c, p[2] + out * 0.72]
+  return [[p[0], p[1], p[2], 0.011, a[0], a[1], a[2], 0.011, mat, 0.02, b[0], b[1], b[2]], [p[0] + l * (deg - 3).cos(), p[1] + l * (deg - 3).sin(), p[2] + out, 0.009, a[0], a[1], a[2], 0.009, mat, 0.02, b[0], b[1], b[2]]]
+}
+fn im_wing(p: Number[], from: Number, spread: Number, size: Number, inner: Number, outer: Number) -> Number[][] {
+  var o: Number[][] = []
+  for i in 0 until 13 {
+    let t = i / 12
+    let l = size * (0.62 + 0.75 * (22 + 118 * t).sin())
+    o = o.concat(im_feather([p[0] + 0.02 * i, p[1], p[2]], from + spread * t, l, 0.05 + 0.035 * size, 0.42 + 0.02 * i, outer))
+  }
+  for i in 0 until 9 {
+    let t = i / 8
+    o = o.concat(im_feather([p[0] + 0.02 * i, p[1], p[2] - 0.03], from + 4 + spread * t * 0.96, size * (0.42 + 0.28 * (22 + 118 * t).sin()), 0.06 + 0.03 * size, 0.2, inner))
+  }
+  return o
+}
+fn im_mirror(o: Number[][]) -> Number[][] { return for b in o { if b.length() > 10 { [b[0], b[1], 0 - b[2], b[3], b[4], b[5], 0 - b[6], b[7], b[8], b[9], b[10], b[11], 0 - b[12]] } else { [b[0], b[1], 0 - b[2], b[3], b[4], b[5], 0 - b[6], b[7], b[8], b[9]] } } }
+fn im_sheets(root: Number[], tips: Number[][], thick: Number, mat: Number) -> Number[][] {
+  return im_sheet(root, tips, thick, mat).concat(im_sheet([root[0], root[1], 0 - root[2]], for p in tips { [p[0], p[1], 0 - p[2]] }, thick, mat))
+}
+fn im_both(pts: Number[][], mat: Number, melt: Number) -> Number[][] {
+  let other = for p in pts { [p[0], p[1], 0 - p[2], p[3]] }
+  return im_chain(pts, mat, melt).concat(im_chain(other, mat, melt))
+}
+
+record ImBody { bones: Number[][] head: Number[] crown: Number[] back: Number[][] side: Number[] low: Number[][] }
+
+// Every host is drawn facing left, about two units tall, standing on zero. g bends its proportions.
+fn im_body(host: Text, g: Number[], seed: Number) -> ImBody {
+  let long = 0.82 + 0.45 * g[0]
+  let slim = 0.85 + 0.3 * g[1]
+  let lift = g[2] - 0.5
+  var b: Number[][] = []
+  if host == "stag" {
+    let hy = 2.05 * long.max(0.95) + lift * 0.5
+    b = im_chain([[0.78, 1.3, 0, 0.25], [0.35, 1.24, 0, 0.24], [0 - 0.1, 1.24, 0, 0.27], [0 - 0.5, 1.34, 0, 0.29], [0 - 0.78, 1.66, 0, 0.17], [0 - 0.95, hy, 0, 0.13]], 0, 0.16)
+      .concat(im_chain([[0 - 0.95, hy, 0, 0.14], [0 - 1.18, hy - 0.08, 0, 0.09], [0 - 1.36, hy - 0.17, 0, 0.055]], 0, 0.06))
+      .concat(im_both([[0 - 0.5, 1.15, 0.15, 0.13], [0 - 0.55 - lift * 0.4, 0.66, 0.16, 0.065], [0 - 0.5, 0.34, 0.16, 0.04], [0 - 0.52, 0.12, 0.16, 0.036], [0 - 0.56, 0.02, 0.16, 0.052]], 0, 0.07))
+      .concat(im_both([[0.72, 1.2, 0.15, 0.18], [0.74, 0.76, 0.17, 0.085], [0.95, 0.46, 0.17, 0.045], [0.86, 0.12, 0.17, 0.036], [0.81, 0.02, 0.17, 0.052]], 0, 0.08))
+      .concat(im_both([[0 - 0.9, hy + 0.1, 0.09, 0.035], [0 - 0.78, hy + 0.2, 0.22, 0.045], [0 - 0.7, hy + 0.26, 0.31, 0.012]], 0, 0.03))
+      .concat(im_chain([[0.98, 1.38, 0, 0.07], [1.12, 1.22, 0, 0.03]], 0, 0.05))
+      .concat(im_both([[0 - 1.06, hy + 0.0, 0.105, 0.022], [0 - 1.07, hy, 0.108, 0.02]], 2, 0.005))
+    return {bones: b, head: [0 - 1.0, hy, 0], crown: [0 - 0.93, hy + 0.1, 0], back: [[0 - 0.45, 1.6, 0], [0 - 0.1, 1.49, 0], [0.3, 1.46, 0], [0.7, 1.52, 0]], side: [0 - 0.35, 1.5, 0.2], low: [[0 - 0.2, 1.0, 0.2], [0.3, 1.0, 0.2]]}
+  }
+  if host == "elephant" {
+    let c = 0.6 * lift
+    b = im_chain([[0.95, 1.35, 0, 0.46], [0.4, 1.5, 0, 0.54], [0 - 0.2, 1.5, 0, 0.52], [0 - 0.7, 1.72, 0, 0.36], [0 - 1.0, 1.75, 0, 0.31]], 0, 0.22)
+      .concat(im_chain([[0 - 1.18, 1.58, 0, 0.2], [0 - 1.42, 1.22, 0, 0.145], [0 - 1.5, 0.8, 0, 0.11], [0 - 1.46, 0.45, 0, 0.085], [0 - 1.6, 0.22 + c.max(0), 0, 0.07], [0 - 1.82, 0.28 + c.max(0), 0, 0.055]], 0, 0.12))
+      .concat(im_both([[0 - 0.3, 1.2, 0.27, 0.25], [0 - 0.33, 0.6, 0.29, 0.17], [0 - 0.33, 0.1, 0.29, 0.18]], 0, 0.12))
+      .concat(im_both([[0.95, 1.1, 0.26, 0.28], [0.9, 0.6, 0.28, 0.18], [1.0, 0.1, 0.28, 0.185]], 0, 0.12))
+      .concat(im_both([[0 - 1.18, 1.42, 0.17, 0.055], [0 - 1.45, 1.12, 0.24, 0.045], [0 - 1.76, 1.1, 0.24, 0.012]], 1, 0.02))
+      .concat(im_sheets([0 - 0.82, 1.78, 0.3], [[0 - 0.85, 2.1, 0.42], [0 - 0.62, 2.2, 0.6], [0 - 0.36, 2.06, 0.72], [0 - 0.26, 1.76, 0.74], [0 - 0.34, 1.42, 0.68], [0 - 0.56, 1.14, 0.56], [0 - 0.76, 1.3, 0.44]], 0.026, 0))
+      .concat(im_chain([[1.38, 1.5, 0, 0.05], [1.5, 1.0, 0, 0.03], [1.48, 0.75, 0, 0.05]], 0, 0.04))
+      .concat(im_both([[0 - 1.17, 1.78, 0.235, 0.03], [0 - 1.18, 1.78, 0.24, 0.028]], 2, 0.005))
+    return {bones: b, head: [0 - 1.0, 1.85, 0], crown: [0 - 0.92, 2.06, 0], back: [[0 - 0.35, 2.0, 0], [0.05, 2.02, 0], [0.45, 2.02, 0], [0.85, 1.86, 0]], side: [0 - 0.1, 1.85, 0.3], low: [[0, 1.0, 0.4], [0.5, 1.0, 0.4]]}
+  }
+  if host == "whale" or host == "koi" {
+    let k = host == "koi"
+    let y = 1.75
+    let up = 0.25 + 0.5 * g[2]
+    let r = (if k { 0.42 } else { 0.5 }) * slim
+    b = im_chain([[0 - 1.45 * long, y - 0.02, 0, r * 0.42], [0 - 1.0 * long, y, 0, r * 0.82], [0 - 0.35, y + 0.04, 0, r], [0.35, y + 0.05, 0, r * 0.86], [0.95 * long, y + 0.12 * up, 0, r * 0.45], [1.5 * long, y + 0.5 * up, 0.05, r * 0.16]], 0, 0.24)
+    let tx = 1.5 * long
+    let ty = y + 0.5 * up
+    if k {
+      let fan = 0.85 + 0.35 * g[5]
+      b = b.concat(im_sheet([tx - 0.12, ty, 0.03], for i in 0 to 8 { [tx + fan * (0.75 + 0.3 * ((i * 45).cos().abs())) * (i * 15 - 34).cos(), ty + fan * 1.05 * (i * 15 - 34).sin() + 0.1, 0.05 + 0.18 * (i * 70).sin()] }, 0.014, 1))
+        .concat(im_sheet([0 - 0.1, y + r * 0.7, 0], for i in 0 to 5 { [0 - 0.55 + i * 0.27, y + r + 0.42 - 0.075 * i + 0.05 * (i % 2), 0.06 * (i * 80).sin()] }, 0.014, 1))
+        .concat(im_sheets([0 - 0.78, y - 0.16, 0.24], for i in 0 to 4 { [0 - 0.85 + i * 0.2, y - 0.72 + 0.11 * i, 0.72 - 0.03 * i] }, 0.013, 1))
+        .concat(im_sheets([0.45, y - 0.24, 0.1], for i in 0 to 3 { [0.5 + i * 0.13, y - 0.62 + 0.09 * i, 0.34] }, 0.012, 1))
+      b = b.concat(im_both([[0 - 1.38 * long, y - 0.1, 0.12, 0.022], [0 - 1.6 * long, y - 0.35, 0.22, 0.006]], 1, 0.02))
+    } else {
+      b = b.concat(im_sheets([tx - 0.08, ty, 0], [[tx + 0.18, ty + 0.1, 0.0], [tx + 0.34, ty + 0.16, 0.3], [tx + 0.66, ty + 0.3, 0.78], [tx + 0.2, ty + 0.16, 0.5], [tx - 0.05, ty + 0.02, 0.1]], 0.032, 0))
+        .concat(im_both([[0 - 0.75, y - 0.25, 0.34, 0.13], [0 - 0.52, y - 0.62, 0.72, 0.1], [0 - 0.2, y - 0.9, 0.95, 0.02]], 0, 0.1))
+        .concat(im_chain([[0.72 * long, y + r * 0.62, 0, 0.09], [0.86 * long, y + r * 0.62 + 0.16, 0, 0.02]], 0, 0.08))
+    }
+    b = b.concat(im_both([[0 - 1.12 * long, y - 0.06, r * 0.72, 0.035], [0 - 1.13 * long, y - 0.06, r * 0.73, 0.033]], 2, 0.005))
+    return {bones: b, head: [0 - 1.25 * long, y + 0.15, 0], crown: [0 - 0.95 * long, y + r * 0.78, 0], back: [[0 - 0.75, y + r * 0.9, 0], [0 - 0.3, y + r, 0], [0.1, y + r * 0.95, 0], [0.5, y + r * 0.78, 0]], side: [0 - 0.45, y + 0.2, r * 0.7], low: [[0 - 0.4, y - r * 0.9, 0], [0.1, y - r * 0.85, 0], [0.5, y - r * 0.7, 0]]}
+  }
+  if host == "crane" {
+    let hy = 2.25 + 0.4 * lift
+    b = im_chain([[0.5, 1.22, 0, 0.12], [0.15, 1.32, 0, 0.23], [0 - 0.2, 1.42, 0, 0.21], [0 - 0.42, 1.6, 0, 0.1], [0 - 0.5, 1.8, 0, 0.062], [0 - 0.36, 2.0, 0, 0.055], [0 - 0.36, hy - 0.06, 0, 0.058], [0 - 0.5, hy, 0, 0.082]], 0, 0.1)
+      .concat(im_chain([[0 - 0.54, hy, 0, 0.05], [0 - 0.98, hy - 0.1, 0, 0.008]], 1, 0.02))
+      .concat(im_chain([[0.02, 1.15, 0.08, 0.055], [0 - 0.02, 0.62, 0.08, 0.024], [0 - 0.0, 0.03, 0.08, 0.02]], 1, 0.03))
+      .concat(im_chain([[0.1, 1.15, 0 - 0.08, 0.055], [0.24, 0.72, 0 - 0.08, 0.026], [0.02 - lift * 0.4, 0.5 + lift * 0.4, 0 - 0.08, 0.02]], 1, 0.03))
+      .concat(im_both([[0 - 0.55, hy + 0.02, 0.07, 0.018], [0 - 0.555, hy + 0.02, 0.072, 0.017]], 2, 0.004))
+    let wing = im_wing([0 - 0.12, 1.46, 0.13], 10 + 30 * g[3], 95, 1.0 + 0.15 * long, 0, 1)
+    b = b.concat(wing).concat(im_mirror(wing))
+    return {bones: b, head: [0 - 0.5, hy, 0], crown: [0 - 0.46, hy + 0.07, 0], back: [[0 - 0.1, 1.6, 0], [0.15, 1.53, 0], [0.4, 1.36, 0]], side: [0 - 0.1, 1.5, 0.15], low: [[0.1, 1.1, 0], [0.4, 1.12, 0]]}
+  }
+  if host == "serpent" {
+    var pts: Number[][] = []
+    let n = 26
+    for i in 0 to n {
+      let t = i / n
+      let a = t * (560 + 160 * g[0])
+      let rise = if t > 0.62 { (t - 0.62) / 0.38 } else { 0 }
+      pts = pts.append([1.35 - 1.9 * t + 0.42 * a.sin() * (1 - rise * 0.55), 0.17 + 2.05 * rise * (1 - 0.18 * rise) + 0.1 * (1 - rise) * (a * 0.5).sin().abs(), 0.75 * a.cos() * (1 - rise * 0.85), 0.03 + 0.17 * (t * 172).sin().max(0) * slim + 0.05 * t])
+    }
+    let h = pts[n]
+    b = im_chain(pts, 0, 0.05)
+      .concat(im_chain([[h[0], h[1], h[2], 0.12], [h[0] - 0.2, h[1] + 0.02, h[2] - 0.05, 0.14], [h[0] - 0.46, h[1] - 0.1, h[2] - 0.1, 0.06]], 0, 0.08))
+      .concat(im_chain([[h[0] - 0.24, h[1] + 0.07, h[2] - 0.17, 0.026], [h[0] - 0.25, h[1] + 0.07, h[2] - 0.17, 0.026]], 2, 0.005))
+    b = b.concat(im_sheet([h[0] + 0.03, h[1] - 0.12, h[2] + 0.04], for i in 0 to 12 { [h[0] + 0.05 + (0.44 + 0.07 * (i % 2)) * (i * 19 - 24).cos(), h[1] + 0.04 + (0.56 + 0.07 * (i % 2)) * (i * 19 - 24).sin(), h[2] + 0.08] }, 0.024, 1))
+    return {bones: b, head: [h[0] - 0.15, h[1] + 0.05, h[2]], crown: [h[0] - 0.05, h[1] + 0.14, h[2]], back: [pts[7], pts[11], pts[14], pts[17]], side: [pts[20][0], pts[20][1], pts[20][2] + 0.1], low: [pts[6], pts[10], pts[13]]}
+  }
+  if host == "tortoise" {
+    b = im_chain([[0 - 0.55, 1.0, 0, 0.52], [0, 1.14, 0, 0.66], [0.6, 1.0, 0, 0.52]], 0, 0.3)
+      .concat(im_both([[0 - 0.45, 0.88, 0.36, 0.4], [0.5, 0.88, 0.36, 0.4]], 0, 0.3))
+      .concat(im_chain([[0 - 0.95, 0.8, 0, 0.2], [0 - 1.3, 1.02 + lift * 0.4, 0, 0.15], [0 - 1.58, 1.2 + lift * 0.6, 0, 0.17], [0 - 1.84, 1.12 + lift * 0.6, 0, 0.09]], 1, 0.12))
+      .concat(im_both([[0 - 0.72, 0.7, 0.5, 0.21], [0 - 0.92, 0.35, 0.62, 0.17], [0 - 0.92, 0.08, 0.64, 0.17]], 1, 0.1))
+      .concat(im_both([[0.75, 0.68, 0.48, 0.21], [0.92, 0.34, 0.6, 0.17], [0.95, 0.08, 0.62, 0.16]], 1, 0.1))
+      .concat(im_chain([[1.05, 0.72, 0, 0.12], [1.4, 0.52, 0, 0.02]], 1, 0.08))
+      .concat(im_both([[0 - 1.68, 1.25 + lift * 0.6, 0.135, 0.028], [0 - 1.69, 1.25 + lift * 0.6, 0.14, 0.027]], 2, 0.005))
+    return {bones: b, head: [0 - 1.6, 1.3 + lift * 0.6, 0], crown: [0 - 1.52, 1.36 + lift * 0.6, 0], back: [[0 - 0.45, 1.6, 0], [0 - 0.05, 1.82, 0], [0.3, 1.72, 0], [0.65, 1.52, 0]], side: [0 - 0.4, 1.4, 0.4], low: [[0 - 0.2, 0.6, 0.6], [0.4, 0.6, 0.6]]}
+  }
+  if host == "jellyfish" {
+    let y = 2.3
+    b = im_chain([[0, y + 0.18, 0, 0.42], [0, y - 0.06, 0, 0.6]], 0, 0.3)
+    for i in 0 until 12 {
+      let a = i * 30
+      b = b.concat(im_chain([[0.3 * a.cos(), y, 0.3 * a.sin(), 0.3], [0.62 * a.cos(), y - 0.38, 0.62 * a.sin(), 0.08]], 0, 0.14))
+      let w = 0.25 * im_r(seed, 320 + i)
+      let l = 1.1 + 0.9 * im_r(seed, 340 + i) * long
+      let c = 40 * i
+      b = b.concat(im_chain([[0.56 * a.cos(), y - 0.42, 0.56 * a.sin(), 0.035], [0.5 * a.cos() + 0.14 * c.sin(), y - 0.42 - l * 0.35, 0.5 * a.sin(), 0.026], [0.55 * a.cos() - 0.16 * c.cos(), y - 0.42 - l * 0.7, 0.5 * a.sin() + w, 0.02], [0.5 * a.cos() + 0.2 * c.sin(), y - 0.42 - l, 0.5 * a.sin(), 0.006]], 1, 0.03))
+    }
+    for i in 0 until 4 {
+      let a = i * 90 + 30
+      b = b.concat(im_chain([[0.12 * a.cos(), y - 0.3, 0.12 * a.sin(), 0.14], [0.2 * a.cos(), y - 0.8, 0.2 * a.sin(), 0.12], [0.08 * a.cos(), y - 1.2, 0.1 * a.sin(), 0.09], [0.2 * a.cos(), y - 1.65, 0.12 * a.sin(), 0.02]], 2, 0.1))
+    }
+    return {bones: b, head: [0, y + 0.3, 0], crown: [0, y + 0.55, 0], back: [[0 - 0.36, y + 0.4, 0], [0 - 0.1, y + 0.58, 0], [0.15, y + 0.56, 0], [0.4, y + 0.36, 0]], side: [0 - 0.3, y, 0.4], low: [[0 - 0.3, y - 0.4, 0], [0.3, y - 0.4, 0]]}
+  }
+  if host == "moth" {
+    let y = 1.7
+    b = im_chain([[0, y + 0.42, 0, 0.13], [0, y + 0.22, 0, 0.17], [0, y - 0.05, 0, 0.15], [0, y - 0.5, 0, 0.05]], 0, 0.1)
+    for s in [0 - 1, 1] {
+      let upper = for i in 0 to 11 { [s * (0.06 + (1.02 + 0.62 * long * (i * 11 + 62).sin().abs() - 0.055 * (i % 2)) * (74 - i * 8.6).cos()), y + 0.24 + (0.98 + 0.5 * (92 - i * 8).sin() - 0.05 * (i % 2)) * (74 - i * 8.6).sin(), 0.02 + 0.1 * (i * 33).sin()] }
+      let lower = for i in 0 to 9 { [s * (0.06 + (0.85 + 0.3 * (i * 20).sin() - 0.05 * (i % 2)) * (0 - 14 - i * 7.6).cos()), y + 0.02 + (0.9 + 0.55 * g[5] * (i * 20).sin() - 0.05 * (i % 2)) * (0 - 14 - i * 7.6).sin(), 0.12] }
+      b = b.concat(im_sheet([s * 0.05, y + 0.22, 0.02], upper, 0.016, 0)).concat(im_sheet([s * 0.05, y + 0.02, 0.08], lower, 0.014, 1))
+    }
+    for s in [0 - 1, 1] {
+      b = b.append([0.78 * s, y + 0.55, 0 - 0.1, 0.13, 0.79 * s, y + 0.55, 0 - 0.1, 0.13, 2, 0.02])
+      b = b.concat(im_chain([[0.05 * s, y + 0.5, 0, 0.025], [0.25 * s, y + 0.85, 0 - 0.06, 0.018], [0.5 * s, y + 0.98, 0 - 0.1, 0.03]], 1, 0.02))
+    }
+    return {bones: b, head: [0, y + 0.45, 0], crown: [0, y + 0.52, 0], back: [[0 - 0.5, y + 0.9, 0], [0, y + 0.5, 0], [0.5, y + 0.9, 0]], side: [0 - 0.1, y + 0.2, 0.1], low: [[0 - 0.3, y - 0.6, 0], [0.3, y - 0.6, 0]]}
+  }
+  // the wanderer: a tall robed traveller, seen from the front, with no face of their own
+  let sway = lift * 0.3
+  b = im_chain([[sway * 0.7, 0.05, 0.02, 0.3 * slim], [sway * 0.3, 0.7, 0, 0.24 * slim], [0, 1.2, 0, 0.17], [0, 1.52, 0, 0.19]], 0, 0.1)
+    .concat(im_chain([[0 - 0.22, 1.63, 0.01, 0.085], [0, 1.72, 0, 0.09], [0.22, 1.63, 0.01, 0.085]], 0, 0.08))
+    .concat(im_chain([[0, 1.8, 0.02, 0.12], [0, 2.02, 0.03, 0.155], [0, 2.14, 0.06, 0.125], [0.03, 2.27, 0.16, 0.035]], 0, 0.06))
+    .append([0, 1.99, 0 - 0.075, 0.105, 0, 2.05, 0 - 0.07, 0.105, 8, 0.004])
+    .concat(im_sheet([0, 1.72, 0.06], for i in 0 to 12 { [(i - 6) * 0.115 + sway + 0.5 * (g[5] - 0.3) * (i / 12), 0.04 + 0.12 * (i * 75).sin().abs() + 0.3 * g[5] * (i / 12), 0.34 - 0.05 * (i % 2) - 0.02 * (i - 6).abs()] }, 0.022, 1))
+  for i in 0 until 9 {
+    let x = (i - 4) * 0.075
+    b = b.append([x * 0.8, 1.08, 0 - 0.13 + x.abs() * 0.25, 0.024, x * (1.5 + 0.3 * slim) + sway * 0.7, 0.03, 0 - 0.27 + x.abs() * 0.55, 0.05, 0, 0.05])
+  }
+  for s in [0 - 1, 1] {
+    let open = 0.18 + 0.5 * g[3]
+    b = b.concat(im_chain([[0.23 * s, 1.6, 0, 0.082], [(0.3 + 0.1 * g[3]) * s, 1.3, 0 - 0.06, 0.07], [open * s, 1.2 + 0.35 * g[3], 0 - 0.32, 0.055]], 0, 0.05)).concat(im_chain([[open * s, 1.2 + 0.35 * g[3], 0 - 0.32, 0.062], [open * s * 1.02, 1.02 + 0.35 * g[3], 0 - 0.28, 0.1]], 0, 0.05)).append([open * s, 1.23 + 0.35 * g[3], 0 - 0.37, 0.036, open * s, 1.26 + 0.35 * g[3], 0 - 0.41, 0.026, 1, 0.02])
+  }
+  return {bones: b, head: [0, 2.08, 0], crown: [0, 2.24, 0.02], back: [[0 - 0.24, 1.72, 0.05], [0, 1.75, 0.2], [0.24, 1.72, 0.05]], side: [0 - 0.22, 1.55, 0.05], low: [[0 - 0.3, 0.9, 0], [0.3, 0.9, 0]]}
+}
+
+// ---------------------------------------------------------------- the gift
+
+fn im_twig(p: Number[], yaw: Number, up: Number, len: Number, r: Number, left: Number, seed: Number, mat: Number) -> Number[][] recurse 8 {
+  let q = [p[0] + len * up.cos() * yaw.cos(), p[1] + len * up.sin(), p[2] + len * up.cos() * yaw.sin()]
+  var out = [[p[0], p[1], p[2], r, q[0], q[1], q[2], r * 0.72, mat, 0.03]]
+  if left <= 0 { return out.append([q[0], q[1], q[2], 0.05 + 0.05 * im_r(seed, 9), q[0], q[1] + 0.03, q[2], 0.05, 2, 0.02]) }
+  let a = 18 + 26 * im_r(seed, 1)
+  out = out.concat(im_twig(q, yaw + 30 * im_r(seed, 2) - 15, (up + a * 0.7).min(100), len * 0.8, r * 0.72, left - 1, seed * 3 + 1, mat))
+  return out.concat(im_twig(q, yaw - 34 * im_r(seed, 3), up - a, len * 0.72, r * 0.6, left - 1, seed * 5 + 2, mat))
+}
+
+fn im_gift(b: ImBody, gift: Text, g: Number[], seed: Number) -> Number[][] {
+  var o: Number[][] = []
+  let c = b.crown
+  let n = b.back.length()
+  if gift == "antlers" {
+    for s in [0 - 1, 1] {
+      o = o.concat(im_twig([c[0], c[1] - 0.02, c[2] + 0.06 * s], if s > 0 { 48 } else { 0 - 40 }, 58 + 14 * g[4], 0.36 + 0.14 * g[5], 0.05, 3, seed + 7 * s, 1))
+    }
+    return o
+  }
+  if gift == "forest" {
+    for i in 0 until 11 {
+      let p = b.back[i % n]
+      let q = b.back[(i + 1) % n]
+      let t = im_r(seed, 400 + i)
+      let near = i % n < n - 1
+      let x = if near { p[0] + (q[0] - p[0]) * t } else { p[0] }
+      let y = if near { p[1] + (q[1] - p[1]) * t } else { p[1] }
+      let z = p[2] + (im_r(seed, 420 + i) - 0.5) * 0.5
+      let h = (0.35 + 0.6 * im_r(seed, 440 + i)) * (0.8 + 0.7 * g[4])
+      let lean = 0.2 * (im_r(seed, 460 + i) - 0.5)
+      let r = 0.13 + 0.13 * im_r(seed, 480 + i)
+      o = o.concat(im_chain([[x, y - 0.12, z, 0.05], [x + lean, y + h, z, 0.025]], 1, 0.04))
+      let pine = i % 3 == 0
+      for k in 0 until 3 {
+        let turn = k * 120 + i * 40
+        let puff = if pine { [x + lean, y + h * (0.45 + 0.25 * k), z, r * (1.15 - 0.3 * k), x + lean, y + h * (0.75 + 0.25 * k), z, 0.02, 4, 0.03] } else { [x + lean + r * 0.8 * turn.cos(), y + h + r * 0.5 * (k % 2), z + r * 0.8 * turn.sin(), r, x + lean, y + h + r * 0.5, z, r * 0.9, 4, 0.06] }
+        o = o.append(puff)
+      }
+    }
+    return o
+  }
+  if gift == "city" {
+    for i in 0 until 13 {
+      let p = b.back[i % n]
+      let x = p[0] + (im_r(seed, 500 + i) - 0.5) * 0.36
+      let z = p[2] + (im_r(seed, 520 + i) - 0.5) * 0.5
+      let h = (0.22 + 0.75 * im_r(seed, 540 + i).power(1.7)) * (0.9 + 0.7 * g[4])
+      let r = 0.055 + 0.05 * im_r(seed, 560 + i)
+      let y = p[1] - 0.12
+      o = o.append([x, y, z, r * 1.25, x, y + h, z, r * 0.9, 1, 0.01]).append([x, y + h * 0.55, z, r * 1.4, x, y + h * 0.57, z, r * 1.4, 1, 0.005])
+      o = o.append([x, y + h + r * 0.5, z, r * 1.2, x, y + h + r * 0.9, z, r * 0.9, 1, 0.01]).append([x, y + h + r * 1.5, z, r * 0.35, x, y + h + r * 4, z, 0.006, 2, 0.02])
+      o = o.append([x - 0.01, y + h * 0.75, z - r * 1.02, 0.02, x - 0.01, y + h * 0.82, z - r * 1.0, 0.02, 2, 0.002])
+    }
+    return o
+  }
+  if gift == "wings" {
+    let p = b.side
+    let wing = im_wing([p[0], p[1], p[2].max(0.06)], 12 + 22 * g[4], 88 + 30 * g[5], 1.05 + 0.4 * g[5], 0, 1)
+    o = wing.concat(im_mirror(wing))
+    return o
+  }
+  if gift == "many arms" {
+    let p = b.side
+    for i in 0 until 5 {
+      let a = 62 - i * 30
+      for s in [0 - 1, 1] {
+        let wide = 0.62 + 0.14 * (i % 2)
+        let off: Number = if p[0] < 0 - 0.3 { p[0] } else { 0 }
+        let x = p[0].abs().min(0.22) * s + off
+        o = o.concat(im_chain([[x, p[1], p[2], 0.075], [x + wide * 0.55 * a.cos() * s, p[1] + 0.42 * a.sin() - 0.05, p[2] + 0.02, 0.06], [x + wide * 1.15 * (a + 16).cos() * s, p[1] + 0.95 * (a + 16).sin(), p[2] - 0.12, 0.045], [x + wide * 1.25 * (a + 20).cos() * s, p[1] + 1.05 * (a + 20).sin(), p[2] - 0.14, 0.05]], 0, 0.04))
+        o = o.append([x + wide * 1.35 * (a + 22).cos() * s, p[1] + 1.17 * (a + 22).sin(), p[2] - 0.15, 0.055, x + wide * 1.35 * (a + 22).cos() * s, p[1] + 1.18 * (a + 22).sin(), p[2] - 0.15, 0.05, 2, 0.01])
+      }
+    }
+    return o
+  }
+  if gift == "lanterns" {
+    for i in 0 until 14 {
+      let p = if i % 2 == 0 { b.back[(i / 2).floor() % n] } else { b.low[(i / 2).floor() % b.low.length()] }
+      let x = p[0] + (im_r(seed, 600 + i) - 0.5) * 0.7
+      let z = 0 - 0.35 - 0.4 * im_r(seed, 620 + i)
+      let y = p[1] - 0.1 - 0.75 * im_r(seed, 640 + i)
+      o = o.append([x, y, z, 0.05, x, y - 0.06, z, 0.045, 2, 0.01]).append([x, y + 0.02, z, 0.007, p[0] * 0.6 + x * 0.4, p[1] + 0.02, z * 0.5, 0.007, 1, 0.005])
+    }
+    return o
+  }
+  if gift == "fire" {
+    for i in 0 until 16 {
+      let p = b.back[i % n]
+      let x = p[0] + (im_r(seed, 700 + i) - 0.5) * 0.4
+      let h = 0.35 + 0.75 * im_r(seed, 720 + i) * (0.6 + g[4])
+      let z = p[2] + (im_r(seed, 740 + i) - 0.5) * 0.25
+      o = o.concat(im_chain([[x, p[1] - 0.08, z, 0.1], [x + 0.13, p[1] + h * 0.45, z, 0.075], [x + 0.08, p[1] + h * 0.8, z, 0.035], [x + 0.3, p[1] + h * 1.15, z, 0.005]], 5, 0.09))
+    }
+    return o
+  }
+  if gift == "roots" {
+    for i in 0 until 12 {
+      let p = b.low[i % b.low.length()]
+      let a = i * 30 + 20 * im_r(seed, 760 + i)
+      let l = 0.7 + 0.8 * im_r(seed, 780 + i)
+      o = o.concat(im_chain([[p[0], p[1], p[2], 0.1], [p[0] + 0.3 * a.cos(), p[1] * 0.5, p[2] + 0.3 * a.sin(), 0.075], [p[0] + 0.65 * l * a.cos(), 0.08, p[2] + 0.6 * l * a.sin(), 0.055], [p[0] + 1.2 * l * (a + 14).cos(), 0.0, p[2] + 1.0 * l * (a + 14).sin(), 0.012]], 1, 0.06))
+    }
+    return o
+  }
+  if gift == "a halo" {
+    let r = 0.55 + 0.35 * g[4]
+    let m = 30
+    for i in 0 until m {
+      let a = i * 360 / m
+      let e = (i + 1) * 360 / m
+      let ray = if i % 4 == 0 { 0.32 } else { 0.18 }
+      o = o.append([b.head[0] + r * a.cos(), b.head[1] + 0.08 + r * a.sin(), b.head[2] + 0.28, 0.022, b.head[0] + r * e.cos(), b.head[1] + 0.08 + r * e.sin(), b.head[2] + 0.28, 0.022, 2, 0.005])
+      if i % 2 == 0 { o = o.append([b.head[0] + (r + 0.07) * a.cos(), b.head[1] + 0.08 + (r + 0.07) * a.sin(), b.head[2] + 0.28, 0.018, b.head[0] + (r + ray) * a.cos(), b.head[1] + 0.08 + (r + ray) * a.sin(), b.head[2] + 0.28, 0.004, 1, 0.005]) }
+    }
+    return o
+  }
+  if gift == "crystals" {
+    for i in 0 until 17 {
+      let p = b.back[i % n]
+      let a = 90 + (im_r(seed, 800 + i) - 0.5) * 80
+      let l = 0.25 + 0.75 * im_r(seed, 820 + i) * (0.7 + 0.6 * g[4])
+      let x = p[0] + (im_r(seed, 840 + i) - 0.5) * 0.35
+      let z = p[2] + (im_r(seed, 860 + i) - 0.5) * 0.4
+      o = o.append([x, p[1] - 0.12, z, 0.06, x + l * 0.7 * a.cos(), p[1] + l * 0.7 * a.sin(), z, 0.075, 6, 0.01]).append([x + l * 0.7 * a.cos(), p[1] + l * 0.7 * a.sin(), z, 0.075, x + l * a.cos(), p[1] + l * a.sin(), z, 0.004, 6, 0.01])
+    }
+    return o
+  }
+  if gift == "a small moon" {
+    let r = 0.26 + 0.16 * g[4]
+    o = [[c[0] - 0.05, c[1] + r + 0.18, c[2], r, c[0] - 0.05, c[1] + r + 0.19, c[2], r, 7, 0.01]]
+    for i in 0 until 7 {
+      o = o.append([c[0] - 0.05 + (r + 0.25) * (i * 52).cos(), c[1] + r + 0.18 + 0.12 * (i * 52).sin(), c[2] + (r + 0.25) * (i * 52).sin(), 0.025, c[0] - 0.05 + (r + 0.25) * (i * 52).cos(), c[1] + r + 0.19 + 0.12 * (i * 52).sin(), c[2] + (r + 0.25) * (i * 52).sin(), 0.02, 2, 0.005])
+    }
+    return o
+  }
+  if gift == "rivers" {
+    // water leaves the body in arcs, as from a fountain, and falls clear of it
+    for i in 0 until 20 {
+      let p = b.back[i % n]
+      let a = i * 137.5
+      let far = 0.55 + 0.75 * im_r(seed, 880 + i)
+      let up = 0.12 + 0.4 * im_r(seed, 900 + i)
+      let w = 0.012 + 0.016 * im_r(seed, 920 + i)
+      let dx = far * a.cos()
+      let dz = 0.7 * far * a.sin()
+      o = o.concat(im_chain(for t in [0, 0.25, 0.5, 0.75, 1] { [p[0] + dx * t, p[1] - 0.04 + up * 4 * t * (1 - t) - (p[1] - 0.02) * t * t, p[2] + dz * t, w * (1 + 0.9 * t)] }, 6, 0.03))
+    }
+  }
+  return o
+}
+
+// A person far below or beside the great thing, so the eye knows how great it is.
+fn im_witness(x: Number, z: Number, s: Number) -> Number[][] {
+  return im_chain([[x, 0.03, z, 0.17 * s], [x, 0.85 * s, z, 0.1 * s], [x, 1.35 * s, z, 0.13 * s]], 3, 0.05 * s).concat([[x, 1.62 * s, z, 0.1 * s, x, 1.68 * s, z, 0.1 * s, 3, 0.01], [x + 0.32 * s, 0, z, 0.018 * s, x + 0.3 * s, 1.9 * s, z, 0.018 * s, 3, 0.005], [x + 0.3 * s, 1.9 * s, z, 0.07 * s, x + 0.3 * s, 1.92 * s, z, 0.07 * s, 2, 0.005]])
+}
+
+// ---------------------------------------------------------------- colour: lightness, strength, hue
+
+fn im_c(l: Number, c: Number, h: Number) -> Number[] { return [l.clamp(0, 1), c.clamp(0, 0.3), ((h % 360) + 360) % 360] }
+
+fn im_colours(light: Text, g: Number[]) -> Number[][] {
+  // top, mid, low, sun, shade, ground, glow. The hue of the light swings; shadows sit across the wheel from it.
+  let d = (g[6] - 0.5) * 100
+  let v = 0.75 + 0.5 * g[7]
+  let across = if g[8] < 0.5 { 180 } else if g[8] < 0.8 { 140 } else { 0 - 130 }
+  return match light {
+    case "moonlight" { [im_c(0.17, 0.06 * v, 262 + d), im_c(0.33, 0.085 * v, 240 + d), im_c(0.55, 0.075 * v, 215 + d), im_c(0.93, 0.045, 215 + d + across), im_c(0.17, 0.05 * v, 275 + d), im_c(0.34, 0.06 * v, 245 + d), im_c(0.84, 0.13, 70 + d)] }
+    case "dusk" { [im_c(0.27, 0.095 * v, 288 + d), im_c(0.52, 0.14 * v, 350 + d), im_c(0.78, 0.13 * v, 48 + d), im_c(0.92, 0.12, 70 + d), im_c(0.23, 0.07 * v, 285 + d), im_c(0.42, 0.08 * v, 20 + d), im_c(0.85, 0.14, 195 + d)] }
+    case "dawn" { [im_c(0.6, 0.075 * v, 235 + d), im_c(0.8, 0.06 * v, 330 + d), im_c(0.92, 0.07 * v, 75 + d), im_c(0.97, 0.06, 85 + d), im_c(0.42, 0.07 * v, 265 + d), im_c(0.68, 0.06 * v, 110 + d), im_c(0.7, 0.17, 20 + d)] }
+    case "eclipse" { [im_c(0.11, 0.035 * v, 20 + d), im_c(0.24, 0.09 * v, 25 + d), im_c(0.5, 0.17 * v, 38 + d), im_c(0.88, 0.14, 60 + d), im_c(0.12, 0.04 * v, 25 + across + d), im_c(0.27, 0.08 * v, 32 + d), im_c(0.82, 0.12, 190 + d)] }
+    case "noon mist" { [im_c(0.82, 0.03 * v, 210 + d), im_c(0.89, 0.025 * v, 180 + d), im_c(0.94, 0.02 * v, 100 + d), im_c(0.98, 0.03, 95 + d), im_c(0.45, 0.05 * v, 240 + d), im_c(0.75, 0.035 * v, 130 + d), im_c(0.62, 0.19, 28 + d)] }
+    case "storm" { [im_c(0.2, 0.035 * v, 235 + d), im_c(0.36, 0.045 * v, 215 + d), im_c(0.63, 0.07 * v, 160 + d), im_c(0.94, 0.09, 105 + d), im_c(0.18, 0.04 * v, 250 + d), im_c(0.34, 0.045 * v, 190 + d), im_c(0.75, 0.17, 45 + d)] }
+    case _ { [im_c(0.16, 0.06 * v, 285 + d), im_c(0.4, 0.13 * v, 165 + d), im_c(0.62, 0.13 * v, 185 + d), im_c(0.92, 0.11, 150 + d), im_c(0.17, 0.06 * v, 300 + d), im_c(0.32, 0.07 * v, 200 + d), im_c(0.8, 0.17, 340 + d)] }
+  }
+}
+
+fn im_skin(stuff: Text, c: Number[][], g: Number[]) -> ImSkin {
+  let s = 0.8 + 0.6 * g[9]
+  let h = c[3][2] + (g[10] - 0.5) * 80
+  let a = c[6][2]
+  return match stuff {
+    case "night" { {kind: "night", base: im_c(0.45, 0.15, 285 + 60 * (g[10] - 0.5)), deep: im_c(0.15, 0.06, 270), glow: im_c(0.6, 0.18, 320 + 90 * (g[10] - 0.5)), scale: s} }
+    case "bark" { {kind: "bark", base: im_c(0.52, 0.07, 55 + 20 * g[10]), deep: im_c(0.22, 0.04, 40), glow: im_c(0.7, 0.12, 130), scale: s} }
+    case "porcelain" { {kind: "porcelain", base: im_c(0.94, 0.012, h), deep: im_c(0.6, 0.05, 250), glow: im_c(0.8, 0.14, 82), scale: s} }
+    case "ember" { {kind: "ember", base: im_c(0.27, 0.03, 30), deep: im_c(0.13, 0.02, 20), glow: im_c(0.72, 0.2, 45 + 20 * g[10]), scale: s} }
+    case "stone" { {kind: "stone", base: im_c(0.62, 0.025, 90), deep: im_c(0.33, 0.03, 250), glow: im_c(0.52, 0.11, 130 + 20 * g[10]), scale: s} }
+    case "gold" { {kind: "gold", base: im_c(0.8, 0.14, 82), deep: im_c(0.42, 0.11, 55), glow: im_c(0.92, 0.09, 95), scale: s} }
+    case "coral" { {kind: "coral", base: im_c(0.66, 0.17, 25 + 40 * (g[10] - 0.5)), deep: im_c(0.35, 0.12, 5), glow: im_c(0.9, 0.05, 60), scale: s} }
+    case "folk" { {kind: "folk", base: im_c(0.58, 0.18, 30 + 330 * g[10]), deep: im_c(0.3, 0.11, 270 + 200 * g[10]), glow: im_c(0.93, 0.08, 90), scale: s} }
+    case "leaf" { {kind: "leaf", base: im_c(0.6, 0.13, a + 40 * (g[10] - 0.5)), deep: im_c(0.32, 0.09, a + 50), glow: im_c(0.85, 0.12, a - 40), scale: s} }
+    case _ { {kind: "glass", base: im_c(0.8, 0.05, a), deep: im_c(0.4, 0.06, 230), glow: im_c(0.9, 0.05, a), scale: s} }
+  }
+}
+
+fn im_rows(place: Text, g: Number[]) -> ImRow[] {
+  let k = 0.7 + 0.7 * g[11]
+  return match place {
+    case "flood" { [{kind: "peaks", scale: 1.6, height: 0.13 * k, near: 0.18}, {kind: "land", scale: 2.5, height: 0.04, near: 0.5}] }
+    case "clouds" { [{kind: "peaks", scale: 1.3, height: 0.2 * k, near: 0.2}, {kind: "peaks", scale: 2.3, height: 0.11 * k, near: 0.42}] }
+    case "dunes" { [{kind: "dunes", scale: 1.4, height: 0.13 * k, near: 0.12}, {kind: "dunes", scale: 2.1, height: 0.08 * k, near: 0.3}] }
+    case "drowned temple" { [{kind: "towers", scale: 1.5, height: 0.25 * k, near: 0.2}, {kind: "arches", scale: 1.2, height: 0.3 * k, near: 0.5}] }
+    case "forest edge" { [{kind: "forest", scale: 1.3, height: 0.26 * k, near: 0.16}, {kind: "forest", scale: 0.85, height: 0.36 * k, near: 0.45}] }
+    case "high pass" { [{kind: "peaks", scale: 1.1, height: 0.46 * k, near: 0.14}, {kind: "peaks", scale: 1.8, height: 0.27 * k, near: 0.36}, {kind: "peaks", scale: 3.1, height: 0.1 * k, near: 0.62}] }
+    case "city edge" { [{kind: "peaks", scale: 1.2, height: 0.24 * k, near: 0.12}, {kind: "towers", scale: 2.1, height: 0.19 * k, near: 0.35}, {kind: "towers", scale: 3.3, height: 0.1 * k, near: 0.6}] }
+    case _ { [] }
+  }
+}
+
+fn im_hand(g: Number[], dark: Bool, c: Number[][]) -> ImHand {
+  // from a tight little brush to a wide flat one held loosely; the ground shows through, warm under cool
+  let bold = g[12]
+  return {big: 11 + 13 * bold, small: 1.5 + 0.9 * bold, length: 7 + 9 * g[13], bristle: 0.55 + 0.4 * g[14], relief: 0.55 + 0.6 * bold, loose: 0.045 + 0.04 * bold, colour: 0.7 + 0.8 * g[15], cover: 0.93, along: if g[16] < 0.4 { "round" } else if g[16] < 0.85 { "wander" } else { "fall" }, ground: im_c(if dark { 0.3 } else { 0.62 }, 0.07, c[3][2])}
+}
+
+fn im_empty_field() -> ImField { return {wells: [], drift: [1, 0], unrest: 0, scale: 1, warp: 0, fall: 0.5} }
+
+fn im_being(i: ImIdea) -> ImScene {
+  let g = i.genes
+  let c = im_colours(i.light, g)
+  let body = im_body(i.host, g, i.seed)
+  var bones = body.bones.concat(im_gift(body, i.gift, g, i.seed))
+  let front = match i.place {
+    case "flood" { "water" }
+    case "drowned temple" { "water" }
+    case "clouds" { "cloud" }
+    case "dunes" { "dunes" }
+    case "deep" { "none" }
+    case _ { "earth" }
+  }
+  // things that swim or fly do not stand; things in the deep hang
+  let floats = ["whale", "koi", "jellyfish", "moth"].contains(i.host)
+  let up = if i.place == "deep" { 0.6 } else if floats { 0.15 + 0.5 * g[3] } else { 0 - (if i.place == "flood" or i.place == "drowned temple" { 0.08 } else { 0 }) }
+  let yaw = if ["wanderer", "moth", "jellyfish"].contains(i.host) { (g[17] - 0.5) * 40 } else { (g[17] - 0.5) * 64 + (if g[17] > 0.5 { 8 } else { 0 - 8 }) }
+  let flip = if g[1] > 0.5 { 0 - 1 } else { 1 }
+  let cs = yaw.cos()
+  let sn = yaw.sin()
+  bones = for b in bones {
+    let t = [flip * (b[0] * cs + b[2] * sn), b[1] + up, b[2] * cs - b[0] * sn, b[3], flip * (b[4] * cs + b[6] * sn), b[5] + up, b[6] * cs - b[4] * sn, b[7], b[8], b[9]]
+    if b.length() > 10 { t.concat([flip * (b[10] * cs + b[12] * sn), b[11] + up, b[12] * cs - b[10] * sn]) } else { t }
+  }
+  var x0 = 9
+  var x1 = 0 - 9
+  var y1 = 0
+  var y0 = 9
+  for b in bones {
+    for k in [0, 4] {
+      x0 = x0.min(b[k] - b[k + 3])
+      x1 = x1.max(b[k] + b[k + 3])
+      y1 = y1.max(b[k + 1] + b[k + 3])
+      y0 = y0.min(b[k + 1] - b[k + 3])
+    }
+  }
+  if front == "none" or floats { y0 = y0 - 0.2 } else { y0 = 0 - 0.1 }
+  let w = x1 - x0
+  let h = y1 - y0
+  let wide = if w / h > 1.75 { 1.5 } else if w / h > 1.15 { 1.15 } else { 0.8 }
+  // the being fills this much of the frame; a small being in a big place is a different picture
+  let fill = 0.52 + 0.3 * g[4]
+  let fov = 34
+  let tall = (h / fill).max(w / (fill + 0.12) / wide)
+  let far = tall / 2 * (fov / 2).cos() / (fov / 2).sin()
+  let witness = front != "none" and front != "cloud" and i.host != "wanderer" and g[5] > 0.35
+  if witness { bones = bones.concat(im_witness(if flip > 0 { x0 + w * 0.02 } else { x1 - w * 0.02 }, 0 - far * 0.18, 0.2 + 0.1 * g[6])) }
+  let mx = (x0 + x1) / 2 + (g[8] - 0.5) * tall * 0.12
+  let aim_y = if front == "none" { (y0 + y1) / 2 } else { y0 + tall * (0.36 + 0.06 * g[7]) }
+  let eye_y = if front == "none" { aim_y - 0.6 + g[9] } else { 0.35 + (0.25 + 0.6 * g[9]) * aim_y }
+  let dark = ["moonlight", "eclipse", "storm", "aurora"].contains(i.light)
+  let sunk = match i.light {
+    case "moonlight" { if g[10] > 0.45 { "moon" } else { "crescent" } }
+    case "eclipse" { "eclipse" }
+    case "noon mist" { "sun" }
+    case "aurora" { "ring" }
+    case _ { "sun" }
+  }
+  let sx = 0.5 + (g[11] - 0.5) * 0.62
+  let sy = 0.14 + 0.24 * g[12]
+  let sr = (if i.light == "noon mist" or i.light == "storm" { 0.045 } else { 0.06 }) + 0.13 * g[13] * g[13]
+  // the light on the body comes from the sun's side, but never from straight behind: the form must read
+  let side = if sx > 0.5 { 1 } else { 0 - 1 }
+  let light = [side * (0.55 + 0.35 * g[14]), 0.55 + 0.3 * g[15], 0 - 0.25 + 0.4 * g[16]]
+  let gold = {kind: "gold", base: im_c(0.8, 0.13, 82), deep: im_c(0.45, 0.11, 55), glow: im_c(0.93, 0.08, 95), scale: 1}
+  let glow = {kind: "glow", base: c[6], deep: c[6], glow: im_c(0.86, 0.13, if i.gift == "lanterns" or i.gift == "city" { 72 } else { c[6][2] }), scale: 1}
+  let cloth = {kind: "plain", base: im_c(0.45, 0.16, c[6][2]), deep: im_c(0.15, 0.03, 260), glow: c[6], scale: 1}
+  let leaf = im_skin("leaf", c, g)
+  let second = if i.gift == "city" { im_skin("stone", c, g) } else if i.gift == "roots" or i.gift == "forest" or i.gift == "antlers" { if i.stuff == "bark" { gold } else { im_skin("bark", c, g) } } else if i.stuff == "gold" { im_skin("coral", c, g) } else { gold }
+  let accent = if i.gift == "antlers" { {kind: "plain", base: im_c(0.86, 0.11, c[6][2]), deep: im_c(0.6, 0.15, c[6][2]), glow: c[6], scale: 1} } else { glow }
+  let fire = {kind: "glow", base: im_c(0.75, 0.19, 50), deep: im_c(0.5, 0.2, 30), glow: im_c(0.7, 0.19, 40 + 25 * g[10] + (if g[8] > 0.7 { 180 } else { 0 })), scale: 1}
+  let ice = {kind: "glass", base: im_c(0.86, 0.08, c[6][2]), deep: im_c(0.5, 0.09, 240), glow: im_c(0.8, 0.11, c[6][2]), scale: 1}
+  let moon = {kind: "glow", base: im_c(0.9, 0.05, 90), deep: im_c(0.7, 0.05, 90), glow: im_c(0.8, 0.055, 85), scale: 1}
+  return {
+    kind: "being", seed: i.seed, title: i.title, words: i.words, wide: wide,
+    colours: {"top": c[0], "mid": c[1], "low": c[2], "sun": c[3], "shade": c[4], "ground": c[5], "glow": c[6]},
+    sun: {x: sx, y: sy, r: sr, glow: if i.light == "noon mist" { 0.35 } else { 0.55 + 0.4 * g[7] }, kind: sunk},
+    light: light,
+    camera: {eye: [mx, eye_y, 0 - far], aim: [mx, aim_y, 0], fov: fov, near: far},
+    place: {front: front, cloud: if i.light == "storm" { 0.95 } else { g[0] * 0.8 }, stars: if i.light == "moonlight" or i.light == "aurora" { 0.35 + 0.4 * g[2] } else if i.light == "eclipse" { 0.2 } else { 0 }, haze: (if i.light == "noon mist" { 0.11 } else { 0.035 }) * 7 / far, veil: 0.5 + 0.5 * g[2], ripple: 0.25 + 0.6 * g[9], rows: im_rows(i.place, g)},
+    skins: [im_skin(i.stuff, c, g), second, accent, cloth, leaf, fire, ice, moon, {kind: "night", base: im_c(0.3, 0.12, c[6][2]), deep: im_c(0.08, 0.03, 270), glow: im_c(0.5, 0.15, c[6][2]), scale: 1}],
+    bones: bones,
+    weather: {kind: i.air, amount: 0.15 + 0.5 * g[3], lean: (g[6] - 0.5) * 0.6},
+    hand: im_hand(g, dark, c), field: im_empty_field(), forms: []
+  }
+}
+
+// ---------------------------------------------------------------- a feeling with no thing in it
+//
+// Each feeling has seven marks, 0 to 1: energy, order, weight, warmth, light, openness, sharpness.
+
+fn im_feels(name: Text) -> Number[] {
+  return match name {
+    case "monsoon" { [0.8, 0.3, 0.8, 0.25, 0.35, 0.4, 0.3] }
+    case "grief" { [0.15, 0.5, 1, 0.3, 0.15, 0.7, 0.2] }
+    case "festival" { [0.95, 0.4, 0.3, 0.9, 0.7, 0.1, 0.5] }
+    case "silence" { [0.05, 0.9, 0.3, 0.45, 0.85, 1, 0.1] }
+    case "homesickness" { [0.35, 0.6, 0.6, 0.85, 0.45, 0.6, 0.1] }
+    case "curiosity" { [0.65, 0.5, 0.2, 0.6, 0.75, 0.5, 0.6] }
+    case "thunder" { [1, 0.1, 0.9, 0.3, 0.2, 0.3, 1] }
+    case "forgiveness" { [0.25, 0.7, 0.2, 0.7, 0.9, 0.8, 0] }
+    case "speed" { [1, 0.7, 0.2, 0.5, 0.6, 0.4, 0.9] }
+    case "first morning" { [0.4, 0.6, 0.1, 0.75, 1, 0.8, 0.15] }
+    case "jealousy" { [0.7, 0.2, 0.7, 0.55, 0.25, 0.1, 0.8] }
+    case _ { [0.05, 0.4, 0.75, 0.15, 0.1, 0.8, 0] }
+  }
+}
+
+fn im_abstract(i: ImIdea) -> ImScene {
+  let g = i.genes
+  let p = im_feels(i.host)
+  let q = im_feels(i.gift)
+  let t = 0.3 + 0.4 * g[0]
+  // where the two feelings disagree the picture pulls hard: disagreement is kept, not averaged away
+  let f = for k in 0 until 7 { ((p[k] * (1 - t) + q[k] * t) + (p[k] - q[k]) * (g[k + 1] - 0.5) * 0.7).clamp(0, 1) }
+  var clash = 0
+  for k in 0 until 7 { clash += (p[k] - q[k]).abs() / 7 }
+  let warm = 40 + 45 * g[8]
+  let cool = 215 + 75 * g[9]
+  let main = if f[3] > 0.5 { warm } else { cool }
+  let other = if g[10] < 0.35 { main + 180 } else if g[10] < 0.7 { main + 130 } else { main - 45 }
+  let lit = 0.2 + 0.7 * f[4]
+  let rich = 0.05 + 0.11 * (f[0] * 0.6 + 0.4 * g[11])
+  let top = im_c(lit, rich * 0.55, main)
+  let low = im_c((lit + (if lit > 0.55 { 0 - 0.18 } else { 0.16 })), rich * 0.7, main + 25)
+  let mid = im_c(lit * 0.85 + 0.07, rich * 0.8, other)
+  let hot = im_c(0.9, 0.12, other + 20)
+  let deep = im_c(0.13 + 0.12 * f[4], 0.05, main + 150)
+  // three weights: one large quiet mass, one or two that answer it, and one small loud note
+  let fx = if g[12] < 0.5 { 0.34 } else { 0.66 }
+  let fy = 0.33 + 0.3 * g[13]
+  let turn = 180 * g[14]
+  let big = if f[6] > 0.6 { "shard" } else if f[5] > 0.72 { "disc" } else if f[0] > 0.45 { "silk" } else { "disc" }
+  let answer = if f[6] > 0.45 { ["shard", "threads", "growth"] } else { ["silk", "ring", "threads"] }
+  let size = 0.24 + 0.2 * f[2]
+  // a large round shape in the colour of skin reads as a body, not a feeling: it turns to gold instead
+  let hue = ((other % 360) + 360) % 360
+  let mass = if hue < 70 or hue > 325 { 88 } else { hue }
+  var forms: ImForm[] = []
+  if f[1] < 0.55 { forms = forms.append({kind: if g[15] < 0.5 { "growth" } else { "cells" }, x: 1 - fx, y: 0.5, w: 0.75, h: 0.6, turn: 0, colour: im_c(lit + 0.12, rich, other), other: im_c(lit - 0.12, rich, main), soft: 0.4, strength: 0.55, n: 5 + (g[16] * 7).floor(), detail: 0.4, light: false, free: false}) }
+  forms = forms.append({kind: big, x: fx, y: fy, w: size * (if big == "silk" { 1.9 } else { 1 }), h: size * (if big == "silk" { 0.62 } else { 1 }), turn: turn, colour: if lit > 0.55 { deep } else { im_c(0.88, 0.12, mass + 12) }, other: if lit > 0.55 { im_c(0.42, 0.16, main + 10) } else { im_c(0.5, 0.17, mass) }, soft: 0.02 + 0.07 * (1 - f[6]), strength: 0.96, n: 2 + 3 * f[0] + 4 * f[1], detail: 0.7, light: false, free: false})
+  let more = 1 + (3 * (1 - f[5]) + 1.5 * f[0]).floor()
+  for k in 0 until more {
+    let r = i.seed + k * 37
+    let s = 0.12 + 0.16 * im_r(r, 41)
+    let kind = im_pick(answer, r, 42)
+    forms = forms.append({kind: kind, x: (1 - fx) + 0.5 * (im_r(r, 43) - 0.5), y: 1 - fy + 0.55 * (im_r(r, 44) - 0.5), w: s * (if kind == "shard" { 0.4 } else { 2.2 }), h: s * (if kind == "ring" { 2.2 } else { 1.2 }), turn: turn + 35 + 60 * im_r(r, 45), colour: im_c(0.35 + 0.5 * im_r(r, 46), 0.07 + rich, if k % 2 == 0 { other } else { main + 20 }), other: im_c(0.25 + 0.3 * f[4], 0.1, main - 30), soft: 0.06, strength: 0.85, n: 2.5 + 7 * im_r(r, 47), detail: 0.75, light: false, free: false})
+  }
+  // the small loud note: sometimes a sun, a splinter or a ring, sometimes left out so the big shape is alone
+  if g[17] < 0.72 {
+    let note = 0.02 + 0.06 * g[17]
+    let shape = if f[6] > 0.5 { "shard" } else if g[16] > 0.55 { "threads" } else { "disc" }
+    forms = forms.append({kind: shape, x: (1 - fx) * 0.9 + 0.05, y: (1 - fy) * 0.8 + 0.06, w: note, h: note * (if shape == "shard" { 3.2 } else if shape == "threads" { 2.4 } else { 1 }), turn: turn * 0.5, colour: im_c(if lit > 0.5 { 0.62 } else { 0.8 }, 0.2, other + 40 * (g[8] - 0.5)), other: im_c(0.55, 0.2, other - 20), soft: 0.04, strength: 1, n: 3, detail: 0.9, light: false, free: true})
+  }
+  let spin = if g[2] > 0.5 { 1 } else { 0 - 1 }
+  let hand = im_hand(g, lit < 0.5, [top, mid, low, hot, deep])
+  return {
+    kind: "abstract", seed: i.seed, title: i.title, words: i.words, wide: if g[3] > 0.6 { 1.15 } else { 0.8 },
+    colours: {"top": top, "mid": mid, "low": low, "sun": hot, "shade": deep, "ground": mid, "glow": hot},
+    sun: {x: 0.5, y: 0.5, r: 0, glow: 0, kind: "none"}, light: [0, 1, 0],
+    camera: {eye: [0, 0, 0 - 1], aim: [0, 0, 0], fov: 40, near: 1},
+    place: {front: "none", cloud: 0, stars: 0, haze: 0, veil: 0, ripple: 0, rows: []}, skins: [], bones: [],
+    weather: {kind: if f[0] > 0.6 and f[4] < 0.5 { "sparks" } else { "none" }, amount: 0.25, lean: 0},
+    hand: {big: hand.big * 1.25, small: hand.small * 1.2, length: hand.length * 1.4, bristle: hand.bristle, relief: hand.relief * 1.2, loose: hand.loose, colour: hand.colour * 1.4, cover: 0.93, along: "wander", ground: hand.ground},
+    field: {wells: [[fx * 0.9, fy, spin * (0.6 + 2 * f[0]), 0.4 * f[2]], [(1 - fx) * 0.9, 1 - fy, 0 - spin * (0.4 + 1.6 * clash), 0 - 0.5 * g[5]]], drift: [turn.cos() * 0.5, turn.sin() * 0.5], unrest: 0.2 + 1.3 * (1 - f[1]), scale: 1.2 + 2 * f[6], warp: 0.05 + 0.22 * f[0], fall: 0.3 + 0.5 * f[1]},
+    forms: forms
+  }
+}
+
+fn im_make(idea: ImIdea) -> ImScene { return if idea.kind == "abstract" { im_abstract(idea) } else { im_being(idea) } }
+workflow im_scene(idea: ImIdea) -> ImScene {
+  scene = im_make(idea)
+}
+
+// ---------------------------------------------------------------- being hard to please
+
+fn im_band(v: Number, lo: Number, hi: Number, fade: Number) -> Number { return (if v < lo { 1 - (lo - v) / fade } else if v > hi { 1 - (v - hi) / fade } else { 1 }).clamp(0, 1) }
+
+// Well made: enough light against dark, the eye has somewhere to rest and somewhere to go, the
+// subject stands clear of what is behind it, nothing important is cut off.
+fn im_craft(l: ImLook) -> Number {
+  let range = im_band(l.spread, 0.42, 0.85, 0.35)
+  let focus = im_band(l.focus, 0.4, 0.72, 0.2)
+  let place = (1 - ((l.at_x - 0.5).abs() * 2.6 + (l.at_y - 0.52).abs() * 1.8 - 0.12).max(0)).clamp(0, 1)
+  let colour = im_band(l.chroma, 0.035, 0.12, 0.05)
+  if l.kind == "abstract" { return 100 * (0.32 * range + 0.26 * focus + 0.18 * place + 0.24 * colour) }
+  let clear = im_band(l.clear, 0.24, 1, 0.22)
+  let size = im_band(l.area, 0.1, 0.36, 0.1)
+  let whole = (1 - l.cut * 9).clamp(0, 1)
+  return 100 * (0.17 * range + 0.13 * focus + 0.12 * place + 0.12 * colour + 0.26 * clear + 0.1 * size + 0.1 * whole)
+}
+// Unlike: how different two pictures are to the eye (where light and dark sit, which colours) and in the idea.
+fn im_unlike(ga: Number[], ha: Number[], pa: Text[], gb: Number[], hb: Number[], pb: Text[]) -> Number {
+  var a = 0
+  var b = 0
+  let n = ga.length().min(gb.length())
+  for i in 0 until n { a += (ga[i] - gb[i]).abs() }
+  for i in 0 until ha.length().min(hb.length()) { b += (ha[i] - hb[i]).abs() }
+  let same = pa.length() > 1 and pb.length() > 1 and pa[0] == pb[0] and pa[1] == pb[1]
+  return (if same { 0.45 } else { 1 }) * ((a / n.max(1) / 0.28).min(1) * 0.35 + (b / 1.6).min(1) * 0.25 + (1 - im_shared(pa, pb)) * 0.4)
+}
+fn im_verdicts(ask: ImJudgeAsk) -> ImVerdicts {
+  let crafts = for l in ask.looks { im_craft(l) }
+  var near: Number[] = for l in ask.looks { 1 }
+  for i in 0 until ask.looks.length() {
+    let l = ask.looks[i]
+    for s in ask.seen { near[i] = near[i].min(im_unlike(l.grid, l.hues, l.parts, s.grid, s.hues, s.parts)) }
+  }
+  // keep one at a time: each picture kept makes everything like it less wanted
+  var kept: Text[] = []
+  var order: Number[] = []
+  while kept.length() < ask.keep.min(ask.looks.length()) {
+    var best = 0 - 1
+    var at = 0
+    for i in 0 until ask.looks.length() where not kept.contains(ask.looks[i].id) {
+      let v = crafts[i] * (0.45 + 0.55 * near[i])
+      if v > best {
+        best = v
+        at = i
+      }
+    }
+    let k = ask.looks[at]
+    kept = kept.append(k.id)
+    order = order.append(at)
+    for i in 0 until ask.looks.length() where i != at { near[i] = near[i].min(im_unlike(ask.looks[i].grid, ask.looks[i].hues, ask.looks[i].parts, k.grid, k.hues, k.parts)) }
+  }
+  let out = for i in 0 until ask.looks.length() {
+    let l = ask.looks[i]
+    let keep = kept.contains(l.id)
+    let why = if l.kind != "abstract" and l.clear < 0.13 { "the subject melts into what is behind it" } else if l.spread < 0.25 { "too even, no real light or dark" } else if l.cut > 0.05 { "the subject is cut by the edge" } else if l.kind != "abstract" and l.area < 0.05 { "the subject is too small to read" } else if near[i] < 0.4 { "too close to another picture" } else if keep { "clear, and unlike the others" } else { "good, but others were stronger" }
+    {id: l.id, craft: crafts[i].round(), fresh: (near[i] * 100).round(), score: (crafts[i] * (0.45 + 0.55 * near[i])).round(), kept: keep, why: why}
+  }
+  return {verdicts: out, kept: kept}
+}
+workflow im_judge(ask: ImJudgeAsk) -> ImVerdicts {
+  out = im_verdicts(ask)
+}
+
+// ---------------------------------------------------------------- developing what was kept
+
+fn im_child(a: ImIdea, b: ImIdea, seed: Number, round: Number) -> ImIdea {
+  let way = im_r(seed, 60)
+  // small steps mostly; now and then one step far beyond what a gene was meant to do
+  let step = 0.34 / round
+  var genes = for k in 0 until a.genes.length() { (a.genes[k] + (im_r(seed, 500 + k) - 0.5) * 2 * step).clamp(0, 1) }
+  if way > 0.8 {
+    let k = (im_r(seed, 61) * a.genes.length()).floor()
+    genes[k] = if im_r(seed, 62) > 0.5 { 1.45 } else { 0 - 0.4 }
+  }
+  if way < 0.3 and a.kind == b.kind and a.id != b.id {
+    // a child of two: the first one's body in the other one's world
+    return im_idea(seed, a.kind, a.host, a.gift, a.stuff, b.place, b.light, a.air, genes, a.id + " x " + b.id)
+  }
+  let swap = if way < 0.65 { (im_r(seed, 63) * 3).floor() } else { 3 }
+  let light = if swap == 0 { im_pick(im_lights(), seed, 64) } else { a.light }
+  let stuff = if swap == 1 { im_pick(im_stuffs(), seed, 65) } else { a.stuff }
+  let place = if swap == 2 { im_pick(im_places(), seed, 66) } else { a.place }
+  return im_idea(seed, a.kind, a.host, a.gift, stuff, place, light, a.air, genes, a.id)
+}
+fn im_children(ask: ImBreedAsk) -> ImIdeas {
+  let n = ask.ideas.length()
+  return {ideas: for i in 0 until ask.count { im_child(ask.ideas[i % n], ask.ideas[(i + 1 + (i / n).floor()) % n], (ask.seed * 6007 + ask.round * 15485863 + i * 32452843) % 2147483000 + 1, ask.round) }}
+}
+workflow im_breed(ask: ImBreedAsk) -> ImIdeas {
+  out = im_children(ask)
+}
+
+// ---------------------------------------------------------------- a real person
+//
+// The likeness is the photograph's and is not touched: no feature is moved, no expression changed,
+// nothing is put on the person or behind them that was not there. Kosika only decides the light's
+// colour, how loose the hand is, and where the smallest brushes go.
+
+record ImFaceAsk { name: Text seed: Number count: Number crop: Number[] centre: Number[] faces: Number[][] wide: Number }
+record ImGrade { contrast: Number colour: Number tint: Number edge: Number }
+record ImFace { id: Text kind: Text seed: Number title: Text words: Text wide: Number colours: Number[]{} crop: Number[] centre: Number[] faces: Number[][] grade: ImGrade hand: ImHand }
+record ImFaces { faces: ImFace[] }
+fn im_ways(ask: ImFaceAsk) -> ImFaces {
+  return {faces: for i in 0 until ask.count {
+    let s = ask.seed * 31 + i * 977
+    let light = im_lights()[(i + (im_r(s, 1) * 7).floor()) % 7]
+    let g = im_genes(s)
+    let c = im_colours(light, g)
+    let hand = im_hand(g, true, c)
+    {id: "p" + i.to_text(), kind: "portrait", seed: s, title: ask.name, words: f"{ask.name}, {im_light_words(light)}", wide: ask.wide,
+      colours: {"shade": im_c(0.25, c[4][1], c[4][2]), "mid": im_c(0.6, c[1][1] * 0.7, c[1][2]), "sun": im_c(0.92, c[3][1] * 0.8, c[3][2])},
+      crop: ask.crop, centre: ask.centre, faces: ask.faces,
+      grade: {contrast: 0.25 + 0.35 * g[3], colour: 0.85 + 0.3 * g[4], tint: 0.1 + 0.2 * g[5], edge: 0.45 + 0.4 * g[6]},
+      hand: {big: hand.big, small: 1.75, length: hand.length, bristle: hand.bristle, relief: hand.relief * 0.8, loose: hand.loose * 0.95, colour: hand.colour, cover: 0.93, along: "round", ground: hand.ground}}
+  }}
+}
+workflow im_portrait(ask: ImFaceAsk) -> ImFaces {
+  out = im_ways(ask)
+}
+
+// ---------------------------------------------------------------- checks
+
+fn im_problems(s: ImScene) -> Text[] {
+  var p: Text[] = []
+  if s.kind == "being" and s.bones.length() < 10 { p = p.append("there is no body") }
+  if s.bones.length() > 320 { p = p.append("too many limbs to paint") }
+  for b in s.bones {
+    if b.length() != 10 and b.length() != 13 { return p.append("a limb is not ten numbers, or thirteen for a sheet") }
+    if b[8] >= s.skins.length() { p = p.append("a limb wears a skin that is not there") }
+    if b[3] < 0 or b[7] < 0 { p = p.append("a limb has a thickness below nothing") }
+  }
+  if s.kind == "abstract" and s.forms.length() < 3 { p = p.append("nothing answers the main shape") }
+  if s.title == "" or s.words == "" { p = p.append("the picture has no name") }
+  return p
+}
+
+test "chance is the same every time and spread out" {
+  expect im_r(5, 3) == im_r(5, 3)
+  expect im_r(5, 3) != im_r(6, 3)
+  expect (for k in 0 until 200 { im_r(9, k) }).sum() > 80
+  expect (for k in 0 until 200 { im_r(9, k) }).sum() < 120
+}
+test "far things are far" {
+  expect im_far("whale", "whale") == 0
+  expect im_far("whale", "lanterns") > im_far("whale", "rivers")
+}
+test "ideas do not repeat each other or an older picture" {
+  expect im_ideas({seed: 3, count: 6, kind: "being", about: "", seen: []}).ideas.length() == 6
+  expect (for i in im_ideas({seed: 3, count: 6, kind: "being", about: "", seen: []}).ideas { i.host + i.gift }).unique().length() == 6
+  expect not (for i in im_ideas({seed: 3, count: 6, kind: "being", about: "whale", seen: [{id: "a", title: "t", parts: ["whale", "city", "", "", ""], grid: [], hues: [], liked: true}]}).ideas { i.gift }).contains("city")
+}
+test "what a person liked comes back in a new picture" {
+  expect (for i in im_ideas({seed: 3, count: 8, kind: "being", about: "", seen: [{id: "a", title: "t", parts: ["tortoise", "city", "", "", ""], grid: [], hues: [], liked: true}]}).ideas where i.host == "tortoise" or i.gift == "city" { i.id }).length() > 0
+}
+test "what a person asks about is in the idea" {
+  expect im_one(12, "being", "an elephant and a city").host == "elephant"
+  expect im_one(12, "being", "an elephant and a city").gift == "city"
+}
+test "every host becomes a sound body" {
+  expect (for h in im_hosts() where im_problems(im_make(im_one(7, "being", h))).length() > 0 { h }).length() == 0
+}
+test "every gift can be drawn" {
+  expect (for g in im_gifts() where im_gift(im_body("elephant", im_genes(4), 4), g, im_genes(4), 4).length() < 5 { g }).length() == 0
+}
+test "a feeling becomes a picture with a main shape and answers" {
+  expect im_problems(im_make(im_one(21, "abstract", "monsoon"))).length() == 0
+}
+test "the judge refuses a subject lost in its background and a repeat" {
+  expect im_craft({id: "a", kind: "being", parts: [], grid: [], hues: [], light: 0.5, spread: 0.5, chroma: 0.06, area: 0.2, cut: 0, clear: 0.4, focus: 0.5, at_x: 0.5, at_y: 0.5, busy: 0.02}) > 95
+  expect im_craft({id: "a", kind: "being", parts: [], grid: [], hues: [], light: 0.5, spread: 0.5, chroma: 0.06, area: 0.2, cut: 0, clear: 0.05, focus: 0.5, at_x: 0.5, at_y: 0.5, busy: 0.02}) < 80
+  expect im_unlike([0.5], [1], ["a", "b", "c"], [0.5], [1], ["a", "b", "c"]) < 0.2
+}
+test "a child is related but not the same" {
+  expect im_child(im_one(5, "being", ""), im_one(6, "being", ""), 77, 1).id != im_one(5, "being", "").id
+  expect im_child(im_one(5, "being", ""), im_one(6, "being", ""), 77, 1).host == im_one(5, "being", "").host
+}
+test "a portrait only grades the light" {
+  expect im_ways({name: "A", seed: 2, count: 3, crop: [0, 0, 1, 1], centre: [0.5, 0.5, 0.3, 0.4], faces: [], wide: 0.8}).faces.length() == 3
+}

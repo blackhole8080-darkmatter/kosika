@@ -65,6 +65,34 @@ The painted look also has a depth of field (the focus follows the head, so
 the background goes soft in a close-up), drifting embers and film grain;
 `draw()` takes `focus`, `dof`, `embers` and `grain` to change them.*
 
+## Kosika imagines
+
+`imagine.mjs` makes pictures nobody asked for in detail. Kosika has a page of ideas, sketches them
+all, keeps the few that are both well made and unlike the others, changes those, and paints the
+survivors with a brush.
+
+    node software/imagine.mjs OUTDIR --seed 12 --kind being
+    node software/imagine.mjs OUTDIR --about "an elephant and a forest"
+    node software/imagine.mjs OUTDIR --kind abstract --memory seen.json
+
+![Eight pictures Kosika imagined](../docs/images/software/imagined.jpg)
+
+* **Having ideas** ([`kosika/std/imagine.kos`](../kosika/std/imagine.kos), prefix `im_`). A thing is
+  joined to a gift from something far away from it (an elephant, wings), and given a stuff, a place
+  and a light. An abstract picture blends two feelings instead, and where they disagree it pulls hard.
+* **Being hard to please.** The painter measures every sketch: light against dark, whether the
+  subject stands clear, where the eye goes. `im_judge` scores that and how unlike the picture is to
+  the others and to older ones (`--memory`), and says why each was kept or dropped (`journal.json`).
+* **Developing.** `im_breed` changes what was kept, crosses two, or pushes one part too far.
+* **Painting** ([`imagine.js`](imagine.js)). Bodies are melted limbs and thin sheets, lit once, then
+  laid down again as tens of thousands of brush strokes that follow the form. It needs no GPU.
+* **A real person.** `--photo FACE.png` paints over a photograph you may use. The likeness comes from
+  the photograph; Kosika chooses only the light's colour and the brush. It does not draw a real
+  person from memory.
+
+The judge measures how a picture is built, not whether it is moving. That stays with a person:
+`--like ID` brings back half of a picture you liked in later ones.
+
 ## How it fits together
 
 | piece | what it does |

@@ -60,6 +60,10 @@ SECONDS = 4.0
 _TAKEN = {
     "at", "divide", "remainder", "same", "some", "number", "times", "json", "math",
     "slices", "sort", "strconv", "strings", "unicode", "utf8", "re", "main", "init",
+    "bytes", "fmt", "reflect", "attempt", "within", "pack_case", "Map",
+    "list_sort_by", "list_sum_by", "list_min_by", "list_max_by", "list_group_by",
+    "map_of", "map_get", "map_has", "map_set", "map_remove", "map_keys",
+    "map_values", "map_length",
 }  # fmt: skip
 _GO_WORDS = {
     "break", "case", "chan", "const", "continue", "default", "defer", "else",
@@ -118,9 +122,16 @@ class _Tree:
         self.enums = {enum.name for enum in program.enums}
         self.records = {record.name: record for record in program.records}
         self.functions = {function.name: function for function in program.functions}
+        self.choices = {choice.name: choice for choice in program.choices}
+        self.cases = {
+            case.name: (choice.name, case)
+            for choice in program.choices
+            for case in choice.alternatives
+        }
         self.methods: dict[str, Method] = {}
         self.calls: set[str] = set()
         self.used_records: set[str] = set()
+        self.used_choices: set[str] = set()
         self.marks = 0
 
     def name(self, name: str) -> str:
@@ -130,6 +141,7 @@ class _Tree:
             or plain in _TAKEN
             or plain in _PHRASE_NAMES
             or plain in self.records
+            or plain in self.choices
         ):
             return plain + "_"
         if re.match(r"(part|turn)_[0-9]", plain) or plain.startswith("__"):
@@ -137,9 +149,9 @@ class _Tree:
         return plain
 
     def type(self, name: str) -> str:
-        base = name.rstrip("[]?")
-        if "{" in name or name.startswith("fn"):
-            raise NotYet(f"the type {name}")
+        base = name.rstrip("[]?{}")
+        if name.startswith("fn"):
+            raise NotYet("a function held in a name")
         if base in self.enums:
             return "Text" + name[len(base) :]
         if base in self.records:
@@ -149,6 +161,12 @@ class _Tree:
                 self.used_records.add(base)
                 for field in self.records[base].fields:
                     self.type(field.type_name)
+        elif base in self.choices:
+            if base not in self.used_choices:
+                self.used_choices.add(base)
+                for case in self.choices[base].alternatives:
+                    for part in case.fields:
+                        self.type(part.type_name)
         elif base not in ("Number", "Text", "Bool"):
             raise NotYet(f"the type {name}")
         return name
@@ -166,14 +184,15 @@ class _Tree:
     def function(self, function: k.FunctionDecl) -> dict[str, Any]:
         if function.nested:
             raise NotYet("a function inside a function")
-        if function.ensures is not None:
-            raise NotYet("an ensures line")
         scope = {
             field.name: (self.type(field.type_name), 0) for field in function.parameters
         }
         gives = self.type(function.output_type)
         self.gives = gives
         block = k.Block(k.function_body(function), function.return_value)
+        body = self.tree(block, scope, gives, _Place())
+        if function.ensures is not None:
+            body = self._promised(function, body, scope, gives)
         return {
             "name": self.name(function.name),
             "parameters": [
@@ -181,8 +200,37 @@ class _Tree:
                 for field in function.parameters
             ],
             "gives": gives,
-            "body": self.tree(block, scope, gives, _Place()),
+            "body": body,
         }
+
+    def _promised(
+        self, function: k.FunctionDecl, body: dict, scope: Any, gives: str
+    ) -> dict:
+        """The body as a function of its own, so that its early returns meet
+        the `ensures` line too."""
+
+        place = _Place()
+        name = self.name("result")
+        kept = self.tree(
+            function.ensures, {**scope, "result": (gives, 0)}, "Bool", place.inside()
+        )
+        words = f"ensures failed: {function.ensures_text}"
+        broken = self.node("fail", [self.node("text", text=words, type="Text")])
+        return self.node(
+            "block",
+            [
+                self.node("let", [self.node("own", [body], type=gives)], name, gives),
+                self.node("if", [self.node("not", [kept], type="Bool"), broken]),
+                self.node("name", text=name, type=gives),
+            ],
+            "gives",
+            gives,
+        )
+
+    def _case(self, name: str, parts: list[dict]) -> dict:
+        """One value of a `choice`."""
+
+        return self.node("case", parts, name, self.type(self.cases[name][0]))
 
     def tree(
         self, value: Any, scope: dict[str, tuple[str, int]], want: str, place: _Place
@@ -219,7 +267,9 @@ class _Tree:
             return self.node("number", text=repr(item), type="Number")
         if isinstance(value, k.VariableExpr):
             if value.name not in scope:
-                raise NotYet("a choice")
+                if value.name not in self.cases:
+                    raise NotYet("a function held in a name")
+                return self._case(value.name, [])
             declared = scope[value.name][0]
             node = self.node("name", text=self.name(value.name), type=declared)
             if declared.endswith("?") and found == declared[:-1]:
@@ -240,6 +290,8 @@ class _Tree:
             )
         if isinstance(value, k.IndexExpr):
             base = kid(value.base)
+            if not base["type"].endswith("[]"):
+                raise NotYet(f"a place in {base['type']}")
             return self.node(
                 "call", [base, kid(value.index)], "at", self.type(base["type"][:-2])
             )
@@ -250,6 +302,14 @@ class _Tree:
             )
         if isinstance(value, k.RecordExpr):
             kind = self.type((want or found).rstrip("?"))
+            if kind.endswith("{}"):
+                if value.base is not None:
+                    raise NotYet("a copy of a map with changes")
+                entries = [
+                    self.node("entry", [kid(item, kind[:-2])], name)
+                    for name, item in value.fields
+                ]
+                return self.node("map", entries, type=kind)
             fields = self._fields(kind)
             parts = [
                 self.node("part", [kid(item, self.type(fields[name]))], name)
@@ -260,8 +320,22 @@ class _Tree:
             return self.node("copy", [kid(value.base), *parts], type=kind)
         if isinstance(value, k.FunctionCallExpr):
             called = self.functions.get(value.function_name)
+            if value.function_name not in scope and value.function_name in self.cases:
+                case = self.cases[value.function_name][1]
+                held = dict(
+                    resolve_unnamed(value.arguments, [f.name for f in case.fields])
+                )
+                return self._case(
+                    case.name,
+                    [
+                        self.node(
+                            "part", [kid(held[f.name], self.type(f.type_name))], f.name
+                        )
+                        for f in case.fields
+                    ],
+                )
             if called is None or value.function_name in scope:
-                raise NotYet("a choice or a function held in a name")
+                raise NotYet("a function held in a name")
             given = dict(value.arguments)
             self.calls.add(called.name)
             return self.node(
@@ -304,11 +378,12 @@ class _Tree:
             parts.append(self.tree(value.result, names, want, place))
             return self.node("block", parts, "gives", self._kind(want))
         if isinstance(value, k.ForExpr):
-            if value.capped:
-                raise NotYet("a loop with a limit")
             over = self.tree(
                 value.sequence, scope, self.types.get(id(value.sequence), ""), inner
             )
+            if value.capped:
+                most = self.node("number", text=str(value.limit), type="Number")
+                over = self.node("call", [over, most], "within", over["type"])
             names = {**scope, value.item_name: (over["type"][:-2], place.depth)}
             kind = (want if want.endswith("[]") else found).rstrip("?")
             nothing = want == ""
@@ -355,7 +430,26 @@ class _Tree:
             return self.node("break" if isinstance(value, k.BreakExpr) else "continue")
         if isinstance(value, k.FailExpr):
             return self.node("fail", [self.tree(value.message, scope, "Text", inner)])
-        names = {"TryExpr": "a try", "FunctionExpr": "a function written in place"}
+        if isinstance(value, k.TryExpr):
+            if value.fallback is None:
+                return self.tree(value.body, scope, want, place)
+            if self._kind(want) == "":
+                raise NotYet("a try whose value is not used")
+            # A second go at a body that changes nothing fails the same way,
+            # so `retry` needs no code.
+            names = dict(scope)
+            if value.error_name is not None:
+                names[value.error_name] = ("Text", inner.depth)
+            return self.node(
+                "try",
+                [
+                    self.tree(value.body, dict(scope), want, inner),
+                    self.tree(value.fallback, names, want, inner),
+                ],
+                self.name(value.error_name or "problem"),
+                want,
+            )
+        names = {"FunctionExpr": "a function held in a name"}
         kind = type(value).__name__
         raise NotYet(names.get(kind, kind))
 
@@ -373,8 +467,6 @@ class _Tree:
         subject = self.tree(
             value.subject, scope, self.types.get(id(value.subject), ""), place.inside()
         )
-        if any(arm.alternative is not None for arm in value.arms):
-            raise NotYet("a choice")
         if subject["type"].endswith("?"):
             raise NotYet("a match on a value that may be missing")
         self.marks += 1
@@ -382,12 +474,32 @@ class _Tree:
         held = self.node("name", text=name, type=subject["type"])
         made: dict | None = None
         for arm in reversed(value.arms):
-            body = self.tree(arm.value, dict(scope), want, place)
-            if arm.pattern is None or made is None:
+            names = dict(scope)
+            lets = []
+            if arm.alternative is not None:
+                for part, own in zip(
+                    self.cases[arm.alternative][1].fields, arm.bindings
+                ):
+                    if own == "_":
+                        continue
+                    kind = self.type(part.type_name)
+                    names[own] = (kind, place.depth)
+                    carried = self.node(
+                        "carried", [held], f"{arm.alternative}.{part.name}", kind
+                    )
+                    lets.append(self.node("let", [carried], self.name(own), kind))
+            body = self.tree(arm.value, names, want, place)
+            if lets:
+                gives = "gives" if want else ""
+                body = self.node("block", [*lets, body], gives, self._kind(want))
+            if made is None or (arm.pattern is None and arm.alternative is None):
                 made = body
                 continue
-            pattern = self.tree(arm.pattern, scope, subject["type"], place)
-            ask = self.node("sum", [held, pattern], "==", "Bool")
+            if arm.alternative is not None:
+                ask = self.node("is", [held], arm.alternative, "Bool")
+            else:
+                pattern = self.tree(arm.pattern, scope, subject["type"], place)
+                ask = self.node("sum", [held, pattern], "==", "Bool")
             made = self.node("if", [ask, body, made], type=self._kind(want))
         assert made is not None
         return self.node(
@@ -397,8 +509,27 @@ class _Tree:
             self._kind(want),
         )
 
+    def _joined(self, value: Any, kid: Callable[..., dict]) -> dict:
+        """`a + b + c` for texts, side by side: a page of text is joined from
+        more pieces than any language nests brackets."""
+
+        parts = []
+        while (
+            isinstance(value, k.BinaryExpr)
+            and value.operator == "+"
+            and self.types.get(id(value.left)) == "Text"
+        ):
+            part = kid(value.right)
+            if part["type"] == "Number":
+                part = self._phrase(_find("Number", "to_text"), [part], "Text")
+            parts.append(part)
+            value = value.left
+        return self.node("join", [kid(value), *reversed(parts)], type="Text")
+
     def _binary(self, value: Any, kid: Callable[..., dict]) -> dict:
         sign = value.operator
+        if sign == "+" and self.types.get(id(value.left)) == "Text":
+            return self._joined(value, kid)
         kinds = [self.types.get(id(part), "") for part in (value.left, value.right)]
         # An empty list has no type of its own; the other side has it.
         for i, kind in enumerate(kinds):
@@ -416,10 +547,6 @@ class _Tree:
             same = self.node("call", [left, right], "same", "Bool")
             return same if sign == "==" else self.node("not", [same], type="Bool")
         kind = "Bool" if sign[0] in "<>" else "Number"
-        if left["type"] == "Text":
-            kind = "Text"
-            if right["type"] == "Number":
-                right = self._phrase(_find("Number", "to_text"), [right], "Text")
         return self.node("sum", [left, right], sign, kind)
 
     def _method(self, value: Any, kid: Callable[..., dict]) -> dict:
@@ -433,7 +560,7 @@ class _Tree:
             return target
         method = _find(target["type"], value.method)
         element = target["type"].rstrip("?")
-        if method.receiver == "$array":
+        if method.receiver in ("$array", "$map"):
             element = target["type"][:-2]
         given = dict(
             resolve_unnamed(value.arguments, [name for name, _ in method.parameters])
@@ -444,6 +571,26 @@ class _Tree:
                 "$receiver", target["type"]
             )
 
+        if method.parameters and method.parameters[0][1].startswith("$field"):
+            field = given["field"]
+            if not isinstance(field, k.LiteralExpr):
+                raise NotYet("a field whose name is worked out")
+            name = str(field.value)
+            kind = self.type(self._fields(element)[name])
+            key = self.node("key", [self.node("nothing", type=kind)], name, element)
+            return self.node(
+                "call",
+                [target, key],
+                f"list_{method.name}",
+                self.type(real(method.returns)),
+            )
+        if method.receiver == "$map":
+            return self.node(
+                "call",
+                [target, *(kid(given[n], real(t)) for n, t in method.parameters)],
+                f"map_{method.name}",
+                self.type(real(method.returns)),
+            )
         return self._phrase(
             method,
             [
@@ -511,10 +658,13 @@ def _find(receiver: str, name: str) -> Method:
     kinds = ["$optional"] if receiver.endswith("?") else [receiver]
     if receiver.endswith("[]"):
         kinds.append("$array")
+    if receiver.endswith("{}"):
+        kinds = ["$map"]
     for kind in kinds:
         for method in METHODS:
             if method.receiver == kind and method.name == name:
-                if not _teachable(method):
+                fields = [kind for _, kind in method.parameters if "$field" in kind]
+                if not (_teachable(method) or fields or kind == "$map"):
                     raise NotYet(f"the method {name}")
                 return method
     raise NotYet(f"the method {name}")
@@ -640,9 +790,26 @@ def translate(
         }
         for name in sorted(tree.used_records)
     ]
+    choices = [
+        {
+            "name": name,
+            "cases": [
+                {
+                    "name": case.name,
+                    "fields": [
+                        {"name": part.name, "type": tree.type(part.type_name)}
+                        for part in case.fields
+                    ],
+                }
+                for case in tree.choices[name].alternatives
+            ],
+        }
+        for name in sorted(tree.used_choices)
+    ]
     job = {
         "language": language,
         "records": records,
+        "choices": choices,
         "functions": list(reversed(done.values())),
         "phrases": phrases,
     }
@@ -741,6 +908,7 @@ class _Inputs:
         self.dice = random.Random(seed)
         self.records = {r.name: r for r in program.records} if program else {}
         self.enums = {e.name: e.values for e in program.enums} if program else {}
+        self.choices = {c.name: c for c in program.choices} if program else {}
         self.numbers = _NUMBERS + [
             m for m in mentioned if isinstance(m, (int, float)) and abs(m) < 1e6
         ]
@@ -755,6 +923,12 @@ class _Inputs:
             return [
                 self.make(kind[:-2], depth + 1) for _ in range(dice.randrange(most))
             ]
+        if kind.endswith("{}"):
+            most = 5 if depth < 2 else 1
+            return {
+                dice.choice(self.words): self.make(kind[:-2], depth + 1)
+                for _ in range(dice.randrange(most))
+            }
         if kind == "Number":
             if dice.random() < 0.5:
                 return dice.randrange(0, 9)
@@ -767,6 +941,16 @@ class _Inputs:
             return {
                 field.name: self.make(field.type_name, depth + 1)
                 for field in self.records[kind].fields
+            }
+        if kind in self.choices:
+            cases = self.choices[kind].alternatives
+            if depth > 2:
+                fewest = min(len(case.fields) for case in cases)
+                cases = [case for case in cases if len(case.fields) == fewest]
+            case = dice.choice(cases)
+            return {
+                "$case": case.name,
+                **{f.name: self.make(f.type_name, depth + 1) for f in case.fields},
             }
         return dice.choice(self.words)
 
@@ -960,7 +1144,10 @@ def _run(
         if ran.returncode:
             last = ran.stderr.strip().splitlines()[-1:] or ["no reason given"]
             return [], "it does not run: " + last[0][:300]
-        return json.loads(ran.stdout), ""
+        # Go writes the zero below zero as -0, which would be read as plain 0.
+        return json.loads(
+            ran.stdout, parse_int=lambda text: -0.0 if text == "-0" else int(text)
+        ), ""
 
 
 # --------------------------------------------------------------- proving
@@ -998,6 +1185,18 @@ def _last_digit_apart(left: Any, right: Any) -> bool:
     )
 
 
+# Where a plain zero has to stay one. `max(-0.0, 0)` may be either.
+_ZEROS = {"number_floor", "number_ceil", "number_round", "number_sin", "number_cos"}
+
+
+def _other_zero(left: Any, right: Any) -> bool:
+    """0 and -0.0 are equal, but `to_fixed` writes them differently."""
+
+    return all(
+        type(item) in (int, float) and item == 0 for item in (left, right)
+    ) and math.copysign(1, left) != math.copysign(1, right)
+
+
 def _compare(
     language: str,
     cases: list,
@@ -1005,6 +1204,7 @@ def _compare(
     said: list,
     shown: Callable[[list], str],
     last_digit: bool = False,
+    zeros: bool = False,
 ) -> Proof:
     answered = sum("value" in item for item in originals)
     proof = Proof(True, answered, len(originals) - answered)
@@ -1015,7 +1215,9 @@ def _compare(
         if "value" in right:
             if "fails" in got:
                 wrong = f"it failed with: {got['fails']}"
-            elif _value_equal(got["value"], right["value"]):
+            elif _value_equal(got["value"], right["value"]) and not (
+                zeros and _other_zero(got["value"], right["value"])
+            ):
                 continue
             elif last_digit and _last_digit_apart(got["value"], right["value"]):
                 continue
@@ -1098,6 +1300,17 @@ def prove(program: k.Program, made: Translation, seed: int = 1) -> Proof:
 # --------------------------------------------------------------- lessons
 
 
+#: Values that tell a right answer from one that is only nearly right.
+_TELLING = {
+    "is_hex_colour": ["#fff", "#A1b2C3", "#0aF", "#12345", "#ggg", "#fff"] * 4,
+    "is_upper_letter": ["A", "Z", "M", "É", "a", "@", "["] * 2,
+    "sin": [-360, -180, -90, 90, 180, 270, 360] * 4,
+    "cos": [-360, -180, -90, 90, 180, 270, 360] * 4,
+    "to_fixed": [-0.04, -0.0004, -0.5, -0.96, -0.00000001] * 4,
+    "to_text": [0.000000001, 0.00000015, 0.00012, -0.00000725] * 4,
+}
+
+
 def phrase_cases(method: Method, seed: int = 1) -> list[tuple[list[str], list]]:
     """Inputs for one method, as (types, values). Lists are tried with two
     kinds of element, because a phrase for any list has to fit both."""
@@ -1115,7 +1328,7 @@ def phrase_cases(method: Method, seed: int = 1) -> list[tuple[list[str], list]]:
                 for _, kind in method.parameters
             ),
         ]
-        inputs = _Inputs(None, seed)
+        inputs = _Inputs(None, seed, _TELLING.get(method.name, ()))
         cases = []
         for _ in range(CASES):
             case = [inputs.make(kind) for kind in kinds]
@@ -1127,7 +1340,7 @@ def phrase_cases(method: Method, seed: int = 1) -> list[tuple[list[str], list]]:
                         start = inputs.dice.randrange(len(case[0]))
                         case[i] = case[0][start : start + inputs.dice.randint(1, 2)]
                     elif isinstance(case[0], list) and receiver == kind + "[]":
-                        if method.name in ("contains", "index_of"):
+                        if method.name in ("contains", "index_of", "count"):
                             case[i] = inputs.dice.choice(case[0])
             for i, kind in enumerate(kinds):
                 if kind != "Number":
@@ -1144,6 +1357,9 @@ def phrase_cases(method: Method, seed: int = 1) -> list[tuple[list[str], list]]:
                 elif not i and draw < 0.5 and isinstance(case[i], int):
                     # Kosika has one kind of number: 2.0 is 2, also in a text.
                     case[i] = float(case[i])
+                elif not i and draw < 0.53:
+                    # 0 / -3 is this, and Kosika writes it as 0.
+                    case[i] = -0.0
             if method.receiver == "$array" and method.name == "unique":
                 case[0] = case[0] + case[0][:2]
             cases.append(case)
@@ -1169,21 +1385,31 @@ def prove_phrase(language: str, name: str, body: str, seed: int = 1) -> Proof:
         return Proof(False, 0, 0, refused)
     code = _ask_expert(
         "xp_program",
-        job={"language": language, "records": [], "functions": [], "phrases": [made]},
+        job={
+            "language": language,
+            "records": [],
+            "choices": [],
+            "functions": [],
+            "phrases": [made],
+        },
     )
     total = Proof(True, 0, 0)
     for kinds, cases in phrase_cases(method, seed):
         said, problem = _run(language, code, name, kinds, cases, True)
         if problem:
             return Proof(False, 0, 0, "Your function: " + problem)
+        right = _originals(method, cases)
         proof = _compare(
             language,
             cases,
-            _originals(method, cases),
+            right,
             said,
             _shown(name),
             language == "go" and name in _LAST_DIGIT,
+            name in _ZEROS,
         )
+        if method.returns == "Bool" and len({str(o.get("value")) for o in right}) < 2:
+            return Proof(False, 0, 0, "The inputs only ever give one answer")
         total.answered += proof.answered
         total.failed += proof.failed
         if not proof.same:
@@ -1370,6 +1596,24 @@ MEANINGS = {
     "both ends.",
     "text_repeat": "The text `times` times over. Fails when `times` is negative or not "
     "whole.",
+    "text_pad_right": "Put `fill` behind until the text has `width` characters. Fails "
+    "unless `width` is whole and not negative and `fill` is exactly one character.",
+    "text_trim_start": "Take white space off the start only.",
+    "text_trim_end": "Take white space off the end only.",
+    "text_capitalize": "Make the first character a capital and all the others small.",
+    "text_title": "Cut at each single space, make the first character of every piece a "
+    "capital and its others small, and join the pieces with one space again.",
+    "text_count": "How often `part` is in the text, without overlaps. An empty `part` "
+    "fails.",
+    "text_reverse": "The characters in the opposite order.",
+    "text_first_word": "The first word, cut at white space, or an empty text when there "
+    "is none.",
+    "text_truncate": "The text when it has at most `most` characters. Otherwise its first "
+    "`most` - 1 characters and then the one character \u2026. Fails when `most` is not "
+    "whole or is below 1.",
+    "text_is_upper_letter": "Say whether the text is exactly one letter from A to Z.",
+    "text_is_hex_colour": "Say whether the text is # and then exactly 3 or exactly 6 "
+    "characters from 0-9, a-f and A-F.",
     "number_floor": "The nearest whole number below.",
     "number_ceil": "The nearest whole number above.",
     "number_round": "The nearest whole number; a half goes up, so -2.5 gives -2.",
@@ -1409,6 +1653,7 @@ MEANINGS = {
     "list_last": "The last item, or nothing.",
     "list_contains": "Say whether `item` is in the list.",
     "list_index_of": "The position of the first `item`, or nothing.",
+    "list_count": "How many items are the same as `item`.",
     "list_is_empty": "Say whether there are no items.",
     "list_take": "The first `count` items, or all when there are fewer. Fails when "
     "`count` is negative or not whole.",

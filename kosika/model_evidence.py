@@ -92,6 +92,7 @@ def lower_model_evidence(program: Program) -> Program:
                 verb=base.verb,
                 evidence=KIND,
                 default=base.default,
+                instructions=base.instructions,
             ),
         )
         return ModelCall(name, call.arguments)

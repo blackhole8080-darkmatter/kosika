@@ -959,6 +959,41 @@ workflow main(plan: Plan) -> Report {
             {"text": "Charged twice."},
             {"answer": True, "confidence": 0.8, "reason": "It says so."},
         ]
+        by_reference = self.asked_by_both(
+            "thinking.kos", "main", {"ticket": {"text": "Charged twice."}}, replies
+        )
+        self.assertEqual(len(by_reference), 4)
+
+    def test_instructions_go_before_the_question_in_both_engines(self) -> None:
+        given = {"input": {"ask": 'who has the "blue" café?'}}
+        answers = {
+            "main": {"name": "Bo"},
+            "quoted": {"name": "Bo", "evidence": ["Bo"]},
+            "write": {"text": "hello"},
+        }
+        for workflow, reply in answers.items():
+            with self.subTest(workflow):
+                (asked,) = self.asked_by_both(
+                    "instructions.kos", workflow, given, [reply]
+                )
+                system, user = asked["messages"]
+                self.assertEqual((system["role"], user["role"]), ("system", "user"))
+                if workflow == "write":
+                    self.assertTrue(system["content"].startswith("Write it.\n\n"))
+                    self.assertEqual(
+                        json.loads(user["content"]), {"ask": given["input"]["ask"], "n": 2}
+                    )
+                else:
+                    self.assertTrue(
+                        system["content"].startswith("Pick one.\n\nAnn\nBo\n\n")
+                    )
+                    self.assertEqual(user["content"], given["input"]["ask"])
+
+    def asked_by_both(
+        self, case: str, workflow: str, given: object, replies: list[Any]
+    ) -> list[dict[str, Any]]:
+        """What the engines ask a model server, the same from each."""
+
         asked: list[dict[str, Any]] = []
 
         class Server(BaseHTTPRequestHandler):
@@ -994,13 +1029,15 @@ workflow main(plan: Plan) -> Report {
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
         url = f"http://127.0.0.1:{server.server_port}"
-        program = ROOT / "conformance" / "cases" / "thinking.kos"
+        program = ROOT / "conformance" / "cases" / case
         with tempfile.TemporaryDirectory() as scratch:
             inputs = Path(scratch) / "input.json"
-            inputs.write_text(json.dumps({"ticket": {"text": "Charged twice."}}))
+            inputs.write_text(json.dumps(given), encoding="utf-8")
             for protocol, endpoint in (("openai", url + "/v1"), ("ollama", url)):
                 with self.subTest(protocol):
                     flags = [
+                        "--workflow",
+                        workflow,
                         "--input",
                         str(inputs),
                         "--model",
@@ -1036,6 +1073,7 @@ workflow main(plan: Plan) -> Report {
                     )
                     # Each engine asked the same questions, word for word.
                     self.assertEqual(asked, by_reference)
+        return by_reference
 
     def test_a_granted_context_window_reaches_both_engines(self) -> None:
         # A machine with little memory names the window the model may hold.

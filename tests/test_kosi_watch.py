@@ -15,7 +15,7 @@ NOW = dt.datetime(2026, 12, 12, 9, 30)
 
 def brief(**over):
     readers = dict(waiting=lambda: [], morning_approved=lambda day: True,
-                   failed_today=lambda day: [], scores=lambda: (True, []))
+                   failed_today=lambda day: [], scores=lambda: (True, []), jobs=lambda: [])
     readers.update(over)
     return kosi_watch.briefing(NOW, **readers)
 
@@ -94,7 +94,7 @@ def test_source_only_reads():
             called.add(f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", ""))
     # what it reads with: only these modules, never the gate, never a socket
     assert imported <= {"", "__future__", "annotations", "datetime", "typing", "Any", "Callable",
-                        "coders", "morning", "kosi_memory", "kosi_scores", "nexus_activity", "recap"}, imported
+                        "coders", "morning", "kosi_jobs", "kosi_memory", "kosi_scores", "nexus_activity", "recap"}, imported
     # from the Nexus journal, only its reader: never what writes or clears it
     assert not imported & {"remember", "clear"}, imported
     # it never acts: no keep, no start, no write, no process, no open

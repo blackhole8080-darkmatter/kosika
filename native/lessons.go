@@ -397,6 +397,14 @@ func lessonName(workflow, step string, model *ModelDecl) string {
 		stops = append(stops, stop)
 	}
 	declared.set("stop", stops)
+	if len(model.Instructions) > 0 {
+		// Only when there are some, so older lessons keep their names.
+		named := []Value{}
+		for _, field := range model.Instructions {
+			named = append(named, field)
+		}
+		declared.set("instructions", named)
+	}
 	digest := sha256.Sum256([]byte(unicodeJSON(declared, true, true)))
 	return workflow + "." + step + "." + model.Name + "." + hex.EncodeToString(digest[:])[:10]
 }

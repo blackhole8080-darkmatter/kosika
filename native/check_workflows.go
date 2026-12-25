@@ -250,6 +250,25 @@ func (c *checker) checkModels() {
 		if model.Deployment != nil && *model.Deployment == "" {
 			checkFail("Model %s deployment must not be empty", name)
 		}
+		if len(model.Instructions) > 0 {
+			asked := c.records[model.Input]
+			texts, named := map[string]bool{}, map[string]bool{}
+			for _, field := range asked.Fields {
+				texts[field.Name] = field.Type == "Text"
+			}
+			for _, field := range model.Instructions {
+				if !texts[field] {
+					checkFail("Model %s instructions name %s, which is not a Text field of %s", name, pyRepr(field), pyRepr(model.Input))
+				}
+				if named[field] {
+					checkFail("Model %s instructions name %s twice", name, pyRepr(field))
+				}
+				named[field] = true
+			}
+			if len(named) == len(asked.Fields) {
+				checkFail("Model %s instructions take every field of %s, so nothing is left to ask", name, pyRepr(model.Input))
+			}
+		}
 		if model.Plain {
 			record := c.records[model.Output]
 			if record == nil || len(record.Fields) != 1 || record.Fields[0].Type != "Text" {

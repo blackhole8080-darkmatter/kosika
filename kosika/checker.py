@@ -2386,6 +2386,26 @@ def _check(program: Program) -> None:
             )
         if model.deployment is not None and not model.deployment:
             raise CheckError(f"Model {model.name!r} deployment must not be empty")
+        if model.instructions:
+            asked = _index(program)["records"][model.input]
+            texts = {
+                field.name for field in asked.fields if field.type_name == "Text"
+            }
+            for position, name in enumerate(model.instructions):
+                if name not in texts:
+                    raise CheckError(
+                        f"Model {model.name!r} instructions name {name!r}, which is "
+                        f"not a Text field of {model.input!r}"
+                    )
+                if name in model.instructions[:position]:
+                    raise CheckError(
+                        f"Model {model.name!r} instructions name {name!r} twice"
+                    )
+            if len(model.instructions) == len(asked.fields):
+                raise CheckError(
+                    f"Model {model.name!r} instructions take every field of "
+                    f"{model.input!r}, so nothing is left to ask"
+                )
         if model.plain:
             written = _index(program)["records"].get(model.output)
             if (

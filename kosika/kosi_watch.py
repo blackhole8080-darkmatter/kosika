@@ -63,11 +63,23 @@ def _scores() -> tuple[bool, list[str]]:
     return fresh, kosi_scores._models(None)
 
 
+def _jobs() -> list[dict[str, Any]]:
+    """The standing jobs that wait for your yes (kosi_jobs.py)."""
+
+    from . import kosi_jobs
+
+    try:
+        return kosi_jobs.asking()
+    except Exception:
+        return []
+
+
 def briefing(now: dt.datetime | None = None, *,
              waiting: Callable[[], list[str]] = _waiting,
              morning_approved: Callable[[dt.date], bool | None] = _morning_approved,
              failed_today: Callable[[dt.date], list[dict[str, str]]] = _failed_today,
-             scores: Callable[[], tuple[bool, list[str]]] = _scores) -> dict[str, Any]:
+             scores: Callable[[], tuple[bool, list[str]]] = _scores,
+             jobs: Callable[[], list[dict[str, Any]]] = _jobs) -> dict[str, Any]:
     """What needs you, read now. Each source is a reader, so tests can pass
     stand-ins; a source that cannot be read is said, never guessed."""
 
@@ -90,6 +102,9 @@ def briefing(now: dt.datetime | None = None, *,
                       "detail": "Open Studio home to read it; approving it starts nothing by itself.", "state": "", "needs": True})
     elif approved is None:
         items.append({"title": "Today's morning plan could not be read", "detail": "", "state": ""})
+
+    for job in jobs():
+        items.append({"title": f"{job['who']} asks for your one yes to a job", "detail": job["does"], "state": "", "needs": True, **({"action": job["action"]} if job.get("action") else {})})
 
     failed = failed_today(day)
     if failed:

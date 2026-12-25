@@ -965,6 +965,7 @@ class Parser:
         parameters = ModelParameters()
         seen: set[str] = set()
         plain = False
+        instructions: tuple[str, ...] = ()
         config: list[tuple[str, Any]] = []
         while not self.accept("}"):
             key = self.identifier()
@@ -974,6 +975,10 @@ class Parser:
             if key == "parameters":
                 self.expect(":")
                 parameters = self.parse_model_parameters()
+                continue
+            if key == "instructions":
+                self.expect(":")
+                instructions = self.parse_field_names()
                 continue
             if key in self.MODEL_CONFIG_KEYS:
                 self.expect(":")
@@ -1002,8 +1007,19 @@ class Parser:
             deployment,
             parameters,
             plain=plain,
+            instructions=instructions,
             config=tuple(config),
         )
+
+    def parse_field_names(self) -> tuple[str, ...]:
+        self.expect("[")
+        names: list[str] = []
+        while not self.accept("]"):
+            names.append(self.identifier())
+            if not self.accept(","):
+                self.expect("]")
+                break
+        return tuple(names)
 
     def parse_model_parameters(self) -> ModelParameters:
         self.expect("{")
