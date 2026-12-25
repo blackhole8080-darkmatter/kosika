@@ -107,6 +107,27 @@ def test_cosmos_is_worked_out_by_kosika_and_kept(tmp_path, monkeypatch):
     assert kosi_parts.cosmos()["stars"] == sky["stars"]
 
 
+def test_nexus_engine_has_a_ring_for_every_part_and_is_kept(tmp_path, monkeypatch):
+    from kosika import kosi_door, kosi_parts
+
+    monkeypatch.setattr(kosi_door, "kosi_home", lambda: tmp_path)
+    monkeypatch.setattr(kosi_parts, "_nexus", None)
+    body = kosi_parts.nexus_engine()
+    assert "error" not in body, body
+    assert len(body["rings"]) == len(kosi_parts.PARTS)
+    assert {line[0] for line in body["lines"]} == set(range(len(kosi_parts.PARTS)))
+    monkeypatch.setattr(kosi_parts, "_nexus", None)
+    monkeypatch.setattr(kosi_door, "run_kos", lambda *a, **k: {"error": "should not run"})
+    assert kosi_parts.nexus_engine()["core"] == body["core"]
+
+
+def test_every_part_says_what_it_holds_when_empty():
+    from kosika import kosi_parts
+
+    assert set(kosi_parts.EMPTY) == {view for view, _ in kosi_parts.PARTS}
+    assert all(line.strip() for line in kosi_parts.EMPTY.values())
+
+
 def test_the_sun_has_a_sphere_for_every_helper_and_is_kept(tmp_path, monkeypatch):
     from kosika import kosi_door, kosi_parts
 
@@ -129,24 +150,3 @@ def test_only_helpers_kosi_can_hand_a_job_to_are_named(monkeypatch):
     helpers = Helpers(None)
     monkeypatch.setattr(helpers, "here", lambda: {"doctor": "1", "coach": "2", "kosi": "3", "my_own_agent": "4"})
     assert helpers.names() == ["Coach", "Doctor"]
-
-
-def test_nexus_engine_has_a_ring_for_every_part_and_is_kept(tmp_path, monkeypatch):
-    from kosika import kosi_door, kosi_parts
-
-    monkeypatch.setattr(kosi_door, "kosi_home", lambda: tmp_path)
-    monkeypatch.setattr(kosi_parts, "_nexus", None)
-    body = kosi_parts.nexus_engine()
-    assert "error" not in body, body
-    assert len(body["rings"]) == len(kosi_parts.PARTS)
-    assert {line[0] for line in body["lines"]} == set(range(len(kosi_parts.PARTS)))
-    monkeypatch.setattr(kosi_parts, "_nexus", None)
-    monkeypatch.setattr(kosi_door, "run_kos", lambda *a, **k: {"error": "should not run"})
-    assert kosi_parts.nexus_engine()["core"] == body["core"]
-
-
-def test_every_part_says_what_it_holds_when_empty():
-    from kosika import kosi_parts
-
-    assert set(kosi_parts.EMPTY) == {view for view, _ in kosi_parts.PARTS}
-    assert all(line.strip() for line in kosi_parts.EMPTY.values())
