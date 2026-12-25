@@ -35,6 +35,7 @@ PARTS: list[tuple[str, str]] = [
     ("memory", "Memory"),
     ("scores", "Scores"),
     ("briefing", "Briefing"),
+    ("jobs", "Jobs"),
 ]
 
 MOST = 40  # rows a part shows
@@ -57,6 +58,7 @@ EMPTY: dict[str, str] = {
     "network": "No network read yet. On Windows press Read my network now on the Network page (read only, your own network).",
     "memory": "What Kosi remembers shows here: ask anything and it is kept, with how it went.",
     "briefing": "Nothing needs you right now. Kosi reads this computer only: changes waiting for Keep, the morning plan, failed asks, scores.",
+    "jobs": "The standing jobs of your agents show here, each with your one yes, and what they did. None is on the board yet.",
     "scores": "Scores show here once a scorecard has run. Start Ollama, then press Run a quick scorecard, or run python benchmarks/scorecard.py run MODEL.",
 }
 
@@ -322,6 +324,12 @@ def _briefing(app: Any) -> dict[str, Any]:
     return {"told": got["told"], "items": got["items"], "need": got["need"], "nexus_recap": got.get("nexus_recap", "")}
 
 
+def _jobs(app: Any) -> dict[str, Any]:
+    from . import kosi_jobs
+
+    return kosi_jobs.panel()
+
+
 READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "home": _home,
     "coders": _coders,
@@ -340,6 +348,7 @@ READERS: dict[str, Callable[[Any], dict[str, Any]]] = {
     "memory": _memory,
     "scores": _scores,
     "briefing": _briefing,
+    "jobs": _jobs,
 }
 
 

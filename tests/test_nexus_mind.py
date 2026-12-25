@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from kosika import nexus_mind, nexus_worker
+from kosika import kosi_voice, nexus_mind, nexus_worker
 from kosika.mcp_server import test_program as run_program_tests
 
 
@@ -313,3 +313,72 @@ def test_a_program_goes_to_the_model_that_writes_best(monkeypatch):
     assert [nexus_mind.model(job)["model"] for job in ("", "code", "write", "mend")] == ["qwen3:1.7b"] * 2 + ["qwen2.5-coder:3b"] * 2
     monkeypatch.setattr(kosi_voice, "_installed", lambda: ["qwen3:1.7b"])
     assert nexus_mind.model("write")["model"] == "qwen3:1.7b"
+
+
+@pytest.mark.parametrize("free, awake, slept", [
+    (2 * 2**30, ["qwen3:1.7b", "someone-elses:7b"], ["qwen3:1.7b"]),
+    (8 * 2**30, ["qwen3:1.7b"], []),
+    (None, ["qwen3:1.7b"], []),
+    (2 * 2**30, ["qwen3:1.7b", "qwen2.5-coder:3b"], []),
+])
+def test_a_model_makes_room_only_when_memory_is_short(monkeypatch, free, awake, slept):
+    sent = []
+
+    def ollama(path, body=None):
+        if body:
+            sent.append(body)
+            return {}
+        return {"models": [{"name": name, "size": 2 * 2**30} for name in (awake if path == "/api/ps" else ["qwen2.5-coder:3b"])]}
+
+    monkeypatch.setattr(nexus_mind, "_ollama", ollama)
+    monkeypatch.setattr(nexus_mind, "_free", lambda: free)
+    monkeypatch.setattr(nexus_mind, "_woken", set())
+    here = kosi_voice.OLLAMA + "/v1"
+    assert nexus_mind.make_room({"model": "qwen3:1.7b", "base_url": here}) == []
+    assert nexus_mind.make_room({"model": "groq:any"}) == []
+    assert nexus_mind.make_room({"model": "qwen2.5-coder:3b", "base_url": here}) == slept
+    assert sent == [{"model": name, "keep_alive": 0} for name in slept]
+
+
+def test_a_first_line_you_asked_for_is_the_one_you_get():
+    ask = "Write a Kosika program with one function, stars(score: Number) -> Number. It must pass: expect stars(0) == 0"
+    asked = nexus_worker.heads_asked(ask)
+    assert asked == {"stars": "fn stars(score: Number) -> Number"}
+    assert nexus_worker.with_heads("fn stars(score: Number?) -> Number {\n  return 1\n}\nfn b(x: Text) -> Text { return x }", asked) == (
+        "fn stars(score: Number) -> Number {\n  return 1\n}\nfn b(x: Text) -> Text { return x }")
+    assert nexus_worker.heads_asked("every_other(items: Text[]) -> Text[]. The first") == {"every_other": "fn every_other(items: Text[]) -> Text[]"}
+    assert nexus_worker.heads_asked("Write a program that adds two numbers (a and b)") == {}
+
+
+CLAMP = """fn clamp(n: Number, low: Number, high: Number) -> Number {
+  if n >= low and n <= high { return n }
+  if n < low { return low }
+  return high
+}
+
+test "clamp" {
+  expect clamp(5, 1, 10) == 5
+  expect clamp(0, 1, 10) == 1
+  expect clamp(15, 1, 10) == 10
+}
+"""
+
+
+def test_only_an_edge_that_matters_is_pointed_out():
+    noticed = {}
+    for was, _, moved in nexus_worker.edges_of(CLAMP):
+        probe, asked = nexus_worker.probe_of(CLAMP, moved)
+        got = run_program_tests({"source": probe})
+        assert not got.get("problems"), got
+        noticed[was] = [asked[int(t["name"])] for t in got["tests"] if not t["passed"]][:1]
+    # At n == high or n == low the last two give the same number either way.
+    assert noticed == {"n >= low": ["clamp(1, 1, 10)"], "n <= high": [], "n < low": []}
+
+
+def test_the_hint_about_the_ends_of_a_list_is_true():
+    program = "fn swap(words: Text[]) -> Text[] {\n  if words.length() < 2 { return words }\n  return [%s].concat(words.slice(1, words.length() - 1)).concat([%s])\n}\ntest \"swap\" { expect swap([\"a\", \"b\", \"c\"]) == [\"c\", \"b\", \"a\"] }"
+    stuck = program % ("words.last()", "words.first()")
+    faults = nexus_worker.faults_of(run_program_tests({"source": stuck}))
+    assert "items[0]" in nexus_worker.hints_for(stuck, faults)
+    mended = program % ("words[words.length() - 1]", "words[0]")
+    assert run_program_tests({"source": mended})["ok"] and not nexus_worker.hints_for(mended, faults)

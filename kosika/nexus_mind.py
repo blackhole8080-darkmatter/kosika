@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 from collections import deque
 from fractions import Fraction
 from pathlib import Path
@@ -71,6 +72,8 @@ _talk_lock = threading.Lock()
 _kept: tuple[str, subprocess.Popen[str]] | None = None  # who runs it, and the process
 _turn_lock = threading.Lock()  # one turn at a time, and _kept with it
 _rest: threading.Timer | None = None
+_woken: set[str] = set()  # the local models Nexus itself has asked; only these may it put to sleep
+SPARE = 2**30  # bytes left for everything else once a model is in memory
 
 #: Small models make this one up, so it is written here.
 BESIDE_KOSI = ("We share the same tools, pages and approval gate, so neither of us can do much the other can't. "
@@ -108,6 +111,53 @@ def model(job: str = "") -> dict[str, str] | None:
     have = kosi_voice._installed()
     found = next((name for name in ((*WRITERS, *LOCAL) if job in ("write", "mend", "test") else LOCAL) if name in have), "") or kosi_voice.local_model(have)
     return {"model": found, "base_url": kosi_voice.OLLAMA + "/v1"} if found else None
+
+
+def _free() -> int | None:
+    """Bytes of memory a program can still take here; None when unknown."""
+
+    try:
+        if sys.platform == "win32":
+            from .mayaos import _windows_memory
+            used, total = _windows_memory()
+            return total - used if total else None
+        found = re.search(r"MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text())
+        return int(found[1]) * 1024 if found else None
+    except (OSError, AttributeError):
+        return None
+
+
+def _ollama(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    sent = urllib.request.Request(kosi_voice.OLLAMA + path, None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json"})
+    with urllib.request.urlopen(sent, timeout=10) as answer:
+        return json.load(answer)
+
+
+def make_room(chosen: dict[str, str]) -> list[str]:
+    """Before a local model is loaded: when memory is short, the other local
+    models Nexus woke are put to sleep. Ollama lets one finish what it is
+    saying first. Gives their names; when anything is unknown, does nothing."""
+
+    if chosen.get("base_url") != kosi_voice.OLLAMA + "/v1":
+        return []
+    name, slept = chosen["model"], []
+    others = _woken - {name}
+    _woken.add(name)
+    if not others:
+        return []
+    try:
+        awake = {one["name"] for one in _ollama("/api/ps").get("models") or []}
+        size = next((one["size"] for one in _ollama("/api/tags").get("models") or [] if one["name"] == name), 0)
+        free = _free()
+        if name in awake or not size or free is None or free >= size + SPARE:
+            return []
+        for other in sorted(others & awake):
+            _ollama("/api/generate", {"model": other, "keep_alive": 0})
+            _woken.discard(other)
+            slept.append(other)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # it only saves memory; the ask goes on without it
+    return slept
 
 
 def ready() -> dict[str, Any]:
@@ -441,6 +491,8 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
         if emit is not None:
             emit({"try": one})
 
+    if slept := make_room(chosen):
+        steps.append(kosi_door._step(f"Memory is short, so {' and '.join(slept)} went to sleep before {name} starts", began, short="Make room"))
     try:
         said = think(whole, history, chosen, runner,
                      lambda tool: steps.append(kosi_door._step("Nexus used " + tool + ", through Kosika's MCP server", began, short=tool)), tried)

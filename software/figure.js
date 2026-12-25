@@ -28,12 +28,14 @@ const rx=d=>{const a=d*TAU/360,c=Math.cos(a),n=Math.sin(a);return [1,0,0,0,c,-n,
 const aim=d=>{const [x,y,z]=unitOf(d),c=-y,k=1/(1+c+1e-9),u=[-z,0,x];return [c+u[0]*u[0]*k,-u[2],u[0]*u[2]*k,u[2],c,-u[0],u[0]*u[2]*k,u[0],c+u[2]*u[2]*k]};
 const blendTo=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 // Where each digit's two joints are for a hand from -1 (flat, fingers spread) through 0 (at rest) to 1 (a fist),
-// with the index finger straightened by `point`. Frames on the forearm's axes: [joint, middle joint] a digit.
-function digits(side,hand,point){const x=side==='l'?1:-1,shut=Math.max(0,hand),flat=Math.max(0,-hand),out=[];
+// with the index finger straightened by `point`, and the others by `more`: [middle, ring, little, thumb held up,
+// the hand bent at the wrist toward its palm, the hand tilted toward the thumb]. Frames on the forearm's axes: [joint, middle joint] a digit.
+const NONE=[0,0,0,0,0,0],WRIST=[0,-.240,0];
+function digits(side,hand,point,more=NONE){const x=side==='l'?1:-1,shut=Math.max(0,hand),flat=Math.max(0,-hand),out=[],straight=[more[2],more[1],more[0],point];
   DIGITS.forEach((d,i)=>{let r1,r2;const at=[d.at[0]*x,d.at[1],d.at[2]];
-    if(i<4){const p=i===3?point:0,rest=[30,25,20,14][i],bend=[34,31,27,22][i],a=(rest*(1-flat)-4*flat+(82-rest)*shut)*(1-p)+2*p,b=(bend*(1-flat)+3*flat+(104-bend)*shut)*(1-p)+6*p,f=d.fan*(.35+.75*flat-.35*shut)*(1-p*.8);
+    if(i<4){const p=straight[i],rest=[30,25,20,14][i],bend=[34,31,27,22][i],a=(rest*(1-flat)-4*flat+(82-rest)*shut)*(1-p)+2*p,b=(bend*(1-flat)+3*flat+(104-bend)*shut)*(1-p)+6*p,f=d.fan*(.35+.75*flat-.35*shut)*(1-p*.8)+(i>1?p*Math.min(point,more[0])*(i===3?9:-7):0); // two raised together stand apart
       r1=mul(rz(-x*a),rx(-f));r2=mul(r1,rz(-x*b))}
-    else{const w=blendTo([-.40,-.80,.45],hand<0?d.open[0]:d.shut[0],Math.abs(hand)),v=blendTo([-.42,-.88,.22],hand<0?d.open[1]:d.shut[1],Math.abs(hand));r1=aim([w[0]*x,w[1],w[2]]);r2=aim([v[0]*x,v[1],v[2]])}
+    else{const w=blendTo([-.40,-.80,.45],hand<0?d.open[0]:d.shut[0],Math.abs(hand)),v=blendTo([-.42,-.88,.22],hand<0?d.open[1]:d.shut[1],Math.abs(hand)),up=more[3];if(up>0){w.splice(0,3,...blendTo(w,[-.10,.02,1],up));v.splice(0,3,...blendTo(v,[.04,.26,.96],up))}r1=aim([w[0]*x,w[1],w[2]]);r2=aim([v[0]*x,v[1],v[2]])}
     const mid=ap({r:r1,t:at},[0,-d.l[0],0]);out.push([{r:r1,t:at},{r:r2,t:mid}])});
   return out}
 // the open hand the mesh is cut from: wide apart, so no two fingers join
@@ -47,12 +49,14 @@ const near_=(p,a,b)=>{const d=b.map((v,i)=>v-a[i]),q=p.map((v,i)=>v-a[i]),l=d[0]
 function handSkin(side,p){const x=side==='l'?1:-1,J=splayed(side),fore='fore_'+side;let best=1e9,k=-1;
   for(const q of PALM(x))best=Math.min(best,near_(p,q[0],q[1])-Math.min(q[2],q[3]));
   DIGITS.forEach((d,i)=>{const e=near_(p,J[i][0].t,ap(J[i][1],[0,-d.l[1],0]))-d.r[0]*.9;if(e<best){best=e;k=i}});
-  if(k<0){for(let i=0;i<4;i++){const v=J[i][0];if(p[1]<v.t[1]+.004&&Math.abs(p[2]-v.t[2])<.0115){k=i;break}}if(k<0)return [fore,fore,1]}
+  const wrist=(()=>{const u=Math.max(0,Math.min(1,(-.222-p[1])/.036));return u*u*(3-2*u)})(),palm='palm_'+side;
+  if(k<0){for(let i=0;i<4;i++){const v=J[i][0];if(p[1]<v.t[1]+.004&&Math.abs(p[2]-v.t[2])<.0115){k=i;break}}if(k<0)return [palm,fore,wrist]}
   const d=DIGITS[k],r=J[k][0].r,q=p.map((v,i)=>v-J[k][0].t[i]),s=-(r[1]*q[0]+r[4]*q[1]+r[7]*q[2]),a='f'+side+k,step=(v,e,w)=>{const u=Math.max(0,Math.min(1,(v-e+w)/(2*w)));return u*u*(3-2*u)};
-  return s<d.l[0]*.5?[a+'a',fore,step(s,0,.010)]:[a+'b',a+'a',step(s,d.l[0],.009)]}
-const HANDS=['l','r'].flatMap(s=>DIGITS.flatMap((_,i)=>['f'+s+i+'a','f'+s+i+'b']));
-// adds the joints of both hands to a pose; `how` gives {l:[hand,point], r:[hand,point]}, or nothing for the open hand
-function hands(P,how){for(const s of ['l','r']){const F=P['fore_'+s],J=how?digits(s,...how[s]):splayed(s);J.forEach((d,i)=>d.forEach((m,j)=>{P['f'+s+i+'ab'[j]]={r:mul(F.r,m.r),t:ap(F,m.t)}}))}return P}
+  return s<d.l[0]*.5?[a+'a',palm,step(s,0,.010)]:[a+'b',a+'a',step(s,d.l[0],.009)]}
+const HANDS=['l','r'].flatMap(s=>['palm_'+s,...DIGITS.flatMap((_,i)=>['f'+s+i+'a','f'+s+i+'b'])]);
+// adds the joints of both hands to a pose; `how` gives {l:[hand,point,more], r:[...]}, or nothing for the open hand
+function hands(P,how){for(const s of ['l','r']){const F=P['fore_'+s],J=how?digits(s,...how[s]):splayed(s),more=how&&how[s][2]||NONE,x=s==='l'?1:-1,w=mul(rz(-x*more[4]*62),rx(-more[5]*28)),off=ap({r:w,t:[0,0,0]},WRIST),W={r:mul(F.r,w),t:ap(F,WRIST.map((v,i)=>v-off[i]))};P['palm_'+s]=W; // the hand turns about its wrist
+    J.forEach((d,i)=>d.forEach((m,j)=>{P['f'+s+i+'ab'[j]]={r:mul(W.r,m.r),t:ap(W,m.t)}}))}return P}
 // What a hand does when no track says: a hand on a hilt is shut; a bent, guarding arm makes a fist; an arm thrown
 // out opens the fingers; a hanging one is at rest.
 function handOf(P,s,holds){if(holds)return [1,0];const A=P['arm_'+s].r,F=P['fore_'+s].r,C=P.chest.r,dot=(M,N)=>M[1]*N[1]+M[4]*N[4]+M[7]*N[7],soft=(v,a,b)=>{const u=Math.max(0,Math.min(1,(v-a)/(b-a)));return u*u*(3-2*u)};
@@ -65,6 +69,7 @@ function handOf(P,s,holds){if(holds)return [1,0];const A=P['arm_'+s].r,F=P['fore
 const LAPEL=[[.044,.505],[.030,.44],[-.010,.34],[-.060,.20],[-.090,.07]];
 function clothAt(P,mat,pool,part,p,look){
   const at=n=>{const m=P[n],d=p.map((v,i)=>v-m.t[i]);return [0,1,2].map(i=>m.r[i]*d[0]+m.r[3+i]*d[1]+m.r[6+i]*d[2])};
+  if(look&&look.wear)return window.KosikaWardrobe.at(at,look.wear,mat,pool,part); // modern clothes have their own seams
   if(pool===2){const q=at('root'),h=at(q[0]>0?'thigh_l':'thigh_r'),a=Math.atan2(q[0],q[2]),i=Math.max(0,Math.min(8,(Math.abs(a)/Math.PI-.16)/.84*8));return [a*.16,h[1]+(look&&look.robe?.375:.170)+.050*i/8+.020,1]}
   if(pool===1){const q=at('root');return [q[0]-.11,q[1]+.20,5]}
   if(mat===6&&/^(chest|root)$/.test(part)){const q=at('chest');if(q[2]<-.01)return [q[0],q[1]-.27,7];
@@ -87,7 +92,9 @@ function loft(keys,n=2){const K=[...keys].sort((a,b)=>a[0]-b[0]),y0=K[0][0],y1=K
   return {y0,y1,N,T,n}}
 const SEC=[0,0,0,0,0];
 function section(L,y){const v=Math.max(0,Math.min(1,(y-L.y0)/(L.y1-L.y0)))*L.N,i=Math.floor(v),u=v-i,o=i*5;for(let q=0;q<5;q++)SEC[q]=L.T[o+q]+(L.T[o+5+q]-L.T[o+q])*u;return SEC}
-function loftAt(L,x,y,z){const q=section(L,y),X=Math.abs(x-q[0]),Z=z-q[1],rz=Z>0?q[3]:q[4],a=X/q[2],b=Math.abs(Z)/rz,n=L.n;
+// `most`: a point sure to be farther than this is not worked out, and answers 1e9
+function loftAt(L,x,y,z,most=1e9){const q=section(L,y),X=Math.abs(x-q[0]),Z=z-q[1],rz=Z>0?q[3]:q[4],a=X/q[2],b=Math.abs(Z)/rz,n=L.n;
+  if((Math.max(a,b)-1)*Math.min(q[2],rz)>most+1e-6)return 1e9;
   let d;if(n===2){const f=Math.hypot(a,b);d=f<.05?-Math.min(q[2],rz):f*(f-1)/Math.hypot(a/q[2],b/rz)}
   else{const f=Math.pow(Math.pow(a,n)+Math.pow(b,n),1/n);d=f<.05?-Math.min(q[2],rz):(f-1)/(Math.pow(f,1-n)*Math.hypot(Math.pow(a,n-1)/q[2],Math.pow(b,n-1)/rz))}
   const e=y<L.y0?L.y0-y:y>L.y1?y-L.y1:0;return e?(d>0?Math.hypot(d,e):Math.max(d,-.02)+e):d}
@@ -126,6 +133,8 @@ function shapes(P,look,war){
   const ring=(m,part,y,rx,rz,r,n=14,tilt=0,k=4,cz=0)=>{for(let i=0;i<n;i++){const q=j=>{const a=j/n*TAU;return [Math.sin(a)*rx,y+tilt*Math.cos(a),cz+Math.cos(a)*rz]};add(m,part,q(i),part,q(i+1),r,r,k)}};
   // a band laid on the trunk along points [x, y], in front (1) or behind (-1), `out` proud of it
   const band=(m,pts,side,out,r,k=4)=>{const q=pts.map(([x,y])=>[x,y,depth(B.trunk,x,y,side)+side*out]);for(let i=1;i<q.length;i++)add(m,C,q[i-1],C,q[i],r,r,k)};
+  if(look.wear&&!war){const cut=(m,part,a,part2,c,ra,rb)=>S.push([m,ap(part,a),ap(part2,c),ra,rb,6,null,0,null,true]);
+    window.KosikaWardrobe.shapes({P,B,g,h,her,bulk:b,add,form,ring,cut,depth,section,hand:handForm},look.wear);return S}
   const top=war?1:6,front=(x,y)=>depth(B.trunk,x,y,1),back=(x,y)=>depth(B.trunk,x,y,-1);
   form(top,C,B.trunk,30);form(war?3:6,R,B.hips,26,B.hips.y0,war?.075:B.hips.y1);if(war)form(1,R,B.hips,20,.06,B.hips.y1);
   if(her)for(const x of [1,-1])add(top,C,[.058*x,.292,front(.058,.292)-.040],C,[.066*x,.312,front(.066,.312)-.046],.053,.044,26);
