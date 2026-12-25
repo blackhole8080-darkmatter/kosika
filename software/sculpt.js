@@ -199,6 +199,11 @@ function words(text){
   if(L.turban){L.hair='turban';L.jewellery=L.jewellery.filter(j=>j!=='headband')}
   if(w.includes('long beard')&&!L.woman)L.long_beard=true;
   if(w.includes('long sash'))L.long_sash=true;
+  const wear=window.KosikaWardrobe&&!has('warrior')?window.KosikaWardrobe.of(text):null; // modern clothes (software/wardrobe.js)
+  if(wear){L.wear=wear;
+    if(!/ (beard|stubble|goatee|moustache|handlebar) /.test(w)){L.facial_hair='none';L.moustache='none'} // dressed for today, a face is shaven unless a beard is asked for
+    if(!/ (old|elder) /.test(w)&&!/ gr[ae]y (hair|beard) /.test(w)){delete L.said.hair;delete L.said.eyes;L.hairC=[.08,.05,.06]} // grey may be the trousers
+    const c=window.KosikaWardrobe.colours(wear);for(const k in c)if(c[k])L.said[k]=c[k]}
   if(has('film'))L.film=true; // the film styles' own body, head and hair (software/figure.js)
   // jewellery: named pieces are added; "no jewellery" takes all off
   if(w.includes('no jewellery')||w.includes('no jewelry'))L.jewellery=[];
@@ -231,15 +236,19 @@ function build(parts,opt={}){
   const hairC=look.hair==='none'||look.hair==='spiky'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
   const H=P.head,hT=H.t,hRt=tr3(H.r);
   // every shape with its box, its material, its blend and its owners
-  const C=S.map((s,i)=>{const q=s[6],c=q?cone([s[1][0]/q[0],s[1][1],s[1][2]/q[1]],[s[2][0]/q[0],s[2][1],s[2][2]/q[1]],s[3],s[4]):cone(s[1],s[2],s[3],s[4]);c.q=q;c.free=s[7]||0;if(s[8]){const m=s[8].m;c.form=s[8];c.inv=[...tr3(m.r)];c.at=m.t}c.mat=s[0];c.k=s[5]>2?s[5]/1000:s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
-    const r=Math.max(s[3],s[4])*(q?Math.max(1,q[0],q[1]):1)+c.k;c.lo=[Math.min(s[1][0],s[2][0])-r,Math.min(s[1][1],s[2][1])-r,Math.min(s[1][2],s[2][2])-r];c.hi=[Math.max(s[1][0],s[2][0])+r,Math.max(s[1][1],s[2][1])+r,Math.max(s[1][2],s[2][2])+r];return c});
+  const C=S.map((s,i)=>{const q=s[6],c=q?cone([s[1][0]/q[0],s[1][1],s[1][2]/q[1]],[s[2][0]/q[0],s[2][1],s[2][2]/q[1]],s[3],s[4]):cone(s[1],s[2],s[3],s[4]);c.q=q;c.free=s[7]||0;if(s[8]){const m=s[8].m;c.form=s[8];c.inv=[...tr3(m.r)];c.at=m.t}c.mat=s[0];c.cut=!!s[9];c.k=s[5]>2?s[5]/1000:s[5]===2?.016:s[5]?.004:.035;c.own=own[i];
+    const r=Math.max(s[3],s[4])*(q?Math.max(1,q[0],q[1]):1)+c.k;c.lo=[Math.min(s[1][0],s[2][0])-r,Math.min(s[1][1],s[2][1])-r,Math.min(s[1][2],s[2][2])-r];c.hi=[Math.max(s[1][0],s[2][0])+r,Math.max(s[1][1],s[2][1])+r,Math.max(s[1][2],s[2][2])+r];if(!q&&!s[8]){const w=Math.max(s[3],s[4]);c.box=[0,1,2].map(i=>Math.min(s[1][i],s[2][i])-w).concat([0,1,2].map(i=>Math.max(s[1][i],s[2][i])+w))}return c});
   const headLo=V.sub(hT,film?[.18,.06+base,.24]:[.18,.05,.2]),headHi=V.add(hT,film?[.18,.42,.2]:[.18,.36,.2]);
-  const inForm=(x,y,z,c)=>{const r=c.inv,X=x-c.at[0],Y=y-c.at[1],Z=z-c.at[2],f=c.form,v=r[3]*X+r[4]*Y+r[5]*Z,lo=Math.min(f.y0,f.y1),hi=Math.max(f.y0,f.y1),e=v<lo?lo-v:v>hi?v-hi:0,d=film.loftAt(f.L,r[0]*X+r[1]*Y+r[2]*Z,Math.max(lo,Math.min(hi,v)),r[6]*X+r[7]*Y+r[8]*Z);return e?(d>0?Math.hypot(d,e):Math.max(d,-.02)+e):d}; // a form cut from sections, on its own part's axes
-  const toShape=(x,y,z,c)=>c.form?inForm(x,y,z,c):c.q?rcone(x/c.q[0],y,z/c.q[1],c)*Math.min(1,c.q[0],c.q[1]):rcone(x,y,z,c); // a flattened form is a round one seen squashed
+  const inForm=(x,y,z,c,most)=>{const r=c.inv,X=x-c.at[0],Y=y-c.at[1],Z=z-c.at[2],f=c.form,v=r[3]*X+r[4]*Y+r[5]*Z,lo=Math.min(f.y0,f.y1),hi=Math.max(f.y0,f.y1),e=v<lo?lo-v:v>hi?v-hi:0;if(e-.02>most)return 1e9;const d=film.loftAt(f.L,r[0]*X+r[1]*Y+r[2]*Z,Math.max(lo,Math.min(hi,v)),r[6]*X+r[7]*Y+r[8]*Z,most);return e?(d>0?Math.hypot(d,e):Math.max(d,-.02)+e):d}; // a form cut from sections, on its own part's axes
+  const toShape=(x,y,z,c,most=1e9)=>c.form?inForm(x,y,z,c,most):c.q?rcone(x/c.q[0],y,z/c.q[1],c)*Math.min(1,c.q[0],c.q[1]):rcone(x,y,z,c); // a flattened form is a round one seen squashed
   let near=[],withHead=true;
+  // a round cone is never nearer than the box around it, so one that cannot reach what is already found is passed over
+  const beyond=(x,y,z,c)=>{const a=c.box,X=x<a[0]?a[0]-x:x>a[3]?x-a[3]:0,Y=y<a[1]?a[1]-y:y>a[4]?y-a[4]:0,Z=z<a[2]?a[2]-z:z>a[5]?z-a[5]:0;return X*X+Y*Y+Z*Z};
+  const best=new Float64Array(11);
   const evalAt=(x,y,z)=>{ // distance and material at a point, from the shapes in `near`
-    const best=new Float64Array(11).fill(1e9);
-    for(const c of near){const d=toShape(x,y,z,c);best[c.mat]=smin(best[c.mat],d,c.k)}
+    best.fill(1e9);let cuts=null;
+    for(const c of near){let far=1e9;if(!c.cut){far=Math.max(0,best[c.mat]+c.k);if(c.box&&far<1e8&&beyond(x,y,z,c)>far*far*1.000001+1e-12)continue}const d=toShape(x,y,z,c,far);if(c.cut)(cuts||(cuts=[])).push(c.mat,d);else best[c.mat]=smin(best[c.mat],d,c.k)}
+    if(cuts)for(let i=0;i<cuts.length;i+=2)best[cuts[i]]=Math.max(best[cuts[i]],-cuts[i+1]); // an opening is taken out of its own cloth alone
     let m=0,dm=1e9;for(let q=1;q<11;q++)if(best[q]<dm){dm=best[q];m=q}
     if(withHead&&x>headLo[0]&&x<headHi[0]&&y>headLo[1]&&y<headHi[1]&&z>headLo[2]&&z<headHi[2]){
       const rx=x-hT[0],ry=y-hT[1],rz=z-hT[2];
@@ -250,14 +259,14 @@ function build(parts,opt={}){
   };
   // cloth that hangs loose is meshed by itself (1 the sash, 2 the skirt), so it can swing clear of the body
   let pool=0;
-  const blocksNear=(x0,y0,z0,x1,y1,z1,pad)=>C.filter(c=>c.free===pool&&c.lo[0]<x1+pad&&c.hi[0]>x0-pad&&c.lo[1]<y1+pad&&c.hi[1]>y0-pad&&c.lo[2]<z1+pad&&c.hi[2]>z0-pad);
+  let among=C;const blocksNear=(x0,y0,z0,x1,y1,z1,pad)=>among.filter(c=>c.free===pool&&c.lo[0]<x1+pad&&c.hi[0]>x0-pad&&c.lo[1]<y1+pad&&c.hi[1]>y0-pad&&c.lo[2]<z1+pad&&c.hi[2]>z0-pad);
   // one region of the field meshed by surface nets: a vertex per cell the
   // surface crosses (at the mean of its edge crossings), a quad per grid
   // edge it crosses
   function net(lo,hi,step,head){
     withHead=head;
     const nx=Math.ceil((hi[0]-lo[0])/step)+1,ny=Math.ceil((hi[1]-lo[1])/step)+1,nz=Math.ceil((hi[2]-lo[2])/step)+1;
-    const B=8,field=new Float32Array(nx*ny*nz).fill(1),idx=(i,j,k)=>(k*ny+j)*nx+i;
+    const B=8,told=new Uint8Array(729),block=new Float32Array(729),sure=new Uint8Array(nx*ny*nz),bx_=Math.ceil(nx/B),by_=Math.ceil(ny/B),live=new Uint8Array(bx_*by_*Math.ceil(nz/B)),idle=(i,j,k)=>!live[((k>>3)*by_+(j>>3))*bx_+(i>>3)],field=new Float32Array(nx*ny*nz).fill(1),idx=(i,j,k)=>(k*ny+j)*nx+i;
     for(let bk=0;bk<nz;bk+=B)for(let bj=0;bj<ny;bj+=B)for(let bi=0;bi<nx;bi+=B){
       const x0=lo[0]+bi*step,y0=lo[1]+bj*step,z0=lo[2]+bk*step,x1=x0+B*step,y1=y0+B*step,z1=z0+B*step;
       near=blocksNear(x0,y0,z0,x1,y1,z1,0.04);
@@ -265,15 +274,25 @@ function build(parts,opt={}){
       if(!near.length&&!inHead)continue;
       if(inHead&&film)film.near([x0-hT[0],y0-hT[1],z0-hT[2]],[x1-hT[0],y1-hT[1],z1-hT[2]],look);
       const cd=evalAt((x0+x1)/2,(y0+y1)/2,(z0+z1)/2)[0];
-      if(Math.abs(cd)>B*step*0.9){for(let k=bk;k<Math.min(nz,bk+B+1);k++)for(let j=bj;j<Math.min(ny,bj+B+1);j++)for(let i=bi;i<Math.min(nx,bi+B+1);i++)field[idx(i,j,k)]=cd;continue}
-      for(let k=bk;k<Math.min(nz,bk+B+1);k++)for(let j=bj;j<Math.min(ny,bj+B+1);j++)for(let i=bi;i<Math.min(nx,bi+B+1);i++)
-        field[idx(i,j,k)]=evalAt(lo[0]+i*step,lo[1]+j*step,lo[2]+k*step)[0];
+      if(Math.abs(cd)>B*step*0.9){for(let k=bk;k<Math.min(nz,bk+B+1);k++)for(let j=bj;j<Math.min(ny,bj+B+1);j++)for(let i=bi;i<Math.min(nx,bi+B+1);i++){const at=idx(i,j,k);field[at]=cd;sure[at]=0}continue}
+      for(let c=-1;c<2;c++)for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const I=bi/B+a,J=bj/B+b,K=bk/B+c;if(I>=0&&J>=0&&K>=0&&I<bx_&&J<by_&&K*B<nz)live[(K*by_+J)*bx_+I]=1} // this block and those round it
+      // inside a block the surface touches, halve and halve again: only the points beside the surface are worked out
+      told.fill(0);const e=B+1,halve=(i0,j0,k0,n)=>{
+        if(i0>=nx-bi||j0>=ny-bj||k0>=nz-bk)return;
+        if(n<B){const c=evalAt(x0+(i0+n/2)*step,y0+(j0+n/2)*step,z0+(k0+n/2)*step)[0];
+          if(Math.abs(c)>n*step*.95){for(let k=k0;k<=k0+n;k++)for(let j=j0;j<=j0+n;j++)for(let i=i0;i<=i0+n;i++){const q=(k*e+j)*e+i;if(!told[q]){told[q]=1;block[q]=c}}return}}
+        if(n>2){const h=n/2;for(let q=0;q<8;q++)halve(i0+(q&1)*h,j0+(q>>1&1)*h,k0+(q>>2)*h,h);return}
+        for(let k=k0;k<=k0+n;k++)for(let j=j0;j<=j0+n;j++)for(let i=i0;i<=i0+n;i++){const q=(k*e+j)*e+i;if(told[q]<2){told[q]=2;block[q]=evalAt(lo[0]+(bi+i)*step,lo[1]+(bj+j)*step,lo[2]+(bk+k)*step)[0]}}};
+      halve(0,0,0,B);
+      for(let k=bk;k<Math.min(nz,bk+B+1);k++)for(let j=bj;j<Math.min(ny,bj+B+1);j++)for(let i=bi;i<Math.min(nx,bi+B+1);i++){const q=((k-bk)*e+j-bj)*e+i-bi,at=idx(i,j,k);if(told[q]===2){field[at]=block[q];sure[at]=1}else if(!sure[at])field[at]=block[q]} // a worked-out value is never replaced by a rough one
+
     }
     const vid=new Int32Array(nx*ny*nz).fill(-1),pos=[];
     const E=[[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
     const O=[[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
     const g=new Float32Array(8);
     for(let k=0;k<nz-1;k++)for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+      if(!(i&7)&&idle(i,j,k)){i+=7;continue} // nothing of the surface in this block
       let neg=0;for(let c=0;c<8;c++){g[c]=field[idx(i+O[c][0],j+O[c][1],k+O[c][2])];if(g[c]<0)neg++}
       if(neg===0||neg===8)continue;
       let sx=0,sy=0,sz=0,n=0;
@@ -284,6 +303,7 @@ function build(parts,opt={}){
     const tri=[];
     const quad=(a,b,c,d,flip)=>{if(a<0||b<0||c<0||d<0)return;if(flip)tri.push(a,c,b,a,d,c);else tri.push(a,b,c,a,c,d)};
     for(let k=1;k<nz-1;k++)for(let j=1;j<ny-1;j++)for(let i=1;i<nx-1;i++){
+      if(!(i&7)&&idle(i,j,k)){i+=7;continue}
       const inside=field[idx(i,j,k)]<0;
       if(inside!==(field[idx(i+1,j,k)]<0))quad(vid[idx(i,j-1,k-1)],vid[idx(i,j,k-1)],vid[idx(i,j,k)],vid[idx(i,j-1,k)],!inside);
       if(inside!==(field[idx(i,j+1,k)]<0))quad(vid[idx(i-1,j,k-1)],vid[idx(i-1,j,k)],vid[idx(i,j,k)],vid[idx(i,j,k-1)],!inside);
@@ -309,8 +329,10 @@ function build(parts,opt={}){
   // occlusion baked from how much shape is near, and the parts it follows
   const nv=pos.length/3,nrm=new Float32Array(nv*3),ao=new Float32Array(nv),mat=new Float32Array(nv),bone=new Float32Array(nv*2),wgt=new Float32Array(nv);
   const names=parts.map(p=>p.name).concat(film?film.HANDS:[]),bi=n=>names.indexOf(n),swing=film?new Float32Array(nv*2):null,cloth=film?new Float32Array(nv*3):null,rT=P.root.t;
+  let cell='';
   for(let v=0;v<nv;v++){
-    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs*.5:pool>2?step*.23:step*(film?1.1:.5));
+    const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];{const a=Math.floor(x*20),b=Math.floor(y*20),c=Math.floor(z*20),key=a+','+b+','+c+','+poolOf[v];if(key!==cell){cell=key;pool=poolOf[v];among=C;among=blocksNear(a/20,b/20,c/20,(a+1)/20,(b+1)/20,(c+1)/20,.081)}} // neighbours share a short list
+    withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs*.5:pool>2?step*.23:step*(film?1.1:.5));
     near=blocksNear(x,y,z,x,y,z,0.08);
     const dx=evalAt(x+e,y,z)[0]-evalAt(x-e,y,z)[0],dy=evalAt(x,y+e,z)[0]-evalAt(x,y-e,z)[0],dz=evalAt(x,y,z+e)[0]-evalAt(x,y,z-e)[0];
     const l=Math.hypot(dx,dy,dz)||1;nrm[v*3]=dx/l;nrm[v*3+1]=dy/l;nrm[v*3+2]=dz/l;
@@ -322,14 +344,17 @@ function build(parts,opt={}){
       const w=here[1]===5&&film?1:Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;if(film){const q=film.looseJaw(x-hT[0],y-hT[1],z-hT[2]);swing.set(q[1]>0||here[1]!==5?q:film.looseHair(x-hT[0],y-hT[1],z-hT[2],look),v*2)}continue}
     if(pool>2){const s=pool===3?'l':'r',F=P['fore_'+s],q=film.handSkin(s,local(F,[x,y,z]));bone[v*2]=bi(q[0]);bone[v*2+1]=bi(q[1]);wgt[v]=q[2];continue}
     if(pool)swing.set(film.looseCloth(pool,y-rT[1]),v*2);
+    if(pool===2&&look.wear){const q=local(P.root,[x,y,z]),s=q[0]>0?'thigh_l':'thigh_r',e=(a,b,v)=>{const u=Math.max(0,Math.min(1,(v-a)/(b-a)));return u*u*(3-2*u)}; // a hem leaves the hip little by little, and hangs from it between the legs
+      bone[v*2]=bi(s);bone[v*2+1]=bi('root');{const out_=e(.03,.12,Math.abs(q[0]));wgt[v]=e(-.01,.26-.12*out_,-q[1])*(.45+.55*out_)};cloth.set(film.clothAt(P,here[1],pool,s,[x,y,z],look),v*3);continue}
     // elsewhere: the two nearest shapes' owners, blended by distance
     let d1=1e9,d2=1e9,o1='chest',o2='chest';
-    for(const c of near){const d=toShape(x,y,z,c);
+    for(const c of near){if(c.cut)continue;const d=toShape(x,y,z,c);
       const X=c.q?x/c.q[0]:x,Z=c.q?z/c.q[1]:z,t=Math.max(0,Math.min(1,((X-c.a[0])*c.ba[0]+(y-c.a[1])*c.ba[1]+(Z-c.a[2])*c.ba[2])/Math.max(c.l2,1e-8)));const o=t<.5?c.own[0]:c.own[1];
       if(d<d1){if(o!==o1){d2=d1;o2=o1}d1=d;o1=o}else if(d<d2&&o!==o1){d2=d;o2=o}}
     const w=o1===o2?1:Math.min(1,Math.max(.5,.5+(d2-d1)/(film&&(/^arm/.test(o1)||/^arm/.test(o2))?.10:.06))); // a shoulder turns over a wider span
     bone[v*2]=bi(o1);bone[v*2+1]=bi(o2);wgt[v]=w;if(film)cloth.set(film.clothAt(P,here[1],pool,o1,[x,y,z],look),v*3);
   }
+  among=C;
   // where two materials meet, cut the triangles along the true seam, so a strap or a hem has a clean
   // edge instead of the grid's teeth. Each cut makes two points in one place, one of each material.
   const X={mat:[],nrm:[],ao:[],bone:[],wgt:[],loose:[],cloth:[]};
