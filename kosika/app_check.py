@@ -155,6 +155,21 @@ def _counted(values: list[float], how: str) -> float:
     return {"total": sum(values), "average": sum(values) / len(values), "highest": max(values), "lowest": min(values)}[how]
 
 
+#: Words for a remark, which a person may leave empty.
+REMARK = re.compile(r"\b(?:notes?|thoughts?|comments?|remarks?|reflections?|description|details|quotes?|reason|observations?)\b")
+
+
+def must_have(thing: dict[str, Any]) -> dict[str, Any] | None:
+    """A field that no one can leave empty: the name of the thing, or else a
+    number, since an amount that is not a number means nothing."""
+
+    named = [f for f in thing["fields"] if f["kind"] == "text" and not REMARK.search(f["name"])]
+    first = next((f for f in thing["fields"] if f["kind"] != "yesno"), None)
+    if not named and first is not None and first["kind"] == "text":
+        named = [first]
+    return next(iter(named), None) or next((f for f in thing["fields"] if f["kind"] == "number"), None)
+
+
 class Things:
     """What the judge types into the app: for every condition of the plan, some
     things that meet it, some that do not, and some just at its edge."""
@@ -625,7 +640,7 @@ class _Judge:
             kept = self.check(f"keeps {thing['name']}", wishes[0], f"It keeps {thing['many']}", lambda t=thing: self.keeps(t)) and kept
             if not kept:
                 break
-            field = next((f for f in thing["fields"] if f["kind"] in ("text", "number")), None)
+            field = must_have(thing)
             if field:
                 self.check(f"refuses {thing['name']}", 0, f"{_big(_a(thing['name']))} that is not filled in is refused, in words", lambda t=thing, f=field: self.refuses(t, f))
             self.check(f"changes {thing['name']}", 0, f"{_big(_a(thing['name']))} can be changed, and removed after a question", lambda t=thing: self.changes(t))

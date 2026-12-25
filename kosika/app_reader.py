@@ -97,7 +97,7 @@ MORE = {
 #: Words that settle, by themselves, which parts a wish can mean. The model
 #: then only chooses between those. A wish with none of them is all its own.
 CUES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    (r"\b(photos?|pictures?|camera|voice notes?|record my voice|maps?|gps|scan\w*|barcodes?)\b", ("cannot: needs photos, sound or a map",)),
+    (r"\b(photos?|(?<!clear )(?<!big )(?<!whole )(?<!better )(?<!full )(?<!overall )pictures?|camera|voice notes?|record my voice|maps?|gps|scan\w*|barcodes?)\b", ("cannot: needs photos, sound or a map",)),
     (r"\b(share (?:it|them|this)? ?with|invite|sync\w*|send (?:it|them) to|everyone in|other people|team ?mates can|text (?:my|him|her|them))\b", ("cannot: needs another person or device",)),
     (r"\b(weather|look up|online|from the web|website|my bank|live prices?|google|calendar app)\b", ("cannot: needs the internet",)),
     (r"\b(suggest\w*|recommend\w*|advice|advise|tips?)\b", ("cannot: needs advice or guessing",)),
@@ -586,12 +586,17 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
             account.append({**row, "state": "said"})
             continue
         likely = meant(wish, ways)
+        ways_here = ways
+        if GOAL.search(wish):
+            # Spending is held against a limit; the limits are not added up.
+            done = {does: {of: way for of, way in own.items() if not re.search(r"\b(?:goals?|limits?|budgets?|targets?)\b", of)} for does, own in ways.items()}
+            ways_here = {does: done[does] or own for does, own in ways.items()}
         if likely[0].startswith("cannot: "):
             chosen = [{"part": "cannot", "why": likely[0].removeprefix("cannot: ")}]
-        elif len(likely) == 1 and len(ways[likely[0]]) == 1:
-            chosen = [{"part": likely[0], "of": next(iter(ways[likely[0]]))}]
+        elif len(likely) == 1 and len(ways_here[likely[0]]) == 1:
+            chosen = [{"part": likely[0], "of": next(iter(ways_here[likely[0]]))}]
         else:
-            chosen = ask(f"wish {number}", PARTS, about, which_schema(ways, likely, 3 if likely[0] == "kept" else 1 if len(likely) == 1 or GOAL.search(wish) else 2), 120)["answer"]
+            chosen = ask(f"wish {number}", PARTS, about, which_schema(ways_here, likely, 3 if likely[0] == "kept" else 1 if len(likely) == 1 or GOAL.search(wish) else 2), 120)["answer"]
         counted = re.search(r"\b(?:\d+|" + "|".join(NUMBERS[1:]) + r") (?:more )?([a-z]+)", wish, re.I) if GOAL.search(wish) else None
         goal_of = next((t["name"] for t in things if counted and _singular(counted[1]) in (_singular(t["name"]), _singular(t["many"]))), "")
         if goal_of and likely[0] in ("count", "sum"):

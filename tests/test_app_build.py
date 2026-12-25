@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from kosika import app_build, app_nexus, app_reader, engines, kosi_door, nexus_mind, page_browser
-from kosika.app_check import TODAY, Things, fits, judge
+from kosika.app_check import TODAY, Things, fits, judge, must_have
 from kosika.kosi_gate import GateError
 
 BRIEF = """I need a small app for my garden.
@@ -340,6 +340,35 @@ def test_the_judge_sees_a_fault_in_the_app(done, tmp_path, fault):
     plan = app_build._write_app({**record["plan"]["app"], "parts": [{**p, "code": SIZE} for p in record["plan"]["app"]["parts"]]})["plan"]
     failed = [c["id"] for c in judge(tmp_path / "app.html", plan, tmp_path / "browser") if not c["passed"]]
     assert any(re.match(seen_by, f) for f in failed), failed
+
+
+def test_the_checker_asks_only_for_what_must_be_filled_in():
+    def thing(*fields):
+        return {"fields": [{"name": n, "kind": k} for n, k in fields]}
+
+    assert must_have(thing(("player", "link"), ("day", "happened"), ("notes", "text"))) is None, "a remark may stay empty"
+    assert must_have(thing(("notes", "text"), ("name", "text")))["name"] == "name"
+    assert must_have(thing(("notes", "text"), ("litres", "number")))["name"] == "notes", "with nothing else, it is the name"
+    assert must_have(thing(("plant", "link"), ("litres", "number")))["name"] == "litres"
+
+
+def test_a_limit_is_for_the_spending_and_not_for_the_goals():
+    money = {"title": "Money", "look": "shadow", "things": [
+        {"name": "Spending goal", "many": "Spending goals", "fields": [{"name": "name", "kind": "text"}, {"name": "amount", "kind": "number"}]},
+        {"name": "Expense", "many": "Expenses", "fields": [{"name": "name", "kind": "text"}, {"name": "amount", "kind": "number"}, {"name": "day", "kind": "happened"}]}]}
+
+    class Spends(Scripted):
+        def __call__(self, name, system, user, schema, most):
+            if name == "the things":
+                return json.loads(json.dumps(money))
+            if "," not in name:
+                assert "spending goal" not in json.dumps(schema)
+                return {"answer": [{"part": "sum", "of": "expense"}]}
+            return {"title": "x", "how": "total", "field": "amount", "tests": []}
+
+    parts = app_reader.read("Flag when I go over my spending limits.", Spends())["plan"]["parts"]
+    assert [(p["thing"], p["limit"]) for p in parts] == [("expense", "ask")]
+    assert not app_reader.meant("give me a clear picture of what I saved", app_reader.choices(app_reader.mended(money["things"])))[0].startswith("cannot")
 
 
 def test_no_browser_means_unchecked_never_passed(tmp_path, monkeypatch):
