@@ -1,0 +1,51 @@
+// One style, used three times: a website, a poster and an anime scene.
+//
+//   node software/styled.mjs OUTDIR                  in the hologram style
+//   node software/styled.mjs OUTDIR --style shadow   in another
+//
+// The film (examples/software/courier.kos) is Kosika's own. Change a colour in
+// `chosen` and all three change with it.
+
+import "std/style.kos"
+import "std/anime_styles.kos"
+
+record Ask { name: Text picture: Text tall: Text }
+record Made { style: Text film: FlmStyle website: Text poster: Text problems: Text[] }
+
+fn chosen(name: Text) -> Style {
+  // For your own: {..style_named(name), main: "#ff9ad5"}
+  return style_named(name)
+}
+
+fn site(picture: Text) -> StyleSite {
+  return {
+    title: "The Wind Courier", lead: "Ira waits on a tower for the wind, and jumps. A short film made with Kosika.",
+    action: "See how it was made", link: "#made", picture: picture, picture_says: "Ira among the towers",
+    sections: [
+      {heading: "One style", words: "This page, the poster and the film take their colours from the same few lines."},
+      {heading: "Checked first", words: "Kosika measures whether the words can be read before anything is drawn."},
+      {heading: "Yours to change", words: "Name another style, or change one colour, and make all three again."}
+    ]
+  }
+}
+
+// `picture` and `tall` are frames of the film, wide and upright.
+fn made_in(style: Style, picture: Text, tall: Text) -> Made {
+  return {
+    style: style.name, film: style_film(style),
+    website: style_site(style, site(picture)),
+    poster: style_poster(style, {title: ["The Wind", "Courier"], line: "A short film made with Kosika", picture: tall}),
+    problems: style_problems(style)
+  }
+}
+
+workflow main(ask: Ask) -> Made {
+  step make {
+    let made = made_in(chosen(ask.name), ask.picture, ask.tall)
+    return made
+  }
+}
+
+test "the film is ready in the styles it was made for" {
+  expect style_problems(chosen("hologram")) == [] and style_problems(chosen("shadow")) == []
+}

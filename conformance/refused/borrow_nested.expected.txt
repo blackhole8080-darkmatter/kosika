@@ -1,0 +1,1 @@
+Check failed: Record 'W' cannot borrow 'deep' from 'Horse': a function with functions inside it cannot be borrowed yet

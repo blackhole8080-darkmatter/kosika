@@ -1,0 +1,29 @@
+// One record using another's functions, named one by one: `borrow gallop
+// from Horse`. A war horse is not a kind of horse here; it has what a horse
+// has, and says which of a horse's actions it uses.
+
+record Horse {
+  name: Text
+  speed: Number
+  fn gallop(self, hours: Number) -> Number { return self.speed * hours }
+  fn tired(self) -> Horse { return {..self, speed: self.speed / 2} }
+}
+
+record WarHorse {
+  name: Text
+  speed: Number
+  armour: Number
+  borrow gallop, tired from Horse
+  fn hurt_by(self, blow: Number) -> Number { return (blow - self.armour).max(0) }
+}
+
+fn chetak() -> WarHorse { return {name: "Chetak", speed: 40, armour: 5} }
+
+test "a war horse gallops as a horse does" {
+  expect chetak().gallop(2) == 80
+}
+
+test "a tired war horse is still a war horse" {
+  expect chetak().tired().speed == 20
+  expect chetak().tired().hurt_by(8) == 3
+}

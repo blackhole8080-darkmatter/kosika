@@ -1048,6 +1048,31 @@ Checked: on functions not looked at while building it, Go 152 of 673. Python was
 gaps are left, so most functions are still refused. The original is run on your computer, so read a file
 only if you would run it. Numbers and limits: `benchmarks/reading/README.md`.
 
+## 2026-12-25 · One style for a website, a poster, a live app and an anime scene
+
+- `std/style.kos`: a `Style` is colours by what they are for, letters, shape and
+  paint. `style_css`, `style_site`, `style_poster` and `style_film` use it. A film
+  look turned into a style goes back to film unchanged; for any other style the
+  sky, hills and clothes are worked out from its colours, and pass `flm_problems`.
+- `warning` and `wrong` are never used for decoration, and `second` and `third`
+  only appear in pictures. Agreed with the hologram interface work, whose
+  colours the `hologram` style uses (its draft 3).
+- `dressed(view, css)` in `std/live.kos`, and `software/styled.mjs`.
+- `std/anime_styles.kos` now exports `flm_light`, `flm_gap` and `flm_is_hex`.
+- Limits: the letters are the reader's own fonts unless the named ones are
+  installed. Contrast is measured on plain colours, not over a picture.
+
+## 2026-12-25 · Borrowing: one record using another's functions
+
+Changed: `borrow gallop, tired from Horse` inside a record, in both engines (kosika/borrowing.py,
+native/borrowing.go). The body is checked as if it were written in the borrowing record, and an error in
+it says who borrowed it from whom. No classes and no inheritance.
+
+Tests run: conformance case `borrowing` and four refused programs, examples/borrowing.kos 2. Fifteen
+programs, right and wrong, gave the same words and the same error code in both engines.
+
+Untested: `kosika translate` still leaves out records with functions, borrowed or not.
+
 ## 2026-12-25 · Live apps and games
 
 Changed: `std/live.kos` and `kosika play FILE.kos` (native/play.go, play_app.go, play_page.html). An app

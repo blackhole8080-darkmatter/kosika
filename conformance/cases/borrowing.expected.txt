@@ -1,0 +1,6 @@
+PASS  a war horse gallops as a horse does
+PASS  a tired war horse is still a war horse
+PASS  borrowed on, and side by side
+PASS  borrowing makes a record fit a shape
+PASS  a field called borrow
+5 passed, 0 failed

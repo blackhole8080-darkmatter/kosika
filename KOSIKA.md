@@ -107,7 +107,8 @@ The standard library:
 | `std/text.kos` | `words_of(text)`, `chunks(text, size, over)`, `keywords(text, count)`, `likeness(a, b)`, `sentences(text)`, `shorten(text, most)`, `clean_answer(text)` |
 | `std/stats.kos` | `median(xs)`, `variance(xs)`, `deviation(xs)`, `percentile(xs, p)`, `normalized(xs)`, `zscores(xs)`, `correlation(xs, ys)` |
 | `std/search.kos` | `Hit {index, score, text}`, `rank(question, texts, count)`, `best(question, texts)`: texts ranked by the words they share with a question, rare words counting for more (BM25), with no model |
-| `std/live.kos` | `Event {name, text, key, held, x, y, seconds, chance}`, `View`, `Drawn`, `stack(items)`, `row(items)`, `heading(text)`, `words(text)`, `button(text, name)`, `field(label, name, text)`, `tickbox(label, name, ticked)`, `picture(width, height, color, drawn)`, `ticking(view, times)`, `box`, `disc`, `stroke`, `letters`, `is_held(event, key)`: live apps and games. A program declares `fn start() -> App`, `fn on(app: App, event: Event) -> App` and `fn look(app: App) -> View`, where `App` is a record of its own, and `kosika play FILE` opens it in a page |
+| `std/live.kos` | `Event {name, text, key, held, x, y, seconds, chance}`, `View`, `Drawn`, `stack(items)`, `row(items)`, `heading(text)`, `words(text)`, `button(text, name)`, `field(label, name, text)`, `tickbox(label, name, ticked)`, `picture(width, height, color, drawn)`, `dressed(view, css)`, `ticking(view, times)`, `box`, `disc`, `stroke`, `letters`, `is_held(event, key)`: live apps and games. A program declares `fn start() -> App`, `fn on(app: App, event: Event) -> App` and `fn look(app: App) -> View`, where `App` is a record of its own, and `kosika play FILE` opens it in a page |
+| `std/style.kos` | `Style`, `StylePaint`, `StyleSite`, `StyleSection`, `StylePoster`, `style_named(name)`, `style_names()`, `style_from_palette(palette)`, `style_from_film(look)`, `style_problems(style)`, `style_css(style)`, `style_note(kind, words)`, `style_site(style, site)`, `style_poster(style, poster)`, `style_film(style)` | One look for a website, a live app, a poster and an anime scene: colours by what they are for, letters, shape and paint. `style_problems` measures whether words can be read |
 | `std/expert.kos` | `xp_program(job)`: writes a tree of Kosika functions as Python or Go; `xp_lesson(...)` and `xp_body(...)`: what a teacher is asked for one built-in method, and the code in its answer. `kosika translate FILE --to python` or `--to go` makes the tree, runs original and translation on the same inputs, and gives only the functions that answered alike |
 | `std/planner.kos` | `PlanSkill {name, needs, gives, cost}`, `plan_find(have, want, skills, avoid)`, `plan_problem(have, want, skills, steps)`, `plan_turn(have, want, skills, moves)`, `plan_judge(skill, before, after)`, `plan_words(moves)`: an agent works out its own plan from what is true and what is wanted, with no model, goes another way when a skill fails, and names what is missing when there is no way |
 | `std/taught.kos` | `TaughtSheet {gives, about, needs, examples}`, `TaughtSkill {gives, needs, formula}`, `taught_lesson(sheet, shown)`, `taught_shown(sheet)`, `taught_problem(sheet, skill)`, `taught_value(skill, values)`: a formula a model taught, kept as a skill only when it gets every worked example, half of which the model never saw |
@@ -340,7 +341,8 @@ fn total(items: Priced[]) -> Number {
 ## Records and pure functions
 
 ```ebnf
-record   = "record" identifier "{" { [ "private" ] identifier ":" type [ "=" default ] [","] } "}" ;
+record   = "record" identifier "{" { [ "private" ] identifier ":" type [ "=" default ] [","] | function | borrow } "}" ;
+borrow   = "borrow" identifier { "," identifier } "from" identifier ;
 default  = number | "-" number | string | "true" | "false" | "null" | "[" "]" ;
 function = "fn" identifier "(" [ parameter { "," parameter } ] ")"
            "->" type [ "recurse" integer ] [ "ensures" expression ]
@@ -836,8 +838,21 @@ think = "classify"  expression "into" expression [ "using" identifier ]
   and is otherwise an ordinary function, named `Record$NAME`. NAME MUST NOT
   equal a field of the record, MUST NOT be `get`, `has`, `set`, `remove`,
   `keys`, `values` or `length`, and two records with exactly the same field
-  names MUST NOT both declare the same NAME. There is no inheritance. A
+  names MUST NOT both declare the same NAME. There is no inheritance: a
+  record uses another's functions only by borrowing them by name, below. A
   record with no functions is unchanged and keeps its hash.
+
+- A `record` MAY contain `borrow NAME, ... from OTHER`. Each NAME MUST be a
+  function of the record OTHER, written there or itself borrowed. The record
+  then has that function as if its body were written in the record: `self` is
+  the record, a result of type OTHER (or `OTHER?`, `OTHER[]`, `OTHER{}`) is
+  the record instead, and every other type stays as written. The body MUST
+  check there, so the record needs the fields and functions it uses. Fields
+  are never borrowed. A record MUST NOT borrow a NAME it declares or already
+  borrows, and a function with functions inside it cannot be borrowed yet.
+  Two records with the same field names MAY borrow one function that a
+  single record wrote. The two records are not otherwise related; to take
+  either, use a shape.
 
 - A record literal MAY begin with `..BASE`, as in `{..task, done: true}`.
   BASE MUST be a record. The value is a copy of BASE with the named

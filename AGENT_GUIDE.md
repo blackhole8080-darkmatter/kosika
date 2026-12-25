@@ -122,6 +122,10 @@ fn total(numbers: Numbers) -> Total {
   Also `text.to_number()` gives `Number?`, and `items.first()` and
   `items.last()` give `T?`. `set` and `remove` return a new map, like `append`.
 
+  A record may hold functions, `fn price(self) -> Number { ... }`, called as
+  `item.price()`, and use another record's: `borrow price from Item`. Kosika
+  has no classes and no inheritance.
+
   `{..task, done: true}` is a copy of the record `task` with one field changed.
 
   Arrays are never changed in place. `append` returns a new array, so write
