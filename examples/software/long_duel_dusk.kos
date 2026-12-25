@@ -47,8 +47,11 @@ fn dust() -> SwProp[] {
     sw_dust(0, 0 - 0.85, 17.6, 0.6), sw_dust(0, 0 - 0.2, 23.25, 0.45), sw_dust(0, 2.1, 23.95, 1.5), sw_dust(0, 0.35, 26.55, 0.6), sw_dust(0, 3.3, 27.1, 1.5)]
 }
 
-fn dressed() -> SwScene {
-  let s = long_duel()
+fn dressed() -> SwScene { return dress(long_duel()) }
+
+// the grey fight in, the same fight dressed out
+fn dress(grey: SwScene) -> SwScene {
+  let s = grey
   let T = s.seconds
   let kiran = ac_face([{t: 0, what: "curious"}, {t: 1.0, what: "afraid"}, {t: 4.5, what: "determined"}, {t: 9.4, what: "calm"}, {t: 15.8, what: "determined"}, {t: 24.2, what: "sad"}, {t: 26.0, what: "determined"}, {t: 28, what: "tender"}], T)
   let rival = ac_face([{t: 0, what: "smirking"}, {t: 1.0, what: "shouting"}, {t: 4.6, what: "smirking"}, {t: 9.2, what: "angry"}, {t: 15.8, what: "shouting"}, {t: 17.4, what: "afraid"}, {t: 18.9, what: "shouting"}, {t: 20.6, what: "afraid"}, {t: 23.6, what: "surprised"}, {t: 24.6, what: "angry"}, {t: 27.4, what: "sad"}], T)
@@ -69,7 +72,7 @@ workflow main() -> DuskDuel {
 
 test "at dusk the fight keeps every key of the grey one" {
   grey = long_duel()
-  s = dressed()
+  s = dress(grey)
   expect s.tracks.slice(0, grey.tracks.length()) == grey.tracks and s.seconds == grey.seconds and s.beats == grey.beats
 }
 test "at dusk the fight passes the check that Save runs" {
