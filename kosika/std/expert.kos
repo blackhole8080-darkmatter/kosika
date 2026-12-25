@@ -10,7 +10,7 @@
 // A piece of a function that needs several lines is written with a goal for
 // its value: "return" it, "drop" it, "set NAME" to it or "add NAME" to it.
 
-export [xp_program, xp_phrase, xp_lesson, xp_body, XpNode, XpFunction, XpRecord, XpField, XpPhrase, XpJob, XpWritten]
+export [xp_program, xp_phrase, xp_lesson, xp_body, XpNode, XpFunction, XpRecord, XpField, XpChoice, XpCase, XpPhrase, XpJob, XpWritten]
 
 record XpNode {
   kind: Text
@@ -22,13 +22,15 @@ record XpNode {
 
 record XpField { name: Text  type: Text }
 record XpRecord { name: Text  fields: XpField[] }
+record XpCase { name: Text  fields: XpField[] }
+record XpChoice { name: Text  cases: XpCase[] }
 record XpFunction { name: Text  parameters: XpField[]  gives: Text  body: XpNode }
 
 // One built-in method in one language. `body` is the inside of a function
 // with that name, those parameters and that result.
 record XpPhrase { name: Text  parameters: XpField[]  gives: Text  body: Text }
 
-record XpJob { language: Text  records: XpRecord[]  functions: XpFunction[]  phrases: XpPhrase[] }
+record XpJob { language: Text  records: XpRecord[]  choices: XpChoice[]  functions: XpFunction[]  phrases: XpPhrase[] }
 
 // `before` is what has to stand above the line that `code` is used in.
 record XpWritten { before: Text[]  code: Text }
@@ -48,6 +50,7 @@ fn xp_type(type: Text) -> Text recurse 16 {
   else if type == "Text" { "string" }
   else if type == "Bool" { "bool" }
   else if type.ends_with("[]") { "[]" + xp_type(type.slice(0, type.length() - 2)) }
+  else if type.ends_with("{}") { "Map[" + xp_type(type.slice(0, type.length() - 2)) + "]" }
   else if type.ends_with("?") { "*" + xp_type(type.slice(0, type.length() - 1)) }
   else { type }
 }
@@ -58,7 +61,7 @@ fn xp_go_field(name: Text) -> Text {
 
 // Whether a node can stand inside one line of Python.
 fn xp_plain(node: XpNode) -> Bool recurse 64 {
-  let lines = ["for", "repeat", "block", "let", "assign", "return", "break", "continue", "fail"]
+  let lines = ["for", "repeat", "block", "let", "assign", "return", "break", "continue", "fail", "own", "try"]
   var plain = lines.contains(node.kind) == false
   for kid in node.kids { if plain { plain = xp_plain(kid) } else { false } }
   return plain
@@ -88,6 +91,12 @@ fn xp_codes(parts: XpWritten[]) -> Text {
 
 // A value in one line, with what has to stand above that line.
 fn xp_value(go: Bool, node: XpNode) -> XpWritten recurse 128 {
+  if go and node.kind == "try" {
+    let type = xp_type(node.type)
+    let run = [f"attempt(func() {type}" + " {"].concat(xp_in(xp_lines(go, node.kids[0], "return")))
+    let rescue = ["}, func(" + node.text + f" string) {type}" + " {"].concat(xp_in(xp_lines(go, node.kids[1], "return")))
+    return {before: [], code: run.concat(rescue).append("})").join("\n")}
+  }
   let several = xp_plain({..node, kids: []}) == false
   if several or node.kind == "if" and (go or xp_plain(node) == false) {
     let inside = xp_in(xp_lines(go, node, "return"))
@@ -114,6 +123,7 @@ fn xp_value(go: Bool, node: XpNode) -> XpWritten recurse 128 {
       let left = if go and xp_written_number(node.kids[0]) and xp_written_number(node.kids[1]) { f"number({first})" } else { first }
       f"({left} {node.text} {second})"
     }
+    else if kind == "join" { "(" + (for kid in kids { kid.code }).join(" + ") + ")" }
     else if kind == "minus" { f"(-{first})" }
     else if kind == "not" { if go { f"(!{first})" } else { f"(not {first})" } }
     else if kind == "and" { if go { f"({first} && {second})" } else { f"({first} and {second})" } }
@@ -122,6 +132,12 @@ fn xp_value(go: Bool, node: XpNode) -> XpWritten recurse 128 {
     else if kind == "field" { if go { first + "." + xp_go_field(node.text) } else { first + "[" + xp_quote(node.text) + "]" } }
     else if kind == "list" { if go { xp_type(node.type) + "{" + inner.join(", ") + "}" } else { "[" + inner.join(", ") + "]" } }
     else if kind == "part" { if go { xp_go_field(node.text) + ": " + inner[0] } else { xp_quote(node.text) + ": " + inner[0] } }
+    else if kind == "entry" { xp_quote(node.text) + ": " + inner[0] }
+    else if kind == "map" { if go { xp_go_map(node, inner) } else { "{" + xp_codes(kids) + "}" } }
+    else if kind == "case" { if go { xp_go_case(node, kids) } else { "{" + ["\"$case\": " + xp_quote(node.text)].concat(for kid in kids { kid.code }).join(", ") + "}" } }
+    else if kind == "is" { if go { f"({first}.Case == {xp_quote(node.text)})" } else { f"({first}[\"$case\"] == {xp_quote(node.text)})" } }
+    else if kind == "carried" { xp_carried(go, node, first) }
+    else if kind == "key" { if go { "func(one " + xp_type(node.type) + ") " + xp_type(node.kids[0].type) + " { return one." + xp_go_field(node.text) + " }" } else { "lambda one: one[" + xp_quote(node.text) + "]" } }
     else if kind == "record" { if go { node.type + "{" + xp_codes(kids) + "}" } else { "{" + xp_codes(kids) + "}" } }
     else if kind == "copy" { if go { xp_go_copy(node, kids) } else { "{**" + xp_codes(kids) + "}" } }
     else if kind == "if" { f"({second} if {first} else {kids[2].code})" }
@@ -129,9 +145,27 @@ fn xp_value(go: Bool, node: XpNode) -> XpWritten recurse 128 {
   return {before: before, code: code}
 }
 
+// A map keeps the order its keys came in, which a Go map does not.
+fn xp_go_map(node: XpNode, values: Text[]) -> Text {
+  let type = xp_type(node.type.slice(0, node.type.length() - 2))
+  let keys = for kid in node.kids { xp_quote(kid.text) }
+  let bare = for i in 0.until(values.length()) { values[i].drop(keys[i].length() + 2) }
+  return "map_of([]string{" + keys.join(", ") + "}, []" + type + "{" + bare.join(", ") + "})"
+}
+
+// In Go each kind of a choice is a record of its own, held with its name.
+fn xp_go_case(node: XpNode, kids: XpWritten[]) -> Text {
+  return node.type + "{Case: " + xp_quote(node.text) + ", Value: " + node.type + "_" + node.text + "{" + xp_codes(kids) + "}}"
+}
+
+fn xp_carried(go: Bool, node: XpNode, held: Text) -> Text {
+  let names = node.text.split(".")
+  return if go { held + ".Value.(" + node.kids[0].type + "_" + names[0] + ")." + xp_go_field(names[1]) } else { held + "[" + xp_quote(names[1]) + "]" }
+}
+
 // Whether a value is written in brackets that it needs only beside others.
 fn xp_bare(node: XpNode) -> Bool {
-  return ["sum", "and", "or", "not", "minus"].contains(node.kind)
+  return ["sum", "join", "and", "or", "not", "minus"].contains(node.kind)
 }
 
 // A value that has a line, a condition or a loop to itself.
@@ -210,8 +244,17 @@ fn xp_lines(go: Bool, node: XpNode, goal: Text) -> Text[] recurse 128 {
   if kind == "repeat" {
     let times = xp_alone(go, node.kids[0])
     let turn = f"turn_{node.mark}"
-    let head = if go { f"for {turn} := 0; {turn} < times({times.code}); {turn}++" + " {" } else { f"for {turn} in range(times({times.code})):" }
+    // A `while` arrives as a repeat with more turns than any run may take.
+    let always = node.kids[0].kind == "number" and node.kids[0].text == "1000000000"
+    let head = if always { if go { "for {" } else { "while True:" } } else if go { f"for {turn} := 0; {turn} < times({times.code}); {turn}++" + " {" } else { f"for {turn} in range(times({times.code})):" }
     return times.before.append(head).concat(xp_inside(go, node.kids[1], "drop")).concat(shut)
+  }
+  if kind == "own" and goal == "return" { return xp_lines(go, node.kids[0], goal) }
+  if kind == "try" and go == false {
+    let run = xp_inside(go, node.kids[0], goal)
+    let problem = f"part_{node.mark}"
+    let rescue = xp_inside(go, node.kids[1], goal)
+    return ["try:"].concat(run).append(f"except Exception as {problem}:").append(f"    {node.text} = str({problem})").concat(rescue)
   }
   let said = xp_alone(go, node)
   return said.before.append(xp_put(go, goal, said.code))
@@ -240,6 +283,18 @@ fn xp_function(go: Bool, made: XpFunction) -> Text {
   return xp_shut(go, [xp_head(go, made.name, made.parameters, made.gives)].concat(xp_in(xp_lines(go, made.body, "return"))))
 }
 
+fn xp_choice(made: XpChoice) -> Text {
+  let name = made.name
+  let cases = for one in made.cases { xp_record({name: name + "_" + one.name, fields: one.fields}) }
+  let reads = for one in made.cases {
+    "    case " + xp_quote(one.name) + ":\n        var value " + name + "_" + one.name + "\n        err := json.Unmarshal(raw, &value)\n        choice.Value = value\n        return err"
+  }
+  let holder = "type " + name + " struct {\n    Case string\n    Value any\n}"
+  let write = "func (choice " + name + ") MarshalJSON() ([]byte, error) {\n    return pack_case(choice.Case, choice.Value)\n}"
+  let read = "func (choice *" + name + ") UnmarshalJSON(raw []byte) error {\n    var head struct {\n        Case string `json:\"$case\"`\n    }\n    if err := json.Unmarshal(raw, &head); err != nil {\n        return err\n    }\n    choice.Case = head.Case\n    switch head.Case {\n" + reads.join("\n") + "\n    }\n    return nil\n}"
+  return cases.append(holder).append(write).append(read).join("\n\n")
+}
+
 fn xp_record(made: XpRecord) -> Text {
   let fields = for field in made.fields {
     "    " + xp_go_field(field.name) + " " + xp_type(field.type) + " `json:\"" + field.name + "\"`"
@@ -253,21 +308,59 @@ fn xp_helpers(go: Bool) -> Text[] {
     "func divide(a, b float64) float64 {\n    if b == 0 {\n        panic(\"Division by zero\")\n    }\n    return a / b\n}",
     "func remainder(a, b float64) float64 {\n    if b == 0 {\n        panic(\"Remainder by zero\")\n    }\n    r := math.Mod(a, b)\n    if r != 0 && (r < 0) != (b < 0) {\n        r += b\n    }\n    return r\n}",
     "func at[T any](items []T, index float64) T {\n    i := int(index)\n    if float64(i) != index {\n        panic(\"Array indexes must be integers\")\n    }\n    if i < 0 {\n        i += len(items)\n    }\n    return items[i]\n}",
-    "func same(a, b any) bool {\n    x, _ := json.Marshal(a)\n    y, _ := json.Marshal(b)\n    return string(x) == string(y)\n}",
+    "func same(a, b any) bool {\n    var x, y any\n    left, _ := json.Marshal(a)\n    right, _ := json.Marshal(b)\n    _ = json.Unmarshal(left, &x)\n    _ = json.Unmarshal(right, &y)\n    return reflect.DeepEqual(x, y)\n}",
     "func some[T any](value T) *T {\n    return &value\n}",
     "func number(value float64) float64 {\n    return value\n}",
-    "func times(count float64) int {\n    if count < 0 || count != math.Floor(count) {\n        panic(\"repeat needs a whole number\")\n    }\n    return int(count)\n}"
+    "func times(count float64) int {\n    if count < 0 || count != math.Floor(count) {\n        panic(\"repeat needs a whole number\")\n    }\n    return int(count)\n}",
+    "func within[T any](items []T, most float64) []T {\n    if float64(len(items)) > most {\n        panic(\"for loop exceeded its limit of \" + strconv.Itoa(int(most)) + \" iterations\")\n    }\n    return items\n}",
+    "func attempt[T any](run func() T, rescue func(string) T) (value T) {\n    defer func() {\n        if problem := recover(); problem != nil {\n            value = rescue(fmt.Sprint(problem))\n        }\n    }()\n    return run()\n}",
+    "func pack_case(name string, value any) ([]byte, error) {\n    body, err := json.Marshal(value)\n    if err != nil {\n        return nil, err\n    }\n    head := \"{\\\"$case\\\":\" + strconv.Quote(name)\n    if string(body) == \"{}\" {\n        return []byte(head + \"}\"), nil\n    }\n    return append([]byte(head+\",\"), body[1:]...), nil\n}",
+    "func list_sort_by[T any, K float64 | string](items []T, key func(T) K) []T {\n    sorted := append([]T{}, items...)\n    sort.SliceStable(sorted, func(i, j int) bool { return key(sorted[i]) < key(sorted[j]) })\n    return sorted\n}",
+    "func list_sum_by[T any](items []T, key func(T) float64) float64 {\n    sum := 0.0\n    for _, item := range items {\n        sum += key(item)\n    }\n    return sum\n}",
+    "func list_min_by[T any, K float64 | string](items []T, key func(T) K) *T {\n    var best *T\n    for i := range items {\n        if best == nil || key(items[i]) < key(*best) {\n            best = &items[i]\n        }\n    }\n    return best\n}",
+    "func list_max_by[T any, K float64 | string](items []T, key func(T) K) *T {\n    var best *T\n    for i := range items {\n        if best == nil || key(items[i]) > key(*best) {\n            best = &items[i]\n        }\n    }\n    return best\n}"
   ] } else { [
     "def divide(a, b):\n    if b == 0:\n        raise ValueError(\"Division by zero\")\n    return a / b",
     "def remainder(a, b):\n    if b == 0:\n        raise ValueError(\"Remainder by zero\")\n    return a % b",
     "def at(items, index):\n    return items[index]",
     "def same(a, b):\n    return a == b",
-    "def times(count):\n    if count < 0 or count != int(count):\n        raise ValueError(\"repeat needs a whole number\")\n    return int(count)"
+    "def times(count):\n    if count < 0 or count != int(count):\n        raise ValueError(\"repeat needs a whole number\")\n    return int(count)",
+    "def within(items, most):\n    if len(items) > most:\n        raise ValueError(f\"for loop exceeded its limit of {most} iterations\")\n    return items",
+    "def list_sort_by(items, key):\n    return sorted(items, key=key)",
+    "def list_sum_by(items, key):\n    return sum(key(item) for item in items)",
+    "def list_min_by(items, key):\n    return min(items, key=key, default=None)",
+    "def list_max_by(items, key):\n    return max(items, key=key, default=None)",
+    "def list_group_by(items, key):\n    groups = {}\n    for item in items:\n        groups.setdefault(key(item), []).append(item)\n    return groups",
+    "def map_get(entries, key):\n    return entries.get(key)",
+    "def map_has(entries, key):\n    return key in entries",
+    "def map_set(entries, key, value):\n    return {**entries, key: value}",
+    "def map_remove(entries, key):\n    return {name: value for name, value in entries.items() if name != key}",
+    "def map_keys(entries):\n    return list(entries)",
+    "def map_values(entries):\n    return list(entries.values())",
+    "def map_length(entries):\n    return len(entries)"
   ] }
 }
 
+// Kosika's maps in Go: the values, and the keys in the order they came.
+fn xp_go_maps() -> Text[] {
+  return [
+    "type Map[T any] struct {\n    keys []string\n    values map[string]T\n}",
+    "func map_of[T any](keys []string, values []T) Map[T] {\n    made := Map[T]{values: map[string]T{}}\n    for i, key := range keys {\n        if _, there := made.values[key]; !there {\n            made.keys = append(made.keys, key)\n        }\n        made.values[key] = values[i]\n    }\n    return made\n}",
+    "func map_get[T any](entries Map[T], key string) *T {\n    if value, there := entries.values[key]; there {\n        return &value\n    }\n    return nil\n}",
+    "func map_has[T any](entries Map[T], key string) bool {\n    _, there := entries.values[key]\n    return there\n}",
+    "func map_set[T any](entries Map[T], key string, value T) Map[T] {\n    return map_of(append(map_keys(entries), key), append(map_values(entries), value))\n}",
+    "func map_remove[T any](entries Map[T], key string) Map[T] {\n    made := map_of([]string{}, []T{})\n    for _, name := range entries.keys {\n        if name != key {\n            made.keys = append(made.keys, name)\n            made.values[name] = entries.values[name]\n        }\n    }\n    return made\n}",
+    "func map_keys[T any](entries Map[T]) []string {\n    return append([]string{}, entries.keys...)\n}",
+    "func map_values[T any](entries Map[T]) []T {\n    values := []T{}\n    for _, key := range entries.keys {\n        values = append(values, entries.values[key])\n    }\n    return values\n}",
+    "func map_length[T any](entries Map[T]) float64 {\n    return float64(len(entries.keys))\n}",
+    "func list_group_by[T any](items []T, key func(T) string) Map[[]T] {\n    groups := map_of([]string{}, [][]T{})\n    for _, item := range items {\n        name := key(item)\n        if _, there := groups.values[name]; !there {\n            groups.keys = append(groups.keys, name)\n        }\n        groups.values[name] = append(groups.values[name], item)\n    }\n    return groups\n}",
+    "func (entries Map[T]) MarshalJSON() ([]byte, error) {\n    parts := []string{}\n    for _, key := range entries.keys {\n        name, _ := json.Marshal(key)\n        value, err := json.Marshal(entries.values[key])\n        if err != nil {\n            return nil, err\n        }\n        parts = append(parts, string(name)+\":\"+string(value))\n    }\n    return []byte(\"{\" + strings.Join(parts, \",\") + \"}\"), nil\n}",
+    "func (entries *Map[T]) UnmarshalJSON(raw []byte) error {\n    reader := json.NewDecoder(bytes.NewReader(raw))\n    if _, err := reader.Token(); err != nil {\n        return err\n    }\n    made := map_of([]string{}, []T{})\n    for reader.More() {\n        key, err := reader.Token()\n        if err != nil {\n            return err\n        }\n        var value T\n        if err := reader.Decode(&value); err != nil {\n            return err\n        }\n        made = map_set(made, key.(string), value)\n    }\n    *entries = made\n    return nil\n}"
+  ]
+}
+
 fn xp_helper_name(code: Text) -> Text {
-  return code.replace("func ", "").replace("def ", "").replace("[T any]", "").split("(")[0]
+  return code.replace("func ", "").replace("def ", "").split("(")[0].split("[")[0]
 }
 
 fn xp_program(job: XpJob) -> Text {
@@ -275,11 +368,13 @@ fn xp_program(job: XpJob) -> Text {
   let made = for one in job.functions { xp_function(go, one) }
   let phrases = for phrase in job.phrases { xp_phrase(job.language, phrase) }
   let records: Text[] = if go { for one in job.records { xp_record(one) } } else { [] }
-  let own = records.concat(phrases).concat(made)
+  let choices: Text[] = if go { for one in job.choices { xp_choice(one) } } else { [] }
+  let own = records.concat(choices).concat(phrases).concat(made)
   let text = own.join("\n")
+  let maps: Text[] = if go and (text.contains("Map[") or text.contains("map_") or text.contains("list_group_by(")) { xp_go_maps() } else { [] }
   let helpers = for helper in xp_helpers(go) where text.contains(xp_helper_name(helper) + "(") or text.contains(xp_helper_name(helper) + "[") { helper }
-  let all = helpers.concat(own).join(if go { "\n\n" } else { "\n\n\n" })
-  let known = if go { ["encoding/json", "math", "math/big", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf8"] } else { ["math", "re"] }
+  let all = helpers.concat(maps).concat(own).join(if go { "\n\n" } else { "\n\n\n" })
+  let known = if go { ["bytes", "encoding/json", "fmt", "math", "math/big", "reflect", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf8"] } else { ["math", "re"] }
   let used = for name in known where all.contains(name.split("/").last().or("") + ".") { name }
   let imports = if go { for name in used { f"import \"" + name + "\"" } } else { for name in used { "import " + name } }
   let top = imports.join("\n") + (if imports.is_empty() { "" } else if go { "\n\n" } else { "\n\n\n" })
@@ -328,7 +423,7 @@ fn xp_twice() -> XpFunction {
 }
 
 test "one function in two languages" {
-  python: XpJob = {language: "python", records: [], functions: [xp_twice()], phrases: []}
+  python: XpJob = {language: "python", records: [], choices: [], functions: [xp_twice()], phrases: []}
   go: XpJob = {..python, language: "go"}
   expect xp_program(python) == "def twice(n):\n    return n * 2\n"
   expect xp_program(go) == "package main\n\nfunc twice(n float64) float64 {\n    return n * 2\n}\n"

@@ -1,0 +1,102 @@
+// Parcels on their way: choices, maps, sorting, `try` and `ensures`, all of
+// which `kosika translate` can write in Python and Go.
+
+record Parcel { id: Text  town: Text  weight: Number }
+
+choice State {
+  waiting
+  moving(town: Text, hours: Number)
+  arrived(parcel: Parcel, note: Text?)
+}
+
+fn heaviest_first(parcels: Parcel[]) -> Text[] {
+  let sorted = parcels.sort_by(field: "weight").reverse()
+  return for one in sorted { one.id }
+}
+
+fn extremes(parcels: Parcel[]) -> Text {
+  let light = parcels.min_by(field: "weight")
+  let heavy = parcels.max_by(field: "town")
+  if light.exists() == false { return "none" }
+  return light.value().id + " " + heavy.value().id + " " + parcels.sum_by(field: "weight")
+}
+
+fn by_town(parcels: Parcel[]) -> Parcel[]{} {
+  return parcels.group_by(field: "town")
+}
+
+fn loads(parcels: Parcel[]) -> Number{} {
+  var total: Number{} = {"depot": 0}
+  for one in parcels { total[one.town] = total.get(one.town).or(0) + one.weight }
+  return if total.has("depot") and total.length() > 1 { total.remove("depot") } else { total }
+}
+
+fn busiest(loads: Number{}) -> Text? {
+  var best: Text? = null
+  var most = 0
+  for town in loads.keys() {
+    let load = loads.get(town).or(0)
+    if load > most {
+      most = load
+      best = town
+    }
+  }
+  return best
+}
+
+fn same_loads(a: Number{}) -> Bool {
+  var turned: Number{} = {}
+  for key in a.keys().reverse() { turned[key] = a.get(key).or(0) }
+  return turned == a
+}
+
+fn step(state: State, hours: Number) -> State {
+  return match state {
+    case waiting { moving(town: "depot", hours: hours) }
+    case moving(town, left) {
+      if left > hours { moving(town: town, hours: left - hours) }
+      else { arrived(parcel: {id: "p", town: town, weight: 1}, note: null) }
+    }
+    case arrived(parcel, _) { arrived(parcel: {..parcel, weight: parcel.weight + 1}, note: "again") }
+  }
+}
+
+fn told(states: State[]) -> Text {
+  let words = for state in states {
+    match state {
+      case waiting { "waiting" }
+      case moving(town, hours) { f"{hours} h to {town}" }
+      case arrived(parcel, note) { parcel.id + note.or("") }
+    }
+  }
+  return words.join("; ")
+}
+
+fn each(total: Number, people: Number) -> Text {
+  let share = try { (total / people).to_text() } otherwise { "nobody to share with" }
+  return try { if share == "1" { fail "just one" } else { share } } otherwise why { "problem: " + why }
+}
+
+fn stamps(weight: Number) -> Number ensures result >= 1 {
+  if weight > 100 { return 0 }
+  return (weight / 20).ceil().max(1)
+}
+
+fn first_three(parcels: Parcel[]) -> Text[] {
+  return for one in parcels limit 3 { one.id }
+}
+
+fn halvings(weight: Number) -> Number {
+  var left = weight
+  var turns = 0
+  while left > 1 {
+    left = left / 2
+    turns += 1
+  }
+  return turns
+}
+
+test "a parcel moves" {
+  expect told([step(waiting, 2), step(moving(town: "Pune", hours: 1), 2)]) == "2 h to depot; p"
+  expect busiest(loads([{id: "a", town: "Pune", weight: 3}, {id: "b", town: "Goa", weight: 4}])).or("") == "Goa"
+}

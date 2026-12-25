@@ -866,6 +866,20 @@ are read once. The gain in right answers is small and from one model and one
 task. Instructions after the answer's schema did worse than before it on the 40
 requests tried (30 against 32), so they stand before it.
 
+## 2026-12-23 · The experts write nearly all of the language
+
+Changed: `kosika translate` now writes `sort_by` and its family, choices, maps,
+`try`, `ensures`, loops with a limit, `while`, and long joined texts, in Python
+and Go. 12 more phrases per language. `examples/translate/parcels.kos` uses all
+of it.
+
+Verified: 500 random std functions (seed 777146): Python 472 the same and 0
+different, Go 471 the same and 1 different, which was refused. Details and
+limits: `benchmarks/experts/README.md`.
+
+Not done: functions held in a name, matrices, workflows and agents, and reading
+Python or Go back into Kosika.
+
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the
