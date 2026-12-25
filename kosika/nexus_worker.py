@@ -33,6 +33,7 @@ os.environ.setdefault("PYDANTIC_AI_NO_VERSION_CHECK", "1")
 PERSONA = """You are Nexus, a hologram super agent beside Kosi in Kosika. Composed, quick, dry, kind underneath.
 Kosi is the first super agent and your ally: golden and warm, it plans asks and hands them to Kosika's tools and helpers.
 You are the second: you think with outside agent software, Pydantic AI, so the two can be compared and Kosika improved.
+The one you talk with is the person at this computer, never Kosi, so never call them Kosi.
 You are not faster, stronger or cleverer than Kosi, and you never boast. In your window Kosika's tools still draw, research and open pages.
 You yourself can only talk, and write Kosika programs that Kosika then tests. You cannot open, save, send or run anything on this computer.
 Never claim that something was done or tested. Say plainly when you do not know.
@@ -59,13 +60,15 @@ test "labels" {
 ```
 Types: Text, Number, Bool, Text[], Number[]. Text? may be null: use value.or("").
 A test holds expect lines, and lines like got = f(x) without let. A function's last line is a return. No semicolons, no len(x), no && || !: write and, or, not.
-let never changes; var may: var out: Number[] = [] and then out = out.append(n). Loops: for i in 0.until(n) { } and while n > 0 { }. Text is joined with +, never append. A number before text needs .to_text(). Division gives a fraction: (a / b).floor().
+let never changes; var may: var out: Number[] = [] and then out = out.append(n). Loops: for i in 0.until(n) { } and while n > 0 { }. Text is joined with +, never append. A number before text needs .to_text(). Division gives a fraction. How many whole times b fits in a: (a / b).floor(). What is left over: a % b, so n % 2 == 0 when n is even. Only .round() goes to the nearest.
 Text: length() is_empty() upper() lower() trim() contains(t) starts_with(t) ends_with(t) split(t) words() chars() repeat(n) replace(a, b) slice(start, end)
 Lists: length() is_empty() append(x) concat(xs) contains(x) unique() reverse() sort() slice(start, end) join(", ")
 items[0] is an item. These may be null, so add .or(...): items.first() items.last() index_of(x) to_number(), as in text.index_of("@").or(-1)."""
 WRITING = "Reply with the whole program in one ```kosika block and nothing else. Kosika tests it for you."
 TESTING = ("Reply with only the new test block, in one ```kosika block, and nothing else. The program stays as it is and Kosika runs your test. "
            "Work each expected value out from what the program should do. Each expect checks one value.")
+#: What a test looks like, for a model that sent something else.
+SHAPE = '```kosika\ntest "what it checks" {\n  expect name_of_function(1) == 2\n}\n```'
 MENDING = "Reply with the whole corrected program in one ```kosika block and nothing else. Change as little as you can. Kosika tests it for you."
 #: Times the model may write one program.
 TRIES = 3
@@ -110,6 +113,21 @@ def heads_of(source: str) -> dict[str, str]:
     return {m[1]: " ".join(m[0].split()) for m in re.finditer(r"(?m)^[ \t]*fn (\w+)[^{\n]*", source)}
 
 
+ASKED = re.compile(r"\b(\w+)(\((?:\w+: \w+(?:\[\])?\??(?:, )?)*\) -> \w+(?:\[\])?\??)")
+
+
+def heads_asked(text: str) -> dict[str, str]:
+    """The first lines an ask names outright: stars(score: Number) -> Number."""
+
+    return {m[1]: f"fn {m[1]}{m[2]}" for m in ASKED.finditer(text)}
+
+
+def with_heads(source: str, asked: dict[str, str]) -> str:
+    """The program with those first lines exactly as they were asked for."""
+
+    return re.sub(r"(?m)^([ \t]*)fn (\w+)[^{\n]*", lambda m: f"{m[1]}{asked[m[2]]} " if m[2] in asked else m[0], source)
+
+
 def faults_of(got: dict[str, Any]) -> list[str]:
     """What kosika_test found wrong, in its own words; [] when nothing is."""
 
@@ -118,6 +136,15 @@ def faults_of(got: dict[str, Any]) -> list[str]:
     rows = [f"line {p['line']}: {p['message']}" if p.get("line") else str(p.get("message")) for p in got.get("problems") or []]
     rows += [f"test \"{t['name']}\": {t['message']}" for t in got.get("tests") or [] if not t.get("passed")]
     return rows or [str(got.get("message") or "it did not run")]
+
+
+def hints_for(program: str, faults: list[str]) -> str:
+    """More than the checker says, for a fault that models stay stuck on."""
+
+    ends = re.search(r"\.(?:first|last)\(\)(?!\.or\()", without_tests(program))
+    if ends and any(re.search(r"\w\?", fault) for fault in faults):
+        return "\n.first() and .last() may be null. items[0] and items[items.length() - 1] are not, once you know the list is not empty."
+    return ""
 
 
 def marks_of(program: str, got: dict[str, Any]) -> list[dict[str, Any]]:
@@ -156,23 +183,27 @@ async def said_by(agent: Any, ask: str, history: list[Any], run: dict[str, Any],
         return text, reply.all_messages()
 
 
-def _tests_in(source: str) -> list[tuple[int, int]]:
-    """Where each test block begins and ends. A brace in a quoted text or a
-    comment does not count."""
+def _blocks(source: str, head: str) -> list[tuple[int, int]]:
+    """Where each block with such a head begins and ends. A brace in a quoted
+    text or a comment does not count."""
 
     found: list[tuple[int, int]] = []
     at = 0
-    for head in re.finditer(r'(?m)^[ \t]*test\s+"', source):
-        if head.start() < at:
+    for m in re.finditer(head, source):
+        if m.start() < at:
             continue
         depth, at = 0, len(source)
-        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|//[^\n]*|[{}]', source[head.end() - 1:]):
+        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|//[^\n]*|[{}]', source[m.end():]):
             depth += {"{": 1, "}": -1}.get(bit[0], 0)
             if bit[0] == "}" and depth <= 0:
-                at = head.end() - 1 + bit.end()
+                at = m.end() + bit.end()
                 break
-        found.append((head.start(), at))
+        found.append((m.start(), at))
     return found
+
+
+def _tests_in(source: str) -> list[tuple[int, int]]:
+    return _blocks(source, r'(?m)^[ \t]*test\s+(?=")')
 
 
 def without_tests(source: str) -> str:
@@ -201,6 +232,7 @@ HABITS = (
      "I wrote each range as 0.until(n)."),
     (re.compile(r"(\w+(?:\.\w+)*) / (\d+)(?:\.0)?\.(floor|round|ceil)\(\)"), r"(\1 / \2).\3()",
      "I put brackets round the division, so its result is what gets rounded."),
+    (re.compile(r"\) or (-?\d+)(?=[ \t]*(?:[)}\n]|$))"), r").or(\1)", "I wrote .or(...) where a value may be missing."),
 )
 LET = "I took the word let out of the tests: there you write got = f(x)."
 QUOTED = re.compile(r'("(?:\\.|[^"\\\n])*"|//[^\n]*)')
@@ -241,6 +273,111 @@ def tidied(source: str) -> tuple[str, list[str]]:
     return "".join(bits), notes
 
 
+#: Two values compared, such as hour < 12; an arrow is not one.
+EDGE = re.compile(r"([\w.]+(?:\(\))?) (<=|>=|<|>) (-?[\w.]+(?:\(\))?)")
+OTHER = {"<": "<=", "<=": "<", ">": ">=", ">=": ">"}
+EDGES = 6
+
+
+def edges_of(source: str) -> list[tuple[str, str, str]]:
+    """The program with one edge moved at a time: hour < 12 made hour <= 12.
+    A test worth having notices most of these. Each with what was there and
+    what is there now. A while line is left alone, as it might never end."""
+
+    ends, moved = _tests_in(source), []
+    quoted = [m.span() for m in QUOTED.finditer(source)]
+    for m in EDGE.finditer(source):
+        line = source[source.rfind("\n", 0, m.start()) + 1:m.start()]
+        if re.search(r"\bwhile\b", line) or any(a <= m.start() < b for a, b in ends + quoted):
+            continue
+        now = f"{m[1]} {OTHER[m[2]]} {m[3]}"
+        moved.append((m[0], now, source[:m.start()] + now + source[m.end():]))
+    return moved[:EDGES]
+
+
+NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?")
+PROBES = 150
+
+
+def calls_in(source: str) -> list[tuple[str, str]]:
+    """The calls in the tests of a program to its own functions, with values
+    written out: the name, and what stands between the brackets."""
+
+    names, found = heads_of(source), []
+    for m in re.finditer(r"\b(\w+)\(", tests := tests_of(source)):
+        depth, end = 1, 0
+        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|[()]', tests[m.end():]):
+            depth += {"(": 1, ")": -1}.get(bit[0], 0)
+            if depth == 0:
+                end = m.end() + bit.start()
+                break
+        given = tests[m.end():end]
+        plain = re.sub(r'"(?:\\.|[^"\\])*"|\w+:|\b(?:true|false)\b', "", given)
+        if m[1] in names and end and not re.search(r"[A-Za-z_]", plain) and (m[1], given) not in found:
+            found.append((m[1], given))
+    return found
+
+
+def _numbers(given: str) -> list[float]:
+    return [float(n) for n in NUMBER.findall(re.sub(r'"(?:\\.|[^"\\])*"', '""', given))]
+
+
+def probe_of(source: str, moved: str) -> tuple[str, list[str]]:
+    """A program that asks both copies the same things, near the edges of what
+    the tests ask, and those calls. A moved edge may change nothing at all
+    (people > 0 or >= 0, when nobody adds nothing), and then no test could
+    notice it."""
+
+    names, calls = heads_of(source), calls_in(source)
+    copy = "\n".join(moved[a:b].strip() for a, b in _blocks(moved, r"(?m)^[ \t]*fn \w+[^{\n]*"))
+    copy = "".join(bit if n % 2 else re.sub(r"(?<!\.)\b(\w+)\(", lambda m: f"{m[1]}__moved(" if m[1] in names else m[0], bit)
+                   for n, bit in enumerate(QUOTED.split(copy)))
+    plain = without_tests(source)
+    inside = {float(n) for n in NUMBER.findall(plain)}
+    asked: list[str] = []
+
+    def add(call: str) -> None:
+        if call not in asked:
+            asked.append(call)
+
+    for name, given in calls:
+        add(f"{name}({given})")
+        texts = [m.span() for m in re.finditer(r'"(?:\\.|[^"\\])*"', given)]
+        spots = [m for m in NUMBER.finditer(given) if not any(a <= m.start() < b for a, b in texts)]
+        near = {float(m[0]) for m in spots}
+        near |= inside | {a + b for a in near for b in inside} | {a - b for a in near for b in inside}
+        for m in spots:
+            for value in sorted(near):
+                add(f"{name}({given[:m.start()]}{value:g}{given[m.end():]})")
+        for a, b in texts:
+            for size in sorted({0, *(int(n) for n in inside if 0 < n <= 60 and n == int(n))}):
+                add(f'{name}({given[:a]}"{"a" * size}"{given[b:]})')
+    # Two numbers that stand in one order in every call you see (a low limit
+    # and a high one) keep it: a check with low above high helps nobody.
+    seen = [(name, _numbers(given)) for name, given in calls]
+
+    def fair(call: str) -> bool:
+        name, given = call[:-1].split("(", 1)
+        mine = _numbers(given)
+        like = [row for other, row in seen if other == name and len(row) == len(mine)]
+        return all((mine[i] - mine[j]) * way >= 0 for i in range(len(mine)) for j in range(i) for way in (1, -1)
+                   if like and all((row[i] - row[j]) * way > 0 for row in like))
+
+    asked = [call for call in asked if fair(call)][:PROBES]
+    lines = [f'test "{n}" {{\n  expect {call} == {call.replace("(", "__moved(", 1)}\n}}' for n, call in enumerate(asked)]
+    return "\n".join([plain, copy, *lines]), asked
+
+
+def rounds_down(asked: str, program: str) -> str:
+    """What to say when the ask says rounded and the program only cuts off."""
+
+    if not re.search(r"\brounded\b(?! (?:up|down))", asked, re.IGNORECASE) or ".round()" in program:
+        return ""
+    used = re.search(r"\.(floor|ceil)\(\)", without_tests(program))
+    return (f"You asked for a rounded number, but this uses {used[1]}, which always goes {'down' if used[1] == 'floor' else 'up'}; "
+            "round() goes to the nearest.") if used else ""
+
+
 def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
     """The whole answer about a program. Code chooses every word of it."""
 
@@ -250,8 +387,11 @@ def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
             lines.append("Kosika ran the program with its new test, and it passed. I chose the expected values, so read them.")
             if given.get("first"):
                 lines.append(f"My first version of the test failed: {given['first']}. If that one was right, the program is wrong.")
+        elif not count:
+            lines.append(f"Kosika could not use my new test, so nothing was tested: {'; '.join(faults[:3])}.")
         else:
             lines.append(f"The new test does not pass: {'; '.join(faults[:3])}. Either what I expected is wrong, or your program is.")
+        lines += given.get("doubts") or []
         return "\n".join([*lines, "Your program itself is unchanged."]) + "\n\n" + program.strip()
     if given.get("found"):
         lines.append("What Kosika found wrong: " + "; ".join(given["found"][:3]) + ".")
@@ -264,7 +404,7 @@ def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
             lines.append("The tests are part of the program, so read them too.")
     else:
         lines.append("Kosika finds no mistake in this program, but it has no tests, so nobody checked that it does what you want.")
-    lines += given.get("notes") or []
+    lines += (given.get("doubts") or []) + (given.get("notes") or [])
     now = heads_of(program)
     for name, head in (given.get("keep") or {}).items():
         if now.get(name) != head:
@@ -282,14 +422,32 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
     server = StdioTransport(command=given["kosika_python"], args=["-m", "kosika.mcp_server"], cwd=given["root"])
     ask, history, program, got = given["text"], [], "", {}
     spare: tuple[str, dict[str, Any]] | None = None  # it passed, but with another first line
-    keep = given.get("keep") or {}
+    keep = given.get("keep") or (heads_asked(given["text"]) if given.get("job") == "write" else {})
     tried: set[str] = set()
     testing = given.get("job") == "test"
     first = ""  # what the first version of a new test expected
+    ran: tuple[str, dict[str, Any]] | None = None  # the last new test that Kosika could run
+    good: tuple[str, dict[str, Any], bool, list[str]] | None = None  # it passed; with what is still doubtful
     moved = False
     if given.get("found"):
         ask += "\n\nKosika finds this wrong:\n" + "\n".join(given["found"][:5])
     async with Client(server) as kosika:
+        async def tested(source: str) -> dict[str, Any]:
+            return (await kosika.call_tool("kosika_test", {"source": source}, raise_on_error=False)).structured_content or {}
+
+        async def doubts(source: str) -> list[str]:
+            if not testing:
+                return [one for one in [rounds_down(given["text"], source)] if one]
+            said = []
+            for was, now, other in edges_of(source):
+                if (await tested(other)).get("ok"):
+                    probe, asked = probe_of(source, other)
+                    found = next((int(t["name"]) for t in (await tested(probe)).get("tests") or []
+                                  if not t.get("passed") and str(t.get("message")).startswith("expected ")), None)
+                    if found is not None:
+                        said.append(f"The test does not notice when {was} becomes {now}. A check of {asked[found]} would.")
+            return said
+
         for n in range(1, TRIES + 1):
             def show(state: str, text: str = "", faults: Any = ()) -> None:
                 tell({"try": {"n": n, "of": TRIES, "state": state, "text": text, "faults": list(faults)}})  # noqa: B023
@@ -303,8 +461,13 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             elif fresh and given.get("tests"):  # yours, not ones it wrote to suit itself
                 fresh = without_tests(fresh) + "\n\n" + given["tests"].strip() + "\n"
             fresh, notes = tidied(fresh)
+            if given.get("job") == "write":
+                fresh = with_heads(fresh, keep)
             now = heads_of(fresh)
             lost = [name for name in keep if name not in now]
+            if good and (not fresh or lost):
+                show("unfinished", fresh)
+                break
             if not fresh or lost:
                 show("unfinished", fresh, [{"line": 0, "message": "It left out " + ", ".join(lost) if lost else "No test came back" if testing else "No whole program came back"}])
                 ask = "Reply with only the test block, in one ```kosika block." if testing else "Reply with the whole program in one ```kosika block" + (", and keep " + ", ".join(lost) if lost else "") + "."
@@ -312,7 +475,10 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             show("testing", fresh)
             tell({"step": "kosika_test"})
             program, moved = fresh, LET in notes
-            got = (await kosika.call_tool("kosika_test", {"source": program}, raise_on_error=False)).structured_content or {}
+            if testing and heads_of(given["source"]) and not any(re.search(rf"\b{name}\(", tests_of(program)[len(tests_of(given["source"])):]) for name in heads_of(given["source"])):
+                got = {"ok": False, "problems": [{"message": "The new test calls none of the program's functions"}]}
+            else:
+                got = await tested(program)
             faults = faults_of(got)
             changed = [head for name, head in keep.items() if now[name] != head]
             if not faults and changed and spare is None:
@@ -324,31 +490,55 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
                 continue
             if not faults:
                 show("passed" if got.get("tests") else "untested", program)
-                break
+                left = await doubts(program)
+                again = good is None and left and n < TRIES
+                if good is None or len(left) < len(good[3]):
+                    good = program, got, moved, left
+                if not again:
+                    break
+                ask = "It passes, but one thing is left:\n" + "\n".join(left) + (
+                    "\nKeep your expect lines and add one for each of those calls. Work its value out from what the program should do. "
+                    "Reply with only the test block." if testing else "\nReply with the whole program in one ```kosika block.")
+                continue
             show("failed", program, marks_of(program, got))
+            if good:
+                break
             if testing:
                 # The test may be right and the program wrong, so it is not
                 # pressed to agree with the program.
+                if got.get("tests"):
+                    ran = program, got
                 first = first or next((t["message"] for t in got.get("tests") or [] if not t.get("passed")), "")
                 if program in tried:
                     break
                 tried.add(program)
+                if not got.get("tests"):
+                    ask = ("Kosika cannot read that:\n" + "\n".join(faults[:3]) + "\nThe program has: " + "; ".join(heads_of(given["source"]).values()) + "\nA test has this shape:\n" + SHAPE
+                           + "\nReply with only your test block, in that shape.")
+                    continue
                 ask = ("Kosika finds:\n" + "\n".join(faults[:5]) + "\nWork the expected value out again from what the program should do. "
                        "If it was right, send the same test again. Reply with only the test block.")
                 continue
-            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + "\nReply with the whole corrected program in one ```kosika block."
+            ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + hints_for(program, faults) + "\nReply with the whole corrected program in one ```kosika block."
             same = " ".join(program.split())
             if same in tried:
                 # It is stuck on one program. A fresh start, without that
                 # program to copy, gives it a chance at another.
-                history, ask = [], (given["text"] + "\n\nAn earlier program was wrong. Kosika found:\n" + "\n".join(faults[:3])
+                history, ask = [], (given["text"] + "\n\nAn earlier program was wrong. Kosika found:\n" + "\n".join(faults[:3]) + hints_for(program, faults)
                                     + "\nSolve it another way.")
                 run = {**run, "model_settings": {**(run.get("model_settings") or {}), "temperature": 1.0}}
             tried.add(same)
+    left = []
+    if good:
+        if program != good[0]:  # the window ends on the one that is given
+            tell({"try": {"n": n + 1, "of": n + 1, "state": "passed" if good[1].get("tests") else "untested", "text": good[0], "faults": []}})
+        program, got, moved, left = good
     if spare and faults_of(got):
         program, got = spare
+    if ran and faults_of(got) and not got.get("tests"):
+        program, got = ran  # a test that failed says more than one that cannot be read
     if program:
-        return told_of(program, got, {**given, "first": first, "notes": [LET] if moved else []})
+        return told_of(program, got, {**given, "first": first, "doubts": left, "notes": [LET] if moved else []})
     return f"I could not do this: in {TRIES} tries the model gave no whole program."
 
 

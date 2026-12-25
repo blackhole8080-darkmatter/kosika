@@ -425,6 +425,41 @@ Verified on Linux, also with real Pydantic AI 2.84.0 and Kosika's MCP server.
 On the laptop, qwen3:1.7b got 1 of 3 programs right in 35 seconds and said
 plainly that it had failed the other two.
 
+## 2026-12-24 · Two more hints for Nexus's writing model
+
+The last practice round had 8 of 10 right, but two programs that were right
+before failed. The card now keeps "how many whole times" apart from "to the
+nearest", and a program stuck on .first() or .last() is told that items[0] is
+never null. Tests: tests/test_nexus_mind.py 67.
+
+## 2026-12-24 · Nexus makes room for the model that writes
+
+Nexus talks with one local model and writes programs with another, and both
+together nearly filled a 16 GB laptop. When memory is short, it now puts the
+model it is not using to sleep before the other starts, and a step says so. It
+only touches models it woke itself, and does nothing when it cannot tell how
+much memory is free. On the laptop, memory peaked at 13.9 of 15.3 GB instead
+of 15.0; each switch loads a model again, so a chat answer after a program took
+19 seconds instead of 6.
+
+A new test that Kosika cannot even read is now told as that, not as "what I
+expected is wrong, or your program is", and an earlier version that did run is
+shown instead. The model is given the shape of a test when it loses it. Nexus
+is also told that the person it talks with is not Kosi: it had said "Hello,
+Kosi" to them. 
+From the next practice round (9 of 10 unseen programs right with a 4B model):
+a new test is tried on copies of the program with one edge moved, such as
+hour < 12 made hour <= 12. When the test still passes on one, the model gets
+one try to add that edge, and what stays unnoticed is said, with a call that
+would show it. Both copies are asked the same things first, so an edge that
+changes nothing is never pointed out. A test that calls
+none of the program's functions counts as no test, "x or -1" becomes
+x.or(-1), and a program that cuts off where you asked for rounded is asked
+about once and then told. A first line you ask for, such as
+stars(score: Number) -> Number, is kept as you wrote it, and the card now says
+that a % b is what is left over. Tests: tests/test_nexus_mind.py 66, benchmarks/nexus
+28.
+
 ## 2026-12-24 · Watch Nexus write a program
 
 Nexus's window shows a program while it is made: the code as the model writes

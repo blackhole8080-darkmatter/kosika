@@ -144,3 +144,68 @@ def test_a_new_test_never_changes_the_program(monkeypatch, values, wanted, never
     given = {"text": "Add a test", "job": "test", "source": program, "kosika_python": sys.executable, "root": str(core.ROOT)}
     said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
     assert wanted in said and never not in said and not left and program in said and "return 9" not in said
+
+
+@pytest.mark.parametrize("replies, wanted, never", [
+    ([NEW % 2, "BAD", "BAD"], "The new test does not pass: test \"new\": expected size", "could not read"),
+    (["BAD", "BAD"], "so nothing was tested", "your program is"),
+    (["BAD", NEW % 1], "it passed", "first version"),
+])
+def test_a_new_test_that_cannot_be_read_is_told_as_that(monkeypatch, replies, wanted, never):
+    monkeypatch.setattr(nexus_worker, "tell", lambda event: None)
+    bad = "```kosika\ntest \"new\": expected size([\"a\"]) == 1 {\n}\n```"
+    left, asked = [bad if one == "BAD" else one for one in replies], []
+
+    async def streamed(messages, info):
+        asked.append(str(messages[-1]))
+        yield left.pop(0)
+
+    given = {"text": "Add a test", "job": "test", "source": HEAD + " { return names.length() }", "kosika_python": sys.executable, "root": str(core.ROOT)}
+    said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
+    assert wanted in said and never not in said and not left
+    assert any("A test has this shape" in ask for ask in asked)
+
+
+HOUR = "fn part(hour: Number) -> Text {\n  if hour < 12 { return \"am\" }\n  return \"pm\"\n}"
+AWAY = "test \"part\" {\n  expect part(3) == \"am\"\n}"
+EDGE = "test \"part\" {\n  expect part(3) == \"am\"\n  expect part(12) == \"pm\"\n}"
+WRONG = "test \"part\" {\n  expect part(12) == \"am\"\n}"
+NONE = "test \"part\" {\n  expect 1 + 1 == 2\n}"
+UNSEEN = "does not notice when hour < 12 becomes hour <= 12"
+
+
+@pytest.mark.parametrize("tests, last, wanted, never", [
+    ([EDGE], EDGE, "it passed", UNSEEN),
+    ([AWAY, EDGE], EDGE, "it passed", UNSEEN),
+    ([AWAY, AWAY], AWAY, UNSEEN, "does not pass"),
+    ([AWAY, WRONG], AWAY, UNSEEN, "does not pass"),
+    ([NONE, EDGE], EDGE, "it passed", "calls none"),
+    ([NONE, NONE], NONE, "so nothing was tested: The new test calls none", "it passed"),
+])
+def test_a_new_test_is_tried_on_moved_edges(monkeypatch, tests, last, wanted, never):
+    told, left = [], [f"```kosika\n{one}\n```" for one in tests]
+    monkeypatch.setattr(nexus_worker, "tell", told.append)
+
+    async def streamed(messages, info):
+        yield left.pop(0)
+
+    given = {"text": "Add a test", "job": "test", "source": HOUR, "kosika_python": sys.executable, "root": str(core.ROOT)}
+    said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
+    assert wanted in said and never not in said and not left and said.endswith(last)
+    ends = [one["try"] for one in told if "try" in one][-1]
+    assert ends["text"].strip().endswith(last) and (ends["state"] == "passed") == (last != NONE)
+
+
+def test_rounded_is_not_cut_off(monkeypatch):
+    monkeypatch.setattr(nexus_worker, "tell", lambda event: None)
+    program = "fn half(n: Number) -> Number { return (n / 2).%s() }\ntest \"half\" { expect half(4) == 2 }"
+    for second, wanted in (("round", ".round()"), ("floor", "which always goes down")):
+        left = [f"```kosika\n{program % one}\n```" for one in ("floor", second)]
+
+        async def streamed(messages, info, left=left):
+            yield left.pop(0)
+
+        given = {"text": "Write half, rounded to a whole number", "job": "write", "kosika_python": sys.executable, "root": str(core.ROOT)}
+        said = asyncio.run(nexus_worker.turn(given, FunctionModel(stream_function=streamed)))
+        assert wanted in said and not left and "it passed" in said
+    assert not nexus_worker.rounds_down("rounded down to a whole number", program % "floor")
