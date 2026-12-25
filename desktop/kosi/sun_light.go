@@ -141,6 +141,16 @@ var sunHue = [sunLights][1024][3]int32{
 	ramp([][4]float64{{0, 0, 0.4, 0.6}, {0.5, 0.2, 0.78, 0.95}, {1, 0.9, 1, 1}}),
 }
 
+// cover is how much of what lies behind a light hides: as much as the light
+// gives and no more. Taking the colour's own number instead, which stands for
+// far more than its light, left a dark rim where the glow is faint.
+var cover = func() (out [256]uint8) {
+	for i := range out {
+		out[i] = uint8(math.Ceil(255 * math.Pow(float64(i)/255, 2.2)))
+	}
+	return
+}()
+
 // tint gives a picture of light its colours, premultiplied, so what is dark
 // is also clear; gain is in quarters.
 func (f *sunField) tint(img *image.RGBA, light []int32, gain int32) {
@@ -160,7 +170,7 @@ func (f *sunField) tint(img *image.RGBA, light []int32, gain int32) {
 				b := &sunHue[cyanLight][min(c*gain/4, top)]
 				red, green, blue = min(255, red+b[0]), min(255, green+b[1]), min(255, blue+b[2])
 			}
-			p[0], p[1], p[2], p[3] = uint8(red), uint8(green), uint8(blue), uint8(max(red, green, blue))
+			p[0], p[1], p[2], p[3] = uint8(red), uint8(green), uint8(blue), cover[max(red, green, blue)]
 		}
 	})
 }

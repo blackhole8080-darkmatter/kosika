@@ -212,20 +212,23 @@ const skinPoints = 15000
 
 // kosiSun is the sun as the window keeps it from one frame to the next.
 type kosiSun struct {
-	body   *sunBody
-	skin   []skinPoint
-	skinOf *body // the body the skin was spread over
-	field  sunField
-	seen   []seenPoint
-	form   [sunForms]float64 // how much of each shape the halo has now
-	busy   float64           // 0 resting .. 1 doing something
-	lit    []float64         // how strongly each helper shines
-	spun   float64           // how far the sun has turned
-	clock  float64           // the sun's own time, which stands still when motion is off
-	still  bool
-	moving bool
-	level  int     // which of skinLevels this computer draws in time
-	cost   float64 // seconds one picture takes, evened out
+	body    *sunBody
+	skin    []skinPoint
+	skinOf  *body // the body the skin was spread over
+	field   sunField
+	seen    []seenPoint
+	form    [sunForms]float64 // how much of each shape the halo has now
+	busy    float64           // 0 resting .. 1 doing something
+	lit     []float64         // how strongly each helper shines
+	spun    float64           // how far the sun has turned
+	clock   float64           // the sun's own time, which stands still when motion is off
+	still   bool
+	moving  bool
+	level   int     // which of skinLevels this computer draws in time
+	cost    float64 // seconds one picture takes, evened out
+	since   int     // pictures since the level last changed
+	wait    int     // how many to wait before trying a finer level
+	climbed bool    // the last change was to a finer level
 }
 
 // seenPoint is a point of the surface on screen; r is 0 when it is not seen.
@@ -350,17 +353,29 @@ func (s *kosiSun) settle(doing int, lit func(string) bool) {
 // its own even spread: leaving points out of one spread drew stripes.
 var skinLevels = [...]int{skinPoints, 11000, 8000, 5500}
 
-// paced draws fewer points where a picture takes too long, and more again
-// where there is plenty of time.
+// sunTime is how long one picture of the sun may take: with it a frame at
+// rest still fits in restFrame on the laptop it was tried on.
+const sunTime = 0.014
+
+// paced draws fewer points where a picture takes too long, and tries more
+// again once there is time for them. A computer is often busy just as the
+// window opens, so the first pictures must not decide it for good; a try that
+// fails makes the next one wait twice as long, so the sun does not flicker.
 func (s *kosiSun) paced(took time.Duration) {
 	s.cost += (took.Seconds() - s.cost) * 0.1
+	s.since++
 	switch {
-	case s.cost > 0.012 && s.level < len(skinLevels)-1:
+	case s.cost > sunTime && s.level < len(skinLevels)-1:
+		if s.climbed && s.since < s.wait {
+			s.wait = min(2*s.wait, 20000)
+		}
 		s.level++
-		s.cost = 0.008
-	case s.cost < 0.004 && s.level > 0:
+		s.climbed, s.since, s.cost = false, 0, sunTime/2
+	case s.level > 0 && s.since > max(s.wait, 90) &&
+		s.cost*float64(skinLevels[s.level-1])/float64(skinLevels[s.level]) < 0.85*sunTime:
+		s.wait = max(s.wait, 90)
 		s.level--
-		s.cost = 0.008
+		s.climbed, s.since, s.cost = true, 0, sunTime/2
 	}
 }
 

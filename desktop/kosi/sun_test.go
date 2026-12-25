@@ -195,8 +195,8 @@ func TestTheSunLightsTheMiddleAndLeavesTheCornersClear(t *testing.T) {
 		if img.Pix[i] > 0 {
 			lit++
 		}
-		if img.Pix[i-3] > img.Pix[i] || img.Pix[i-2] > img.Pix[i] || img.Pix[i-1] > img.Pix[i] {
-			t.Fatal("a colour is brighter than its cover")
+		if light := cover[max(img.Pix[i-3], img.Pix[i-2], img.Pix[i-1])]; light != img.Pix[i] {
+			t.Fatalf("a light of %d hides %d of what is behind it", light, img.Pix[i])
 		}
 	}
 	if lit < 500 || img.Pix[3] != 0 {

@@ -67,10 +67,25 @@ func TestFewerPointsAreStillSpreadEvenly(t *testing.T) {
 		t.Fatalf("a slow computer stays at level %d", s.level)
 	}
 	for i := 0; i < 1000; i++ {
-		s.paced(time.Millisecond)
+		s.paced(8 * time.Millisecond)
 	}
 	if s.level != 0 {
-		t.Fatalf("a quick computer stays at level %d", s.level)
+		t.Fatalf("a computer that was only busy at first stays at level %d", s.level)
+	}
+	// a computer with time for the second level alone soon stops trying the first
+	changes, was := 0, s.level
+	for i := 0; i < 20000; i++ {
+		took := 11 * time.Millisecond
+		if s.level == 0 {
+			took = 16 * time.Millisecond
+		}
+		s.paced(took)
+		if s.level != was {
+			changes, was = changes+1, s.level
+		}
+	}
+	if changes > 20 {
+		t.Fatalf("the sun changed its points %d times", changes)
 	}
 }
 
