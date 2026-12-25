@@ -899,6 +899,17 @@ character; mended, it passes. The other 3 fail in this container before the chan
 Not fixed: the Python engine cannot write a number of more than 4,300 digits, and the Go engine can.
 Untested: any processor other than 64-bit Intel or AMD, and any system other than Linux.
 
+## 2026-12-25 · The compiler builds itself
+
+Changed: the compiler in `compiler/` now builds texts, lists, records, optional values, f-texts,
+`match`, and programs whose `main` takes an input. That is enough for it to build itself:
+`python compiler/itself.py OUT` makes a compiler that runs with no engine, and the one it makes of
+itself is the same to the last byte. With `KOSIKA_COMPILER=OUT`, `compiler/make.py` uses it.
+
+Checked: 1,000 random programs beside both engines, none wrong. An engine is still needed once, to make
+the first one (about 13 GB of memory, and the Go engine), and `kosika check` is still part of the
+engines. It cannot build decimals, `try`, imports, agents or models yet, and it writes for Linux only.
+
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the

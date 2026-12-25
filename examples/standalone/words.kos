@@ -1,0 +1,33 @@
+// The longest and the most used words of a text, in a program that stands alone.
+//
+//   python compiler/make.py examples/standalone/words.kos words
+//   echo '{"ask": {"text": "the cat saw the other cat", "most": 2}}' | ./words
+
+record Ask { text: Text most: Number }
+record Used { word: Text times: Number }
+record Answer { longest: Text? used: Used[] said: Text }
+
+fn plain(text: Text) -> Text {
+  return (for c in text.lower().chars() { if ".,;:!?".contains(c) { " " } else { c } }).join("")
+}
+
+fn times(words: Text[], word: Text) -> Number {
+  return (for w in words where w == word { w }).length()
+}
+
+fn main(ask: Ask) -> Answer {
+  let words: Text[] = for w in plain(ask.text).split(" ") where not w.is_empty() { w }
+  var longest: Text? = null
+  for w in words {
+    if longest == null or w.length() > longest.or("").length() { longest = w }
+  }
+  var left = for w in words.unique() { {word: w, times: times(words, w)} }
+  var used: Used[] = []
+  while used.length() < ask.most and not left.is_empty() {
+    let most = (for u in left { u.times }).max()
+    let next = (for u in left where u.times == most { u })[0]
+    used = used.append(next)
+    left = for u in left where u.word != next.word { u }
+  }
+  return {longest: longest, used: used, said: f"{words.length()} words, {words.unique().length()} of them different"}
+}

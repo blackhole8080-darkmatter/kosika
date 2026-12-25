@@ -4,8 +4,10 @@
 // Instructions are written as pairs of hex digits, one pair a byte. How it
 // works, so that each line below can be read:
 //
-//   - every value ends up in the register rax: a whole number of 64 bits, or
-//     1 and 0 for yes and no;
+//   - every value ends up in the register rax: a whole number of 64 bits, 1
+//     and 0 for yes and no, or the place in memory where a text, a list, a
+//     record or a present optional begins (0 is null); library.kos says how
+//     they lie there and holds the functions that work on them;
 //   - every name, and every half-done sum, has a slot of 8 bytes in the
 //     function's own frame, counted down from the register rbp;
 //   - a piece of code never needs to know where it stands: jumps inside it
@@ -14,51 +16,76 @@
 // A sum that leaves 64 bits stops the program with a reason. The engines have
 // no such edge, so a wrong number is never given in its place.
 
+import "lexer.kos"
 import "parser.kos"
+import "library.kos"
 
 export [Code, code_of, counters_size, little]
 
-record Slot { name: Text place: Number kind: Text changes: Bool }
+// `boxed`: the slot holds the place of the value, not the value itself. So
+// it is for a `Number?` that a test has shown to be there.
+record Slot { name: Text place: Number kind: Text changes: Bool boxed: Bool }
 record Known { name: Text inputs: Node[] output: Text door: Number }
 record Here {
   slots: Slot[]
   free: Number
   known: Known[]
+  // True inside the library's own functions.
+  quiet: Bool
+  shapes: Shape[]
+  // The first door of the records' tables.
+  tables: Number
+  // Which function this is, and whether it is main.
+  function: Number
+  main: Bool
   output: Text
-  fields: Node[]
   loop: Number
+  // The type wanted of a value, "" when it is not known, and whether a value
+  // is wanted at all.
+  want: Text
+  valued: Bool
 }
 
-// `kind` is Number, Bool, Nothing (a line that is no value) or Never (the
-// line leaves, so nothing after it runs). `most` is the slots it needs.
+// `kind` is a type, Nothing (a line that is no value) or Never (the line
+// leaves, so nothing after it runs). Two kinds fit more than one type: "null"
+// and "[]", a list with nothing in it. `most` is the slots it needs.
 record Made { code: Text kind: Text most: Number }
 
 record Code { bytes: Text doors: Number[] }
 
 // ---- writing numbers and instructions --------------------------------
 
+// One byte, 0 to 255, as two hex digits.
+fn pair(byte: Number) -> Text {
+  let digits = "0123456789abcdef"
+  let low = byte % 16
+  let high = ((byte - low) / 16).floor()
+  return digits.slice(high, high + 1) + digits.slice(low, low + 1)
+}
+
 // A number as `count` bytes, 4 or 8, the smallest first, as this processor
 // reads it. `/` gives a decimal, exact only to 53 bits, so the two halves of
 // 32 bits are taken apart first and no digit is lost.
 fn little(number: Number, count: Number) -> Text {
-  let digits = "0123456789abcdef"
+  // Most numbers are small, and then all bytes but the first are alike.
+  if number >= 0 and number < 256 { return pair(number) + (if count == 4 { "000000" } else { "00000000000000" }) }
+  if number < 0 and number >= -256 { return pair(number + 256) + (if count == 4 { "ffffff" } else { "ffffffffffffff" }) }
   let half = 4294967296
   let low = number % half
   let high = ((number - low) / half).floor() % half
-  var out: Text[] = []
+  var out = ""
   for part in if count == 8 { [low, high] } else { [low] } {
     var rest = part
     repeat 4 times {
       let byte = rest % 256
-      let first = (byte / 16).floor()
-      out = out.append(digits.slice(first, first + 1) + digits.slice(byte % 16, byte % 16 + 1))
-      rest = (rest / 256).floor()
+      out = out + pair(byte)
+      rest = ((rest - byte) / 256).floor()
     }
   }
-  return out.join("")
+  return out
 }
 
-fn long(code: Text) -> Number { return code.length() / 2 }
+fn long(code: Text) -> Number { return (code.length() / 2).floor() }
 
 // A text as bytes. Only plain English letters, digits and marks yet.
 fn letters(text: Text) -> Text {
@@ -80,8 +107,10 @@ fn store(slot: Number) -> Text { return "488985" + little(-8 * slot, 4) }       
 // doors: 0 fails with a text, 1 writes a text, 2 writes a number, then one
 // for each function. The counters: 0 is the depth, then one a function.
 fn door(number: Number) -> Text { return little(4194304 + 176 + 8 * number, 4) }
-fn counter(number: Number) -> Text { return little(1610612736 + 8 * number, 4) }
-fn counters_size(functions: Number) -> Number { return 8 * (functions + 1) }
+// The first two words there are the library's: how far memory is taken, and
+// where it ends.
+fn counter(number: Number) -> Text { return little(1610612736 + 16 + 8 * number, 4) }
+fn counters_size(functions: Number) -> Number { return 8 * (functions + 3) }
 
 // rsi says where the text begins and edx how long it is; it lies in the code
 // itself, right after the jump or call that uses it.
@@ -106,6 +135,133 @@ fn too_large() -> Text {
   return unless("81", "The number is too large for a program that stands alone (64 bits)")
 }
 
+// Words that lie in the code itself: rax gets their place, and a jump steps
+// over them.
+fn words_code(words: Number[]) -> Text {
+  let bytes = (for word in words { little(word, 8) }).join("")
+  return "488d0505000000" + "e9" + little(long(bytes), 4) + bytes
+}
+
+fn text_code(text: Text, line: Number) -> Text {
+  let all = first_characters()
+  let numbers: Number[] = for letter in text.chars() {
+    let place = all.index_of(letter)
+    if not place.exists() { fail f"The compiler can only write the first 256 characters yet, not {letter} (line {line})" }
+    place.or(0)
+  }
+  return words_code([numbers.length(), 0, 0].concat(numbers))
+}
+
+fn is_ascii(text: Text) -> Bool {
+  let all = first_characters().slice(32, 127) + "\n"
+  for letter in text.chars() {
+    if not all.contains(letter) { return false }
+  }
+  return true
+}
+
+// Loads a slot into rcx; puts rcx in the record or list that rax or rdx
+// points at.
+fn load_rcx(slot: Number) -> Text { return "488b8d" + little(-8 * slot, 4) }
+
+// ---- types -----------------------------------------------------------
+
+fn is_list(kind: Text) -> Bool { return kind.ends_with("[]") }
+fn is_optional(kind: Text) -> Bool { return kind.ends_with("?") }
+fn inner(kind: Text) -> Text { return kind.slice(0, kind.length() - (if is_list(kind) { 2 } else { 1 })) }
+// A number or a yes or no is the word itself, so an optional one is boxed.
+fn is_small(kind: Text) -> Bool { return kind == "Number" or kind == "Bool" }
+
+fn shape_place(kind: Text, here: Here) -> Number {
+  for i in 0 until here.shapes.length() {
+    if here.shapes[i].name == kind { return i }
+  }
+  return -1
+}
+
+fn known_kind(kind: Text, here: Here, line: Number) -> Bool {
+  var base = kind
+  while is_list(base) or is_optional(base) { base = inner(base) }
+  if not is_small(base) and base != "Text" and shape_place(base, here) < 0 {
+    fail f"The compiler cannot build the type {base} yet (line {line})"
+  }
+  if kind.contains("??") { fail f"The compiler cannot build the type {kind} (line {line})" }
+  return true
+}
+
+// A type as the words the library reads: see library.kos.
+fn shape_words(kind: Text, here: Here) -> Number[] {
+  var words: Number[] = []
+  var base = kind
+  while is_list(base) or is_optional(base) {
+    words = words.append(if is_list(base) { 4 } else { 5 })
+    base = inner(base)
+  }
+  return if base == "Number" { words.append(1) } else if base == "Bool" { words.append(2) } else if base == "Text" { words.append(3) } else {
+    words.append(6).append(4194304 + 176 + 8 * (here.tables + shape_place(base, here)))
+  }
+}
+
+// The type that takes in both, or "" when there is none.
+fn joined_kind(a: Text, b: Text) -> Text {
+  if a == b or b == "Never" { return a }
+  if a == "Never" { return b }
+  if a == "[]" and is_list(b) { return b }
+  if b == "[]" and is_list(a) { return a }
+  if a == "Nothing" or b == "Nothing" { return "" }
+  if a == "null" { return if is_optional(b) { b } else { b + "?" } }
+  if b == "null" { return if is_optional(a) { a } else { a + "?" } }
+  if is_optional(a) and inner(a) == b { return a }
+  if is_optional(b) and inner(b) == a { return b }
+  return ""
+}
+
+// ---- asking the library ----------------------------------------------
+
+// Where a library function will be is not known until all is built, so its
+// name stands in for the 4 bytes, 8 letters long, until code_of puts them in.
+fn stand_in(name: Text) -> Text { return (name + "~~~~~~~~").slice(0, 8) }
+
+fn push_slots(slots: Number[]) -> Text { return (for slot in slots { "ffb5" + little(-8 * slot, 4) }).join("") }
+
+fn asked(name: Text, slots: Number[]) -> Text {
+  return push_slots(slots) + "ff1425" + stand_in(name) + "4881c4" + little(8 * slots.length(), 4)
+}
+
+// The same with what is in rax as the only input.
+fn asked_rax(name: Text) -> Text {
+  return "50" + "ff1425" + stand_in(name) + "4883c408"
+}
+
+// The place of a record's word for "is there" turned into the value.
+fn opened(kind: Text) -> Text { return if is_small(kind) { "488b00" } else { "" } }
+
+// `made` as the type wanted: a value for an optional is boxed when small.
+fn fitted(made: Made, want: Text, line: Number, what: Text) -> Made {
+  if made.kind == want or made.kind == "Never" { return made }
+  if made.kind == "[]" and is_list(want) { return {..made, kind: want} }
+  if is_optional(want) {
+    if made.kind == "null" { return {..made, kind: want} }
+    let whole = if made.kind == "[]" and is_list(inner(want)) { {..made, kind: inner(want)} } else { made }
+    wants(whole, inner(want), line, what)
+    return {..whole, code: whole.code + (if is_small(whole.kind) { asked_rax("boxed") } else { "" }), kind: want}
+  }
+  wants(made, want, line, what)
+  return made
+}
+
+// A value, whatever its type.
+fn value_of(node: Node, here: Here) -> Made recurse 100 {
+  let made = make(node, {..here, want: "", valued: true})
+  if made.kind == "Nothing" { fail f"This gives no value (line {node.line})" }
+  return made
+}
+
+// A value of the type wanted.
+fn given(node: Node, want: Text, what: Text, here: Here) -> Made recurse 100 {
+  return fitted(make(node, {..here, want: want, valued: true}), want, node.line, what)
+}
+
 // ---- values ----------------------------------------------------------
 
 fn wants(made: Made, kind: Text, line: Number, what: Text) -> Bool {
@@ -122,7 +278,38 @@ fn found_slot(name: Text, here: Here, line: Number) -> Slot {
     if here.slots[place].name == name { return here.slots[place] }
   }
   fail f"Unknown name '{name}' (line {line})"
-  return {name: "", place: 0, kind: "", changes: false}
+  return {name: "", place: 0, kind: "", changes: false, boxed: false}
+}
+
+// Names a test shows to hold a value: when it is true, and when it is false.
+record Proved { yes: Text[] no: Text[] }
+
+fn proved(test: Node, here: Here) -> Proved recurse 64 {
+  let none: Text[] = []
+  if test.kind == "method" and test.text == "exists" and test.kids.length() == 1 and test.kids[0].kids[0].kind == "name" {
+    let slot = found_slot(test.kids[0].kids[0].text, here, test.line)
+    return {yes: if is_optional(slot.kind) and not slot.changes { [slot.name] } else { none }, no: none}
+  }
+  if test.kind == "before" and test.text == "not" {
+    let turned = proved(test.kids[0], here)
+    return {yes: turned.no, no: turned.yes}
+  }
+  if test.kind == "sign" and (test.text == "and" or test.text == "or") {
+    let left = proved(test.kids[0], here)
+    let right = proved(test.kids[1], here)
+    return if test.text == "and" { {yes: left.yes.concat(right.yes), no: none} } else { {yes: none, no: left.no.concat(right.no)} }
+  }
+  return {yes: none, no: none}
+}
+
+// The same names, now known to hold a value.
+fn narrowed(here: Here, names: Text[]) -> Here {
+  var slots = here.slots
+  for name in names {
+    let slot = found_slot(name, {..here, slots: slots}, 0)
+    if is_optional(slot.kind) { slots = slots.append({..slot, kind: inner(slot.kind), boxed: is_small(inner(slot.kind))}) }
+  }
+  return {..here, slots: slots}
 }
 
 // What a sign does to rax (left) and rcx (right).
@@ -151,48 +338,162 @@ fn sign_code(sign: Text) -> Text {
 }
 
 // `(a / b).floor()`. The engines divide decimals, which is the same answer
-// while both numbers are within 2 to the 53rd; past that it stops.
+// while both numbers are within 2 to the 53rd, or when nothing is left over
+// and the answer is. In any other case it stops.
 fn floor_code() -> Text {
   let edge = "The numbers are too large to divide in a program that stands alone (53 bits)"
-  return "4885c9" + unless("85", "Division by zero") +
-    "49b8" + little(9007199254740992, 8) +            // mov r8, 2^53
-    "4a8d1400" + "4e8d0c01" + "4d01c0" +              // rdx = rax+r8, r9 = rcx+r8, r8 += r8
-    "4c39c2" + unless("86", edge) + "4d39c1" + unless("86", edge) +
-    "489948f7f9" +                                    // rax = quotient, rdx = what is over
+  let half = "49b8" + little(9007199254740992, 8)     // mov r8, 2^53
+  let small = "489948f7f9" +                          // rax = quotient, rdx = what is over
     "4885d27408" + "4831ca7903" + "48ffc8"            // one less when the signs differ
+  let large = "4883f9ff" + unless("85", edge) + "489948f7f9" + "4885d2" + unless("84", edge) +
+    half + "4a8d1400" + "4d01c0" + "4c39c2" + unless("86", edge)
+  let last = "4d39c1" + "0f87" + little(long(small) + 5, 4)
+  return "4885c9" + unless("85", "Division by zero") + half +
+    "4a8d1400" + "4e8d0c01" + "4d01c0" +              // rdx = rax+r8, r9 = rcx+r8, r8 += r8
+    "4c39c2" + "0f87" + little(long(last) + long(small) + 5, 4) + last +
+    small + "e9" + little(long(large), 4) + large
+}
+
+// A method the library holds: its function, the types and names of its
+// inputs, what it gives, and whether it is told the shape of the items.
+record Method { calls: Text kinds: Text[] names: Text[] gives: Text told: Bool }
+
+fn plainly(calls: Text, kinds: Text[], names: Text[], gives: Text) -> Method {
+  return {calls: calls, kinds: kinds, names: names, gives: gives, told: false}
+}
+
+fn text_method(name: Text) -> Method? {
+  return match name {
+    case "length" { plainly("length", [], [], "Number") }
+    case "is_empty" { plainly("empty", [], [], "Bool") }
+    case "slice" { plainly("slice", ["Number", "Number"], ["start", "end"], "Text") }
+    case "take" { plainly("taken", ["Number"], ["count"], "Text") }
+    case "drop" { plainly("dropped", ["Number"], ["count"], "Text") }
+    case "chars" { plainly("chars", [], [], "Text[]") }
+    case "split" { plainly("split", ["Text"], ["separator"], "Text[]") }
+    case "contains" { plainly("holds", ["Text"], ["part"], "Bool") }
+    case "starts_with" { plainly("starts", ["Text"], ["prefix"], "Bool") }
+    case "ends_with" { plainly("ends", ["Text"], ["suffix"], "Bool") }
+    case "index_of" { plainly("place_of", ["Text"], ["part"], "Number?") }
+    case "replace" { plainly("replaced", ["Text", "Text"], ["old", "new"], "Text") }
+    case "repeat" { plainly("repeated", ["Number"], ["times"], "Text") }
+    case "reverse" { plainly("reversed", [], [], "Text") }
+    case "trim" { plainly("trim", [], [], "Text") }
+    case "trim_start" { plainly("trim_start", [], [], "Text") }
+    case "trim_end" { plainly("trim_end", [], [], "Text") }
+    case "upper" { plainly("upper", [], [], "Text") }
+    case "lower" { plainly("lower", [], [], "Text") }
+    case "to_number" { plainly("to_number", [], [], "Number?") }
+    case _ { null }
+  }
+}
+
+fn list_method(name: Text, kind: Text) -> Method? {
+  let item = inner(kind)
+  let told: Method? = match name {
+    case "contains" { plainly("has", [item], ["item"], "Bool") }
+    case "index_of" { plainly("index_of", [item], ["item"], "Number?") }
+    case "unique" { plainly("unique", [], [], kind) }
+    case "first" { if is_optional(item) { null } else { plainly("first", [], [], item + "?") } }
+    case "last" { if is_optional(item) { null } else { plainly("last", [], [], item + "?") } }
+    case "sort" { if item == "Number" or item == "Text" { plainly("sorted", [], [], kind) } else { null } }
+    case _ { null }
+  }
+  if told.exists() { return {..told, told: true} }
+  if item == "Number" and ["sum", "min", "max"].contains(name) {
+    return plainly(if name == "sum" { "sum" } else if name == "min" { "least" } else { "greatest" }, [], [], if name == "sum" { "Number" } else { "Number?" })
+  }
+  if item == "Text" and name == "join" { return plainly("join", ["Text"], ["separator"], "Text") }
+  return match name {
+    case "length" { plainly("length", [], [], "Number") }
+    case "is_empty" { plainly("empty", [], [], "Bool") }
+    case "append" { plainly("appended", [item], ["item"], kind) }
+    case "concat" { plainly("lists_joined", [kind], ["other"], kind) }
+    case "slice" { plainly("slice", ["Number", "Number"], ["start", "end"], kind) }
+    case "take" { plainly("taken", ["Number"], ["count"], kind) }
+    case "drop" { plainly("dropped", ["Number"], ["count"], kind) }
+    case "reverse" { plainly("reversed", [], [], kind) }
+    case "set" { plainly("changed", ["Number", item], ["key", "value"], kind) }
+    case _ { null }
+  }
 }
 
 fn method_code(node: Node, here: Here) -> Made recurse 100 {
   let whole = node.kids[0].kids[0]
   let count = node.kids.length() - 1
+  let slot = here.free
   if node.text == "floor" and count == 0 and whole.kind == "sign" and whole.text == "/" {
     return sides(whole, here, floor_code(), "Number")
   }
-  if node.text == "abs" and count == 0 {
-    let value = make(whole, here)
-    wants(value, "Number", node.line, "`abs`")
-    let turn = "48f7d8" + too_large()                 // neg rax
-    return {code: value.code + "4885c00f89" + little(long(turn), 4) + turn, kind: "Number", most: value.most}
+  let value = value_of(whole, here)
+  if value.kind == "Never" { return value }
+  if is_optional(value.kind) or ["exists", "value", "or"].contains(node.text) {
+    if node.text == "exists" and count == 0 {
+      return {..value, code: value.code + (if is_optional(value.kind) or value.kind == "null" { "4885c00f95c00fb6c0" } else { number_code(1) }), kind: "Bool"}
+    }
+    if value.kind == "null" { fail f"null has no type here; write a `let` with one (line {node.line})" }
+    let kind = if is_optional(value.kind) { inner(value.kind) } else { value.kind }
+    let open = if is_optional(value.kind) { opened(kind) } else { "" }
+    if node.text == "value" and count == 0 {
+      let there = if is_optional(value.kind) { "4885c0" + unless("85", "value() was called on an absent value") } else { "" }
+      return {..value, code: value.code + there + open, kind: kind}
+    }
+    if node.text == "or" and count == 1 {
+      let other = given(node.kids[1].kids[0], kind, "`or`", {..here, free: slot + 1})
+      let absent = load(slot + 1)
+      let pick = if is_optional(value.kind) {
+        "4885c00f84" + little(long(open) + 5, 4) + open + "e9" + little(long(absent), 4) + absent
+      } else { "" }
+      return {
+        code: value.code + store(slot) + other.code + store(slot + 1) + load(slot) + pick
+        kind: kind
+        most: value.most.max(other.most).max(slot + 1)
+      }
+    }
+    fail f"The compiler cannot build `.{node.text}(...)` on a {value.kind} (line {node.line}); it has exists, or and value"
   }
-  if (node.text == "min" or node.text == "max") and count == 1 {
-    let pair = {kind: "sign", text: node.text, note: "", line: node.line, kids: [whole, node.kids[1].kids[0]]}
-    return sides(pair, here, "4839c8480f4" + (if node.text == "min" { "f" } else { "c" }) + "c1", "Number")
+  if value.kind == "Number" {
+    if node.text == "to_text" and count == 0 { return {..value, code: value.code + asked_rax("digits"), kind: "Text"} }
+    if node.text == "abs" and count == 0 {
+      let turn = "48f7d8" + too_large()                 // neg rax
+      return {..value, code: value.code + "4885c00f89" + little(long(turn), 4) + turn}
+    }
+    if (node.text == "min" or node.text == "max") and count == 1 {
+      let other = given(node.kids[1].kids[0], "Number", f"`{node.text}`", {..here, free: slot + 1})
+      let pick = "4839c8480f4" + (if node.text == "min" { "f" } else { "c" }) + "c1"
+      return {code: value.code + store(slot) + other.code + "4889c1" + load(slot) + pick, kind: "Number", most: value.most.max(other.most).max(slot)}
+    }
+    fail f"The compiler cannot build `.{node.text}(...)` on a Number yet (line {node.line}); it has abs, min, max, to_text and `(a / b).floor()`"
   }
-  fail f"The compiler cannot build `.{node.text}(...)` yet (line {node.line}); it has abs, min, max and `(a / b).floor()`"
-  return {code: "", kind: "", most: 0}
+  if value.kind == "[]" { fail f"A list with nothing in it has no type here; write a `let` with one (line {node.line})" }
+  let found = if value.kind == "Text" { text_method(node.text) } else if is_list(value.kind) { list_method(node.text, value.kind) } else { null }
+  if not found.exists() { fail f"The compiler cannot build `.{node.text}(...)` on a {value.kind} yet (line {node.line})" }
+  let method = found.value()
+  if method.kinds.length() != count { fail f"`{node.text}` takes {method.kinds.length()} values, not {count} (line {node.line})" }
+  var code = value.code + store(slot)
+  var most = value.most.max(slot + count + 1)
+  var slots: Number[] = for kind in method.kinds { 0 }
+  for i in 0 until count {
+    let one = node.kids[i + 1]
+    let place = if one.text == "" { i } else { method.names.index_of(one.text).or(-1) }
+    if place < 0 { fail f"`{node.text}` has no input '{one.text}' (line {node.line})" }
+    let made = given(one.kids[0], method.kinds[place], f"`{node.text}`", {..here, free: slot + 1 + i})
+    code = code + made.code + store(slot + 1 + i)
+    most = most.max(made.most)
+    slots = slots.set(place, slot + 1 + i)
+  }
+  slots = [slot].concat(slots)
+  if method.told {
+    code = code + words_code(shape_words(inner(value.kind), here)) + store(slot + count + 1)
+    slots = slots.append(slot + count + 1)
+  }
+  return {code: code + asked(method.calls, slots), kind: method.gives, most: most}
 }
 
 // Left into a slot, right into rcx, left back into rax, then `code`.
 fn sides(node: Node, here: Here, code: Text, gives: Text) -> Made recurse 100 {
-  let left = make(node.kids[0], here)
-  let right = make(node.kids[1], {..here, free: here.free + 1})
-  if node.text == "==" or node.text == "!=" {
-    if left.kind != right.kind { fail f"'{node.text}' needs two values of one type, not {left.kind} and {right.kind} (line {node.line})" }
-    if left.kind != "Bool" { wants(left, "Number", node.line, f"'{node.text}'") }
-  } else {
-    wants(left, "Number", node.line, f"'{node.text}'")
-    wants(right, "Number", node.line, f"'{node.text}'")
-  }
+  let left = given(node.kids[0], "Number", f"'{node.text}'", here)
+  let right = given(node.kids[1], "Number", f"'{node.text}'", {..here, free: here.free + 1})
   return {
     code: left.code + store(here.free) + right.code + "4889c1" + load(here.free) + code
     kind: gives
@@ -200,21 +501,264 @@ fn sides(node: Node, here: Here, code: Text, gives: Text) -> Made recurse 100 {
   }
 }
 
+// `==` and `!=` on two values of any one type.
+fn same_made(node: Node, here: Here) -> Made recurse 100 {
+  let slot = here.free
+  let first = value_of(node.kids[0], here)
+  let second = make(node.kids[1], {..here, free: slot + 1, want: first.kind, valued: true})
+  let kind = joined_kind(first.kind, second.kind)
+  if kind == "" { fail f"'{node.text}' needs two values of one type, not {first.kind} and {second.kind} (line {node.line})" }
+  if first.kind == "Never" or kind == "Never" { return first }
+  if kind == "null" or kind == "[]" { return {..first, code: number_code(if node.text == "==" { 1 } else { 0 }), kind: "Bool"} }
+  let left = fitted(first, kind, node.line, "'=='")
+  let right = fitted(second, kind, node.line, "'=='")
+  let both = left.code + store(slot) + right.code
+  let most = left.most.max(right.most).max(slot + 2)
+  if is_small(kind) { return {code: both + "4889c1" + load(slot) + sign_code(node.text), kind: "Bool", most: most} }
+  return {
+    code: both + store(slot + 1) + words_code(shape_words(kind, here)) + store(slot + 2) + asked("equal", [slot, slot + 1, slot + 2]) + (if node.text == "!=" { "4883f001" } else { "" })
+    kind: "Bool"
+    most: most
+  }
+}
+
 fn sign_made(node: Node, here: Here) -> Made recurse 100 {
   if node.text == "and" or node.text == "or" {
-    let left = make(node.kids[0], here)
-    let right = make(node.kids[1], here)
-    wants(left, "Bool", node.line, f"`{node.text}`")
-    wants(right, "Bool", node.line, f"`{node.text}`")
+    let shown_there = proved(node.kids[0], here)
+    let left = given(node.kids[0], "Bool", f"`{node.text}`", here)
+    let right = given(node.kids[1], "Bool", f"`{node.text}`", narrowed(here, if node.text == "and" { shown_there.yes } else { shown_there.no }))
     let skip = if node.text == "and" { "4885c00f84" } else { "4885c00f85" }
     return {code: left.code + skip + little(long(right.code), 4) + right.code, kind: "Bool", most: left.most.max(right.most)}
   }
+  if node.text == "==" or node.text == "!=" { return same_made(node, here) }
   if node.text == "/" { fail f"The compiler can only divide as `(a / b).floor()` yet (line {node.line})" }
-  let gives = if ["+", "-", "*", "%"].contains(node.text) { "Number" } else { "Bool" }
+  if node.text == "+" {
+    let left = value_of(node.kids[0], here)
+    if left.kind == "Text" {
+      let slot = here.free
+      let right = value_of(node.kids[1], {..here, free: slot + 1})
+      if right.kind != "Number" { wants(right, "Text", node.line, "'+' after a Text") }
+      return {
+        code: left.code + store(slot) + right.code + (if right.kind == "Number" { asked_rax("digits") } else { "" }) + store(slot + 1) + asked("joined", [slot, slot + 1])
+        kind: "Text"
+        most: left.most.max(right.most).max(slot + 1)
+      }
+    }
+    wants(left, "Number", node.line, "'+'")
+    let right = given(node.kids[1], "Number", "'+'", {..here, free: here.free + 1})
+    return {code: left.code + store(here.free) + right.code + "4889c1" + load(here.free) + sign_code("+"), kind: "Number", most: left.most.max(right.most).max(here.free)}
+  }
+  let gives = if ["-", "*", "%"].contains(node.text) { "Number" } else { "Bool" }
   return sides(node, here, sign_code(node.text), gives)
 }
 
+// The few words only the library may use: see library.kos.
+fn bare_made(node: Node, here: Here) -> Made? recurse 100 {
+  let slot = here.free
+  let count = node.kids.length()
+  let takes = match node.text {
+    case "word_at" { 1 }
+    case "byte_at" { 1 }
+    case "read_in" { 2 }
+    case "set_word" { 2 }
+    case "set_byte" { 2 }
+    case "copy" { 3 }
+    case "quotient" { 2 }
+    case "write_out" { 3 }
+    case "leave" { 0 }
+    case "raw" { 1 }
+    case "text_at" { 1 }
+    case _ { -1 }
+  }
+  if takes != count { return null }
+  if takes == 0 { return {code: "bf01000000b83c0000000f05", kind: "Never", most: slot} }
+  var code = ""
+  var most = slot + 2
+  for i in 0 until count {
+    let one = value_of(node.kids[i].kids[0], {..here, free: slot + i})
+    code = code + one.code + store(slot + i)
+    most = most.max(one.most)
+  }
+  let kind = if ["set_word", "set_byte", "copy"].contains(node.text) { "Nothing" } else if node.text == "text_at" { "Text" } else { "Number" }
+  let ends = match node.text {
+    case "word_at" { "488b00" }
+    case "byte_at" { "0fb600" }
+    case "read_in" { "31ff" + "488bb5" + little(-8 * slot, 4) + "488b95" + little(-8 * (slot + 1), 4) + "31c00f05" }
+    case "set_word" { load_rcx(slot) + "488901" }
+    case "set_byte" { load_rcx(slot) + "8801" }
+    // rsi, rdi and rcx, then as many words as rcx says.
+    case "copy" { "488bb5" + little(-8 * slot, 4) + "488bbd" + little(-8 * (slot + 1), 4) + load_rcx(slot + 2) + "f348a5" }
+    case "quotient" { "4889c1" + load(slot) + "489948f7f9" }
+    case "write_out" { "488bbd" + little(-8 * slot, 4) + "488bb5" + little(-8 * (slot + 1), 4) + "488b95" + little(-8 * (slot + 2), 4) + "b8010000000f05" }
+    case _ { "" }
+  }
+  return {code: code + ends, kind: kind, most: most}
+}
+
+// ---- texts, lists and records ----------------------------------------
+
+fn list_made(node: Node, here: Here) -> Made recurse 100 {
+  let slot = here.free
+  let count = node.kids.length()
+  let wanted = if is_optional(here.want) { inner(here.want) } else { here.want }
+  if count == 0 { return {code: words_code([0, 0, 0]), kind: if is_list(wanted) { wanted } else { "[]" }, most: slot} }
+  let want = if is_list(wanted) { inner(wanted) } else { "" }
+  var made: Made[] = []
+  var kind = want
+  for i in 0 until count {
+    let one = make(node.kids[i], {..here, free: slot + i, want: want, valued: true})
+    made = made.append(one)
+    if want == "" {
+      let both = if i == 0 { one.kind } else { joined_kind(kind, one.kind) }
+      if both == "" { fail f"A list needs items of one type, not {kind} and {one.kind} (line {node.line})" }
+      kind = both
+    }
+  }
+  if kind == "null" or kind == "[]" or kind == "Never" { fail f"This list has no type here; write a `let` with one (line {node.line})" }
+  var code = ""
+  var most = slot + count + 1
+  for i in 0 until count {
+    let one = fitted(made[i], kind, node.line, "The list")
+    code = code + one.code + store(slot + i)
+    most = most.max(one.most)
+  }
+  code = code + number_code(count) + store(slot + count) + asked("fresh", [slot + count, slot + count]) + "488b5008"
+  for i in 0 until count { code = code + load_rcx(slot + i) + "48898a" + little(8 * i, 4) }
+  return {code: code, kind: kind + "[]", most: most}
+}
+
+fn record_made(node: Node, here: Here) -> Made recurse 100 {
+  let slot = here.free
+  let rest = node.kids.length() > 0 and node.kids[0].kind == "rest"
+  let fields = node.kids.slice(if rest { 1 } else { 0 }, node.kids.length())
+  let wanted = if is_optional(here.want) { inner(here.want) } else { here.want }
+  var shape = shape_place(wanted, here)
+  var code = ""
+  var most = slot + fields.length() + 1
+  if rest {
+    let base = value_of(node.kids[0].kids[0], here)
+    shape = shape_place(base.kind, here)
+    if shape < 0 { fail f"`..` needs a record, not {base.kind} (line {node.line})" }
+    code = base.code + store(slot)
+    most = most.max(base.most)
+  } else if shape < 0 {
+    // No type is wanted, so it is the one record with these fields.
+    for i in 0 until here.shapes.length() {
+      let names: Text[] = for field in here.shapes[i].fields { field.text }
+      let all = names.length() == fields.length()
+      var fits = all
+      for field in fields where not names.contains(field.text) { fits = false }
+      if fits {
+        if shape >= 0 { fail f"Two records have these fields; write a `let` with the type (line {node.line})" }
+        shape = i
+      }
+    }
+    if shape < 0 { fail f"No record has these fields (line {node.line})" }
+  }
+  let own = here.shapes[shape].fields
+  let first = slot + (if rest { 1 } else { 0 })
+  // Which slot holds each field, 0 for one taken from the rest; and in which
+  // order they were written, which is how the engines show them.
+  var places: Number[] = for field in own { 0 }
+  var order: Number[] = []
+  for i in 0 until fields.length() {
+    let field = fields[i]
+    var at = -1
+    for j in 0 until own.length() where own[j].text == field.text { at = j }
+    if at < 0 { fail f"The record {here.shapes[shape].name} has no field '{field.text}' (line {field.line})" }
+    if places[at] != 0 { fail f"The field '{field.text}' is given twice (line {field.line})" }
+    let value = given(field.kids[0], own[at].note, f"The field '{field.text}'", {..here, free: first + i})
+    code = code + value.code + store(first + i)
+    most = most.max(value.most)
+    places = places.set(at, first + i)
+    order = order.append(at)
+  }
+  code = code + number_code(own.length() + 1) + asked_rax("take")
+  for i in 0 until own.length() {
+    if places[i] == 0 and not rest { fail f"The field '{own[i].text}' is missing (line {node.line})" }
+    code = code + (if places[i] == 0 { load_rcx(slot) + "488b89" + little(8 * (i + 1), 4) } else { load_rcx(places[i]) }) + "488988" + little(8 * (i + 1), 4)
+  }
+  let words = (for one in order { little(one, 8) }).join("")
+  code = code + (if rest { load_rcx(slot) + "488b09" } else { "488d0d05000000" + "e9" + little(long(words), 4) + words }) + "488908"
+  return {code: code, kind: here.shapes[shape].name, most: most}
+}
+
+fn part_made(node: Node, here: Here) -> Made recurse 100 {
+  let value = value_of(node.kids[0], here)
+  let shape = shape_place(value.kind, here)
+  if shape < 0 { fail f"A {value.kind} has no field '{node.text}' (line {node.line})" }
+  let own = here.shapes[shape].fields
+  for i in 0 until own.length() {
+    if own[i].text == node.text { return {..value, code: value.code + "488b80" + little(8 * (i + 1), 4), kind: own[i].note} }
+  }
+  fail f"The record {value.kind} has no field '{node.text}' (line {node.line})"
+  return value
+}
+
+fn place_made(node: Node, here: Here) -> Made recurse 100 {
+  let slot = here.free
+  let list = value_of(node.kids[0], here)
+  if not is_list(list.kind) or list.kind == "[]" { fail f"`[...]` needs a list, not {list.kind} (line {node.line})" }
+  let place = given(node.kids[1], "Number", "`[...]`", {..here, free: slot + 1})
+  return {code: list.code + store(slot) + place.code + store(slot + 1) + asked("item", [slot, slot + 1]), kind: inner(list.kind), most: list.most.max(place.most).max(slot + 1)}
+}
+
+// The cases are tried from the first; what is built starts from the last.
+fn match_made(node: Node, here: Here) -> Made recurse 100 {
+  let slot = here.free
+  let value = value_of(node.kids[0], here)
+  let hidden = f"match {slot}"
+  let inside = {..here, free: slot + 1, slots: here.slots.append({name: hidden, place: slot, kind: value.kind, changes: false, boxed: false})}
+  let cases = node.kids.slice(1, node.kids.length())
+  if cases.length() == 0 { fail f"A `match` needs cases (line {node.line})" }
+  let ended = cases.last().value().kids.length() == 1
+  let both_truths = value.kind == "Bool" and cases.length() == 2
+  if not ended and not both_truths { fail f"The compiler needs a `match` to end in `case _` yet (line {node.line})" }
+  let bodies: Made[] = for one in cases { make(one.kids.last().value(), inside) }
+  var kind = bodies[0].kind
+  for body in bodies {
+    let both = joined_kind(kind, body.kind)
+    if both == "" and here.valued { fail f"The cases give {kind} and {body.kind} (line {node.line})" }
+    kind = if both == "" { "Nothing" } else { both }
+  }
+  if here.valued and is_optional(here.want) { kind = here.want }
+  var code = ""
+  var most = value.most.max(slot)
+  var place = cases.length()
+  while place > 0 {
+    place -= 1
+    let body = if here.valued { fitted(bodies[place], kind, node.line, "`match`") } else { bodies[place] }
+    most = most.max(body.most)
+    if cases[place].kids.length() == 1 or (both_truths and place == 1) {
+      if place + 1 != cases.length() { fail f"Nothing can come after `case _` (line {node.line})" }
+      code = body.code
+    } else {
+      let named = {..node, kind: "name", text: hidden, kids: []}
+      let test = same_made({..node, kind: "sign", text: "==", kids: [named, cases[place].kids[0]]}, inside)
+      most = most.max(test.most)
+      code = test.code + "4885c00f84" + little(long(body.code) + 5, 4) + body.code + "e9" + little(long(code), 4) + code
+    }
+  }
+  return {code: value.code + store(slot) + code, kind: kind, most: most}
+}
+
 fn call_made(node: Node, here: Here) -> Made recurse 100 {
+  if here.quiet {
+    let bare = bare_made(node, here)
+    if bare.exists() { return bare }
+    // One library function asks another.
+    let count = node.kids.length()
+    var code = ""
+    var most = here.free + count
+    for i in 0 until count {
+      let one = value_of(node.kids[i].kids[0], {..here, free: here.free + i})
+      code = code + one.code + store(here.free + i)
+      most = most.max(one.most)
+    }
+    let slots: Number[] = for i in 0 until count { here.free + i }
+    let truths = ["alike", "before", "empty", "ends", "equal", "has", "holds", "is_plain", "is_space", "starts"]
+    return {code: code + asked(node.text, slots), kind: if truths.contains(node.text) { "Bool" } else if node.text == "digits" { "Text" } else { "Number" }, most: most}
+  }
   var target: Known? = null
   for one in here.known where one.name == node.text { target = one }
   if node.text == "main" { fail f"The compiler cannot build a call of main yet (line {node.line})" }
@@ -223,42 +767,44 @@ fn call_made(node: Node, here: Here) -> Made recurse 100 {
   let count = known.inputs.length()
   if node.kids.length() != count { fail f"'{node.text}' takes {count} values, not {node.kids.length()} (line {node.line})" }
   var unnamed = 0
-  for given in node.kids where given.text == "" { unnamed += 1 }
+  for one in node.kids where one.text == "" { unnamed += 1 }
   var code = ""
   var most = here.free + count
-  var slots: Number[] = for given in node.kids { 0 }
+  var slots: Number[] = for one in node.kids { 0 }
   for i in 0 until count {
-    let given = node.kids[i]
-    let value = given.kids[0]
-    let name = if given.text != "" { given.text } else if value.kind == "name" { value.text } else { "" }
+    let handed = node.kids[i]
+    let value = handed.kids[0]
+    let name = if handed.text != "" { handed.text } else if value.kind == "name" { value.text } else { "" }
     var place = -1
     if unnamed == count { place = i } else {
       for j in 0 until count { if known.inputs[j].text == name { place = j } }
     }
     if place < 0 { fail f"'{node.text}' has no input '{name}' (line {node.line})" }
     if slots[place] != 0 { fail f"'{node.text}' is given '{known.inputs[place].text}' twice (line {node.line})" }
-    let made = make(value, {..here, free: here.free + i})
-    wants(made, known.inputs[place].note, node.line, f"The input '{known.inputs[place].text}'")
+    let made = given(value, known.inputs[place].note, f"The input '{known.inputs[place].text}'", {..here, free: here.free + i})
     code = code + made.code + store(here.free + i)
     most = most.max(made.most)
-    slots[place] = here.free + i
+    slots = slots.set(place, here.free + i)
   }
-  for slot in slots { code = code + "ffb5" + little(-8 * slot, 4) }      // push [slot]
-  code = code + "ff1425" + door(known.door) + "4881c4" + little(8 * count, 4)
+  code = code + push_slots(slots) + "ff1425" + door(known.door) + "4881c4" + little(8 * count, 4)
   return {code: code, kind: known.output, most: most}
 }
 
 // ---- lines that decide and repeat ------------------------------------
 
 fn if_made(node: Node, here: Here) -> Made recurse 100 {
-  let test = make(node.kids[0], here)
-  wants(test, "Bool", node.line, "`if`")
-  let yes = make(node.kids[1], here)
+  let test = given(node.kids[0], "Bool", "`if`", here)
+  let shown_there = proved(node.kids[0], here)
+  let first = make(node.kids[1], narrowed(here, shown_there.yes))
   if node.kids.length() == 2 {
-    return {code: test.code + "4885c00f84" + little(long(yes.code), 4) + yes.code, kind: "Nothing", most: test.most.max(yes.most)}
+    return {code: test.code + "4885c00f84" + little(long(first.code), 4) + first.code, kind: "Nothing", most: test.most.max(first.most)}
   }
-  let no = make(node.kids[2], here)
-  let kind = if yes.kind == "Never" { no.kind } else if no.kind == "Never" or no.kind == yes.kind { yes.kind } else { "Nothing" }
+  let second = make(node.kids[2], narrowed(here, shown_there.no))
+  let both = joined_kind(first.kind, second.kind)
+  if both == "" and here.valued { fail f"The two sides of `if` give {first.kind} and {second.kind} (line {node.line})" }
+  let kind = if both == "" { "Nothing" } else { both }
+  let yes = if here.valued { fitted(first, kind, node.line, "`if`") } else { first }
+  let no = if here.valued { fitted(second, kind, node.line, "`if`") } else { second }
   return {
     code: test.code + "4885c00f84" + little(long(yes.code) + 5, 4) + yes.code + "e9" + little(long(no.code), 4) + no.code
     kind: kind
@@ -269,51 +815,101 @@ fn if_made(node: Node, here: Here) -> Made recurse 100 {
 // A loop from its parts. `test` leaves by the jump whose second byte is
 // `leave`; `step` runs after each pass and is where `continue` goes. The two
 // slots from `slot` hold where `break` and `continue` go.
-fn loop_code(slot: Number, test: Text, leave: Text, body: Text, step: Text) -> Text {
+fn loop_code(slot: Number, test: Text, leave: Text, body: Text, step: Text, quiet: Bool) -> Text {
   let top = test + "0f" + leave + little(long(body) + long(step) + 5, 4) + body
   let pass = top + step
   let back = "e9" + little(-long(pass) - 5, 4)
   let save_next = store(slot + 1)
   // lea rax, [the end]; lea rax, [the step]; the depth goes up by one
-  return "48ff0425" + counter(0) +
+  return (if quiet { "" } else { "48ff0425" + counter(0) }) +
     "488d05" + little(long(store(slot)) + 7 + long(save_next) + long(pass) + 5, 4) + store(slot) +
     "488d05" + little(long(save_next) + long(top), 4) + save_next +
-    pass + back + "48ff0c25" + counter(0)
+    pass + back + (if quiet { "" } else { "48ff0c25" + counter(0) })
 }
 
 fn loop_made(node: Node, here: Here) -> Made recurse 100 {
-  // The slots: the count or the first number, the last one, break, continue.
+  if node.kind == "for" { return for_made(node, here) }
+  // The slots: the count, none, break, continue.
   let slot = here.free
-  let inside = {..here, free: slot + 4, loop: slot + 2}
+  let inside = {..here, free: slot + 4, loop: slot + 2, want: "", valued: false}
   if node.kind == "while" {
-    let test = make(node.kids[0], inside)
-    wants(test, "Bool", node.line, "`while`")
+    let test = given(node.kids[0], "Bool", "`while`", inside)
     let body = make(node.kids[1], inside)
-    return {code: loop_code(slot + 2, test.code + "4885c0", "84", body.code, ""), kind: "Nothing", most: test.most.max(body.most).max(slot + 4)}
+    return {code: loop_code(slot + 2, test.code + "4885c0", "84", body.code, "", here.quiet), kind: "Nothing", most: test.most.max(body.most).max(slot + 4)}
   }
-  let first = make(node.kids[0], here)
-  wants(first, "Number", node.line, f"`{node.kind}`")
-  if node.kind == "repeat" {
-    let body = make(node.kids[1], inside)
-    let start = first.code + "4885c0" + unless("89", "repeat count must be a whole number, zero or more") + store(slot)
-    let step = "48ff8d" + little(-8 * slot, 4)                             // dec [slot]
-    return {code: start + loop_code(slot + 2, load(slot) + "4885c0", "84", body.code, step), kind: "Nothing", most: first.most.max(body.most).max(slot + 4)}
+  let first = given(node.kids[0], "Number", "`repeat`", here)
+  let body = make(node.kids[1], inside)
+  let start = first.code + "4885c0" + unless("89", "repeat count must be a whole number, zero or more") + store(slot)
+  let step = "48ff8d" + little(-8 * slot, 4)                             // dec [slot]
+  return {code: start + loop_code(slot + 2, load(slot) + "4885c0", "84", body.code, step, here.quiet), kind: "Nothing", most: first.most.max(body.most).max(slot + 4)}
+}
+
+// The slots: the number or place reached, the last number or how many items,
+// break, continue, the item, where the items are, and the list being made.
+fn for_made(node: Node, here: Here) -> Made recurse 100 {
+  let slot = here.free
+  let over_list = node.note == "in"
+  let first = value_of(node.kids[1], here)
+  var start = first.code
+  var most = first.most.max(slot + 8)
+  var kind = "Number"
+  if over_list {
+    if first.kind == "[]" { fail f"This list has no type here; write a `let` with one (line {node.line})" }
+    if not is_list(first.kind) { fail f"`for` goes over a list or a range, not a {first.kind} (line {node.line})" }
+    kind = inner(first.kind)
+    // rcx = [rax], how many; then where they are
+    start = start + "488b08" + "48898d" + little(-8 * (slot + 1), 4) + asked_rax("data") + store(slot + 5) + number_code(0) + store(slot)
+  } else {
+    wants(first, "Number", node.line, "`for`")
+    let last = given(node.kids[2], "Number", "`for`", {..here, free: slot + 1})
+    most = most.max(last.most)
+    let most_apart = if node.note == "to" { 999999 } else { 1000000 }
+    start = start + store(slot) + last.code + store(slot + 1)
+    if not here.quiet {
+      start = start + "482b85" + little(-8 * slot, 4) + too_large() +       // sub rax, [slot]
+        "483d" + little(most_apart, 4) + unless("8e", "range would exceed 1000000 numbers")
+    }
   }
-  let last = make(node.kids[1], {..here, free: slot + 1})
-  wants(last, "Number", node.line, "`for`")
-  let body = make(node.kids[2], {..inside, slots: here.slots.append({name: node.text, place: slot, kind: "Number", changes: false})})
-  let most_apart = if node.note == "to" { 999999 } else { 1000000 }
-  let start = first.code + store(slot) + last.code + store(slot + 1) +
-    "482b85" + little(-8 * slot, 4) + too_large() +                       // sub rax, [slot]
-    "483d" + little(most_apart, 4) + unless("8e", "range would exceed 1000000 numbers")
+  let item = {name: node.text, place: if over_list { slot + 4 } else { slot }, kind: kind, changes: false, boxed: false}
+  let inside = {..here, free: slot + 8, slots: here.slots.append(item), want: "", valued: false, loop: slot + 2}
+  // rcx = where the items are; rax = [rcx + 8 * rax]
+  var before = if over_list { load(slot) + load_rcx(slot + 5) + "488b04c1" + store(slot + 4) } else { "" }
+  var within = inside
+  if node.kids.length() > (if over_list { 2 } else { 3 }) {
+    let test = node.kids.last().value()
+    let only = given(test, "Bool", "`where`", inside)
+    before = before + only.code + "4885c00f8506000000" + "ffa5" + little(-8 * (slot + 3), 4)
+    most = most.max(only.most)
+    within = narrowed(inside, proved(test, inside).yes)
+  }
   let test = load(slot) + "483b85" + little(-8 * (slot + 1), 4)            // cmp rax, [last]
   let step = "48ff85" + little(-8 * slot, 4)                               // inc [slot]
   let leave = if node.note == "to" { "8f" } else { "8d" }
-  return {
-    code: start + loop_code(slot + 2, test, leave, body.code, step)
-    kind: "Nothing"
-    most: first.most.max(last.most).max(body.most).max(slot + 4)
+  if not here.valued {
+    let body = make(node.kids[0], within)
+    return {code: start + loop_code(slot + 2, test, leave, before + body.code, step, here.quiet), kind: "Nothing", most: most.max(body.most)}
   }
+  // As a value it is the list of what each pass gives.
+  let wanted = if is_optional(here.want) { inner(here.want) } else { here.want }
+  let want = if is_list(wanted) { inner(wanted) } else { "" }
+  let one = make(node.kids[0], {..within, loop: 0, valued: true, want: want})
+  let body = if want == "" { one } else { fitted(one, want, node.line, "`for`") }
+  if ["Nothing", "Never", "null", "[]"].contains(body.kind) { fail f"The type of this list is not known; write a `let` with one (line {node.line})" }
+  let keep = store(slot + 7) + asked("push", [slot + 6, slot + 7])
+  let begin = number_code(0) + store(slot + 6) + number_code(8) + store(slot + 7) + asked("fresh", [slot + 6, slot + 7]) + store(slot + 6)
+  return {
+    code: start + begin + loop_code(slot + 2, test, leave, before + body.code + keep, step, here.quiet) + load(slot + 6)
+    kind: body.kind + "[]"
+    most: most.max(body.most)
+  }
+}
+
+// Whether a line always leaves, so that nothing after it runs.
+fn leaves(node: Node) -> Bool recurse 64 {
+  if ["return", "break", "continue", "fail"].contains(node.kind) { return true }
+  if node.kind == "block" { return leaves(node.kids.last().value()) }
+  if node.kind == "if" and node.kids.length() == 3 { return leaves(node.kids[1]) and leaves(node.kids[2]) }
+  return false
 }
 
 fn block_made(node: Node, here: Here) -> Made recurse 100 {
@@ -321,28 +917,37 @@ fn block_made(node: Node, here: Here) -> Made recurse 100 {
   var code = ""
   var kind = "Nothing"
   var most = here.free
-  for line in node.kids {
+  for i in 0 until node.kids.length() {
+    let line = node.kids[i]
     if line.kind == "let" or line.kind == "var" {
-      let value = make(line.kids[0], now)
-      if line.note != "" { wants(value, line.note, line.line, f"'{line.text}'") }
-      if value.kind != "Number" and value.kind != "Bool" { fail f"'{line.text}' is given no value (line {line.line})" }
+      if line.note != "" { known_kind(line.note, here, line.line) }
+      let value = if line.note != "" { given(line.kids[0], line.note, f"'{line.text}'", now) } else { value_of(line.kids[0], now) }
+      if value.kind == "null" or value.kind == "[]" { fail f"The type of '{line.text}' is not known; write it, `{line.kind} {line.text}: Type = ...` (line {line.line})" }
       code = code + value.code + store(now.free)
       most = most.max(value.most).max(now.free)
-      now = {..now, free: now.free + 1, slots: now.slots.append({name: line.text, place: now.free, kind: value.kind, changes: line.kind == "var"})}
+      let known = if value.kind == "Never" { "Number" } else { value.kind }
+      now = {..now, free: now.free + 1, slots: now.slots.append({name: line.text, place: now.free, kind: known, changes: line.kind == "var", boxed: false})}
       kind = "Nothing"
     } else if line.kind == "set" {
       let slot = found_slot(line.text, now, line.line)
       if not slot.changes { fail f"'{line.text}' is not a var, so it cannot change (line {line.line})" }
-      let value = make(line.kids[0], now)
-      wants(value, slot.kind, line.line, f"'{line.text}'")
+      let value = given(line.kids[0], slot.kind, f"'{line.text}'", now)
       code = code + value.code + store(slot.place)
       most = most.max(value.most)
       kind = "Nothing"
     } else {
-      let value = make(line, now)
+      let last = i + 1 == node.kids.length()
+      let value = make(line, if last { now } else { {..now, want: "", valued: false} })
       code = code + value.code
       most = most.max(value.most)
       kind = value.kind
+      if line.kind == "if" and not last {
+        let shown_there = proved(line.kids[0], now)
+        if leaves(line.kids[1]) { now = narrowed(now, shown_there.no) }
+        if line.kids.length() == 3 {
+          if leaves(line.kids[2]) { now = narrowed(now, shown_there.yes) }
+        }
+      }
     }
   }
   return {code: code, kind: kind, most: most}
@@ -351,25 +956,37 @@ fn block_made(node: Node, here: Here) -> Made recurse 100 {
 // ---- leaving a function ----------------------------------------------
 
 // Slot 1 of every frame keeps the depth from before the call.
-fn leaving(function: Number) -> Text {
+fn leaving(function: Number, quiet: Bool) -> Text {
+  if quiet { return "4889ec5dc3" }
   return "488b8df8ffffff" + "48890c25" + counter(0) +       // depth = slot 1
     "48ff0c25" + counter(function) + "4889ec5dc3"           // one call fewer; leave; ret
 }
 
-// What main gives back is written out the way the engines show it.
+// What main gives back is written out the way the engines show it. A record
+// of numbers written out needs nothing from the library.
 fn answer_made(node: Node, here: Here) -> Made recurse 100 {
-  if node.kind != "record" { fail f"The compiler needs main to end in a record written out, `return {{...}}` (line {node.line})" }
-  if node.kids.length() != here.fields.length() { fail f"main gives {node.kids.length()} fields where its record has {here.fields.length()} (line {node.line})" }
+  let own = here.shapes[shape_place(here.output, here)].fields
+  var small = node.kind == "record" and node.kids.length() == own.length()
+  for field in own where not is_small(field.note) { small = false }
+  for field in node.kids where field.kind == "rest" { small = false }
+  if not small {
+    let slot = here.free
+    let value = given(node, here.output, "main", here)
+    return {
+      code: value.code + store(slot) + words_code(shape_words(here.output, here)) + store(slot + 1) + asked("tell", [slot, slot + 1]) + "31ffb83c0000000f05"
+      kind: "Never"
+      most: value.most.max(slot + 1)
+    }
+  }
   var values = ""
   var writes = ""
   var most = here.free + node.kids.length()
   for i in 0 until node.kids.length() {
     let field = node.kids[i]
     var kind = ""
-    for one in here.fields where one.text == field.text { kind = one.note }
-    if kind == "" { fail f"The record has no field '{field.text}' (line {field.line})" }
-    let value = make(field.kids[0], {..here, free: here.free + i})
-    wants(value, kind, field.line, f"The field '{field.text}'")
+    for one in own where one.text == field.text { kind = one.note }
+    if kind == "" { fail f"The record {here.output} has no field '{field.text}' (line {field.line})" }
+    let value = given(field.kids[0], kind, f"The field '{field.text}'", {..here, free: here.free + i})
     values = values + value.code + store(here.free + i)
     most = most.max(value.most)
     writes = writes + saying((if i == 0 { "{'" } else { ", '" }) + field.text + "': ") + load(here.free + i)
@@ -395,16 +1012,21 @@ fn make(node: Node, here: Here) -> Made recurse 100 {
   if node.kind == "truth" { return {code: number_code(if node.text == "true" { 1 } else { 0 }), kind: "Bool", most: here.free} }
   if node.kind == "name" {
     let slot = found_slot(node.text, here, node.line)
-    return {code: load(slot.place), kind: slot.kind, most: here.free}
+    return {code: load(slot.place) + (if slot.boxed { "488b00" } else { "" }), kind: slot.kind, most: here.free}
   }
+  if node.kind == "text" { return {code: text_code(node.text, node.line), kind: "Text", most: here.free} }
+  if node.kind == "null" { return {code: number_code(0), kind: "null", most: here.free} }
+  if node.kind == "list" { return list_made(node, here) }
+  if node.kind == "record" { return record_made(node, here) }
+  if node.kind == "part" { return part_made(node, here) }
+  if node.kind == "place" { return place_made(node, here) }
+  if node.kind == "match" { return match_made(node, here) }
   if node.kind == "sign" { return sign_made(node, here) }
   if node.kind == "before" {
-    let value = make(node.kids[0], here)
+    let value = given(node.kids[0], if node.text == "not" { "Bool" } else { "Number" }, f"`{node.text}`", here)
     if node.text == "not" {
-      wants(value, "Bool", node.line, "`not`")
       return {code: value.code + "4883f001", kind: "Bool", most: value.most}        // xor rax, 1
     }
-    wants(value, "Number", node.line, "'-'")
     return {code: value.code + "48f7d8" + too_large(), kind: "Number", most: value.most}
   }
   if node.kind == "call" { return call_made(node, here) }
@@ -417,13 +1039,16 @@ fn make(node: Node, here: Here) -> Made recurse 100 {
     let slot = here.loop + (if node.kind == "break" { 0 } else { 1 })
     return {code: "ffa5" + little(-8 * slot, 4), kind: "Never", most: here.free}     // jmp [slot]
   }
-  if node.kind == "fail" { return {code: failing(node.text), kind: "Never", most: here.free} }
+  if node.kind == "fail" {
+    let words = node.kids[0]
+    if words.kind == "text" and is_ascii(words.text) { return {code: failing(words.text), kind: "Never", most: here.free} }
+    let value = given(words, "Text", "`fail`", here)
+    return {code: value.code + asked_rax("stop"), kind: "Never", most: value.most}
+  }
   if node.kind == "return" {
-    if here.fields.length() > 0 { return answer_made(node.kids[0], here) }
-    let value = make(node.kids[0], here)
-    wants(value, here.output, node.line, "`return`")
-    // `known` holds this function first: see function_code.
-    return {code: value.code + leaving(here.known[0].door - 2), kind: "Never", most: value.most}
+    if here.main { return answer_made(node.kids[0], here) }
+    let value = given(node.kids[0], here.output, "`return`", here)
+    return {code: value.code + leaving(here.function, here.quiet), kind: "Never", most: value.most}
   }
   fail f"The compiler cannot build a {node.kind} here yet (line {node.line})"
   return {code: "", kind: "", most: 0}
@@ -431,22 +1056,22 @@ fn make(node: Node, here: Here) -> Made recurse 100 {
 
 // ---- whole functions -------------------------------------------------
 
-fn function_code(function: Function, number: Number, known: Known[], fields: Node[]) -> Text {
+fn function_code(function: Function, start: Here) -> Text {
   let count = function.inputs.length()
   // Inputs were pushed by the caller, so they stand above the frame.
   let slots: Slot[] = for i in 0 until count {
-    {name: function.inputs[i].text, place: -(1 + count - i), kind: function.inputs[i].note, changes: false}
+    {name: function.inputs[i].text, place: -(1 + count - i), kind: function.inputs[i].note, changes: false, boxed: false}
   }
-  for input in function.inputs {
-    if input.note != "Number" and input.note != "Bool" { fail f"The compiler can only build Number and Bool yet, not {input.note} (line {function.line})" }
-  }
-  let own: Known[] = for one in known where one.door == number + 2 { one }
-  let body = make(function.body, {slots: slots, free: 2, known: own.concat(known), output: function.output, fields: fields, loop: 0})
-  let frame = little(8 * (body.most + 1), 4)
+  for input in function.inputs { known_kind(input.note, start, function.line) }
+  known_kind(function.output, start, function.line)
+  let body = make(function.body, {..start, slots: slots, free: 2, output: function.output})
+  let frame = "554889e54881ec" + little(8 * (body.most + 1), 4)
+  if start.quiet { return frame + body.code }
+  let number = start.function
   return "48813c25" + counter(number) + little(function.deepest, 4) +
     unless("8c", f"Recursion limit {function.deepest} exceeded for '{function.name}'") +
     "48813c25" + counter(0) + little(128, 4) + unless("8c", "Function call depth exceeds 128") +
-    "48ff0425" + counter(number) + "554889e54881ec" + frame +
+    "48ff0425" + counter(number) + frame +
     "488b0425" + counter(0) + store(1) + "48ff0425" + counter(0) + body.code
 }
 
@@ -470,9 +1095,32 @@ fn number_routine() -> Text {
     "4889ec5dc3"
 }
 
+// Takes 4 GB of places in memory, which cost nothing until they are used,
+// and notes where they begin and end.
+fn memory_code() -> Text {
+  let size = 4294967296
+  return "b809000000" + "31ff" + "48be" + little(size, 8) + "ba03000000" + "41ba22400000" + "49c7c0ffffffff" + "4531c9" + "0f05" +
+    "4885c0" + unless("89", "The system gives this program no memory") +
+    "48890425" + little(1610612736, 4) + "48b9" + little(size, 8) + "4801c8" + "48890425" + little(1610612744, 4)
+}
+
+// A record as the library reads it: how many fields, then for each its name
+// and its type, both with their length first.
+fn table_code(shape: Shape, here: Here) -> Text {
+  let all = first_characters()
+  var words = [shape.fields.length()]
+  for field in shape.fields {
+    let name: Number[] = for letter in field.text.chars() { all.index_of(letter).or(63) }
+    let kind = shape_words(field.note, here)
+    words = words.append(name.length()).concat(name).append(kind.length()).concat(kind)
+  }
+  return (for word in words { little(word, 8) }).join("")
+}
+
 fn code_of(source: Source) -> Code {
+  let count = source.functions.length()
   var known: Known[] = []
-  for i in 0 until source.functions.length() {
+  for i in 0 until count {
     let one = source.functions[i]
     for other in known where other.name == one.name { fail f"Two functions are named '{one.name}' (line {one.line})" }
     known = known.append({name: one.name, inputs: one.inputs, output: one.output, door: i + 3})
@@ -481,26 +1129,51 @@ fn code_of(source: Source) -> Code {
   for one in known where one.name == "main" { start = one }
   if start == null { fail "A program that stands alone needs a `fn main()`" }
   let main = start.value()
-  if main.inputs.length() > 0 { fail "The compiler can only build a main with no input yet" }
-  var fields: Node[] = []
-  for shape in source.shapes where shape.name == main.output { fields = shape.fields }
-  if fields.length() == 0 { fail "The compiler needs main to give a record of numbers" }
-  for field in fields {
-    if field.note != "Number" and field.note != "Bool" { fail f"The compiler can only build Number and Bool yet, not {field.note} (line {field.line})" }
+  // main's inputs come as one record, whose fields are their names.
+  let shapes = source.shapes.append({name: "main's input", fields: main.inputs})
+  // The records' tables have the doors after the program's own functions, and
+  // the library's functions the doors after those.
+  let tables = 3 + count
+  let first = tables + shapes.length()
+  let texts = library().split("\n\n")
+  let names: Text[] = for text in texts { text.slice(3, text.index_of("(").value()) }
+  let here: Here = {slots: [], free: 0, known: known, quiet: false, shapes: shapes, tables: tables, function: 0, main: false, output: "", loop: 0, want: "", valued: false}
+  if shape_place(main.output, here) < 0 { fail f"The compiler needs main to give a record, not {main.output}" }
+  for shape in shapes { for field in shape.fields { known_kind(field.note, here, field.line) } }
+  for input in main.inputs where shape_place(input.note, here) < 0 { fail f"What main takes must be a record, not {input.note} (line {input.line})" }
+  let asks = main.inputs.length() > 0
+  let reading = if asks {
+    words_code(shape_words("main's input", here)) + asked_rax("read_input") + (for i in 0 until main.inputs.length() { "ffb0" + little(8 * (i + 1), 4) }).join("")
+  } else { "" }
+  let own: Text[] = for i in 0 until count {
+    function_code(source.functions[i], {..here, function: i + 1, main: source.functions[i].name == "main"})
   }
-  // The program begins by calling main.
-  var pieces = ["ff1425" + door(main.door), fail_routine(), say_routine(), number_routine()]
-  for i in 0 until source.functions.length() {
-    let one = source.functions[i]
-    if one.name != "main" and one.output != "Number" and one.output != "Bool" { fail f"The compiler can only build Number and Bool yet, not {one.output} (line {one.line})" }
-    let none: Node[] = []
-    pieces = pieces.append(function_code(one, i + 1, known, if one.name == "main" { fields } else { none }))
+  // Only what is asked for goes in, and what that asks for in turn.
+  var added: Text[] = for text in texts { "" }
+  var fresh = reading + own.join("")
+  while fresh != "" {
+    var next = ""
+    for i in 0 until texts.length() {
+      if added[i] == "" and fresh.contains(stand_in(names[i])) {
+        let one = function_code(source_of(texts[i]).functions[0], {..here, known: [], quiet: true})
+        added = added.set(i, one)
+        next = next + one
+      }
+    }
+    fresh = next
   }
+  let needs_memory = added[0] != ""
+  let needs_library = added.join("") != ""
+  let tables_code: Text[] = for shape in shapes { if needs_memory { table_code(shape, here) } else { "" } }
+  let begin = (if needs_memory { memory_code() } else { "" }) + reading + "ff1425" + door(main.door)
+  let pieces = [begin, fail_routine(), say_routine(), number_routine()].concat(own).concat(if needs_library { tables_code.concat(added) } else { [] })
   var doors: Number[] = []
   var place = long(pieces[0])
   for piece in pieces.slice(1, pieces.length()) {
     doors = doors.append(place)
     place += long(piece)
   }
-  return {bytes: pieces.join(""), doors: doors}
+  var bytes = pieces.join("")
+  for i in 0 until names.length() where added[i] != "" { bytes = bytes.replace(stand_in(names[i]), door(first + i)) }
+  return {bytes: bytes, doors: doors}
 }
