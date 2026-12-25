@@ -198,8 +198,8 @@ function shapes(P,look,war){
     for(const [w,side] of [[F,1],[K,-1]])for(let j=-2;j<=2;j++){const o=([x,y])=>{const X=(x+.024*j)*g,Y=y+.019*j*(x>.12?.35:1);return [X,Y+(x>.12?.012:0),depth(B.trunk,X,Y,side)+side*(.016+(Y<.16?belly:0)+(j%2?0:.004))]};for(let i=1;i<w.length;i++)add(2,C,o(w[i-1]),C,o(w[i]),.0175,.0175,7)}
     for(let j=0;j<3;j++){const x=(.128+.026*j)*g,z=y=>front(Math.min(x,.135),y)+.020-.006*j;add(2,C,[x,.462-.006*j,.030],C,[x+.004,.300,z(.300)],.0185,.0175,7);add(2,C,[x+.004,.300,z(.300)],C,[x+.002,.085+.020*j,z(.300)-.006],.0175,.0195,7)}}
   // the neck, and the two cords that run from behind the ear to the pit of the throat
-  const nk=her?.80:1+.10*b;add(1,C,[0,.440,-.022],P.head,[0,.055,-.012],.052*nk,.0445*nk,18);
-  for(const x of [1,-1]){add(1,C,[.012*x,.462,.030],P.head,[(her?.033:.044)*x,.052,-.018],.0085,.0125*nk,14)}
+  const nk=her?.74:b<0?.88:1+.10*b;add(1,C,[0,.440,-.022],P.head,[0,.055,-.012],.052*nk,.0445*nk,18);
+  for(const x of [1,-1]){add(1,C,[.012*x,.462,.030],P.head,[(her?.030:b<0?.038:.044)*x,.052,-.018],.0085,.0125*nk,14)}
   // the belt and its sash, knotted at the left hip with two tails, unless it has long ones (software/cloth.js)
   for(const [y,r,o] of [[.078,.019,.004],[.050,.018,.007]]){const q=section(B.hips,y);ring(2,R,y,q[2]+o-.006,(q[3]+q[4])/2+o-.006+belly*.6,r,22,0,4,q[1]+(q[3]-q[4])/2+belly*.6)}
   add(2,R,[.092,.066,.092],R,[.112,.054,.086],.026,.022,6);
@@ -228,43 +228,45 @@ function ball(x,y,z,c){ // a capsule whose radius runs from one end to the other
   return Math.hypot(px-c[3]*t,py-c[4]*t,pz-c[5]*t)-(c[7]+(c[8]-c[7])*t)}
 const cap=(a,b,r1,r2)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];return [...a,...d,1/Math.max(1e-9,d[0]*d[0]+d[1]*d[1]+d[2]*d[2]),r1,r2]};
 // a lock of hair: a curve that leaves the scalp full and ends in a point
-function lock(a,m,b,r,n=8){const at=u=>a.map((v,i)=>v*(1-u)*(1-u)+2*m[i]*u*(1-u)+b[i]*u*u),w=u=>r*(.72+.9*u*(1-u))*(1-u**2.2)+.0016,o=[];
+function lock(a,m,b,r,n=8){const at=u=>a.map((v,i)=>v*(1-u)*(1-u)+2*m[i]*u*(1-u)+b[i]*u*u),w=u=>r*(.72+.9*u*(1-u))*(1-u**1.7)+.0013,o=[];
   for(let i=0;i<n;i++)o.push(cap(at(i/n),at((i+1)/n),w(i/n),w((i+1)/n)));
   let lo=[9,9,9],hi=[-9,-9,-9];for(const p of [a,m,b])p.forEach((v,i)=>{lo[i]=Math.min(lo[i],v-r*1.1);hi[i]=Math.max(hi[i],v+r*1.1)});return {o,lo,hi}}
 const both=(a,m,b,r)=>[lock(a,m,b,r),lock([-a[0],a[1],a[2]],[-m[0],m[1],m[2]],[-b[0],b[1],b[2]],r)];
-const FRINGE=[lock([-.050,.232,.035],[-.088,.215,.080],[-.080,.138,.080],.023),lock([-.030,.243,.040],[-.056,.236,.116],[-.050,.146,.104],.023),
-  lock([-.008,.247,.040],[-.014,.246,.130],[-.024,.140,.113],.021),lock([.012,.247,.040],[.022,.244,.132],[.004,.126,.117],.019),
-  lock([.030,.243,.040],[.054,.234,.118],[.034,.147,.110],.022),lock([.050,.232,.035],[.088,.215,.082],[.070,.142,.092],.023)];
+// a fringe is swept from its parting: a few broad locks, and thin ones that break the edge between them
+const SWEPT=[lock([.015,.247,.045],[-.040,.254,.125],[-.074,.146,.090],.022),lock([.010,.246,.050],[-.015,.242,.131],[-.046,.133,.104],.016),lock([.016,.246,.050],[.006,.246,.133],[-.018,.152,.114],.015),lock([.014,.244,.052],[.006,.226,.129],[.006,.130,.114],.009,6),
+  lock([.022,.246,.045],[.062,.250,.112],[.076,.156,.086],.021),lock([.024,.246,.050],[.038,.236,.127],[.050,.146,.102],.014),lock([-.052,.226,.030],[-.094,.206,.064],[-.083,.112,.066],.014),lock([.054,.226,.030],[.093,.206,.064],[.084,.122,.066],.013)];
+const CURTAIN=[lock([-.010,.248,.045],[-.058,.252,.118],[-.080,.108,.080],.022),lock([-.008,.246,.050],[-.030,.240,.129],[-.054,.136,.101],.014),lock([-.006,.246,.050],[.012,.248,.131],[.030,.142,.111],.014),lock([-.004,.246,.050],[.032,.252,.122],[.062,.126,.096],.017),
+  lock([.002,.248,.045],[.072,.248,.105],[.084,.100,.072],.020),lock([-.008,.244,.052],[-.012,.228,.129],[-.022,.134,.114],.008,6)];
 const HAIR={
-  spiky:[...FRINGE,...both([.074,.185,.020],[.100,.150,.040],[.080,.072,.044],.017),
+  spiky:[...SWEPT,...both([.074,.185,.020],[.100,.150,.040],[.080,.072,.044],.017),
     lock([-.030,.236,.052],[-.056,.292,.040],[-.120,.262,-.050],.037),lock([-.012,.242,.056],[-.018,.304,.040],[-.062,.306,-.080],.038),lock([.010,.242,.056],[.022,.306,.036],[.034,.316,-.088],.038),lock([.032,.236,.052],[.062,.292,.036],[.122,.268,-.058],.037),
     lock([-.020,.236,.0],[-.036,.312,-.044],[-.078,.300,-.128],.036),lock([.018,.236,.0],[.036,.316,-.050],[.074,.300,-.140],.036),
     lock([.020,.232,-.050],[.040,.292,-.110],[.052,.268,-.176],.034),lock([-.030,.226,-.050],[-.060,.276,-.110],[-.080,.240,-.172],.033),
-    ...both([.070,.205,-.020],[.120,.210,-.050],[.136,.158,-.100],.028),...both([.060,.170,-.070],[.098,.150,-.130],[.098,.082,-.158],.029),
+    ...both([.070,.205,-.020],[.116,.236,-.050],[.138,.226,-.112],.024),...both([.060,.170,-.070],[.098,.150,-.130],[.098,.082,-.158],.029),
     lock([0,.190,-.085],[.006,.190,-.160],[.012,.110,-.186],.032),...both([.036,.110,-.080],[.050,.060,-.120],[.046,.004,-.108],.024),lock([0,.110,-.090],[0,.050,-.128],[-.004,-.010,-.112],.024)],
   short:[...both([.045,.232,.030],[.080,.222,.075],[.074,.165,.082],.021),...both([.018,.246,.035],[.032,.246,.112],[.030,.176,.108],.021),lock([0,.247,.035],[0,.25,.118],[-.006,.172,.112],.019),
     ...both([.074,.180,.015],[.092,.150,.030],[.080,.100,.036],.014),...both([.04,.236,-.01],[.062,.272,-.05],[.074,.236,-.12],.030),lock([0,.246,0],[0,.292,-.05],[0,.256,-.13],.032),...both([.045,.13,-.075],[.062,.08,-.112],[.05,.03,-.1],.022)],
   topknot:[lock([0,.246,-.040],[0,.300,-.058],[0,.292,-.062],.030),lock([0,.285,-.060],[.020,.345,-.085],[.056,.322,-.150],.024),lock([0,.285,-.062],[-.018,.350,-.100],[-.040,.300,-.176],.025),lock([0,.280,-.066],[.004,.320,-.130],[.008,.246,-.186],.026),
     lock([.052,.222,.050],[.092,.205,.080],[.080,.118,.078],.010),lock([-.058,.218,.046],[-.096,.190,.070],[-.084,.098,.066],.012),]};
-HAIR.long=[...FRINGE,...both([.074,.19,.02],[.108,.13,.045],[.082,-.02,.040],.021),...both([.04,.238,0],[.07,.285,-.04],[.095,.22,-.12],.034),lock([0,.246,0],[0,.305,-.05],[0,.24,-.14],.036),
+HAIR.long=[...CURTAIN,...both([.074,.19,.02],[.108,.13,.045],[.082,-.02,.040],.021),...both([.04,.238,0],[.07,.285,-.04],[.095,.22,-.12],.034),lock([0,.246,0],[0,.305,-.05],[0,.24,-.14],.036),
   ...both([.066,.18,-.05],[.118,.10,-.09],[.088,-.045,-.085],.032),...both([.03,.15,-.09],[.05,.05,-.15],[.04,-.05,-.12],.034),lock([0,.16,-.09],[0,.06,-.16],[0,-.05,-.13],.034)];
 HAIR.braid=HAIR.long;
 HAIR.turban=[...both([.076,.165,.012],[.088,.140,.026],[.079,.100,.034],.012),...both([.050,.120,-.076],[.060,.085,-.108],[.050,.045,-.098],.020)]; // what shows below the cloth
 const TAIL=[cap([.030,.200,-.110],[.056,.110,-.150],.020,.026),cap([.056,.110,-.150],[.064,.020,-.150],.026,.012)],LONG=[cap([0,.045,.052],[0,-.020,.066],.042,.036),cap([0,-.020,.066],[.004,-.088,.070],.036,.006)];
 const SKULL=[0,.163,-.014,.0815,.099,.100];
 // The face, as sections from the chin up: a brow, a dip at the eyes, cheekbones, lips, the dip under them, a chin.
-const FACE=[[.010,.024,.068],[.020,.036,.0835],[.033,.047,.0890],[.046,.0545,.0868],[.062,.0615,.0905],[.080,.0675,.0905],[.099,.0720,.0900],[.1175,.0725,.0880],[.135,.0740,.0915],[.155,.0755,.0930],[.185,.0740,.0850]];
+const FACE=[[.010,.024,.068],[.020,.036,.0835],[.033,.0455,.0895],[.046,.0520,.0868],[.062,.0580,.0900],[.080,.0632,.0895],[.099,.0678,.0890],[.1175,.0702,.0880],[.135,.0732,.0915],[.155,.0755,.0930],[.185,.0740,.0850]];
 // What the kit says of a face, in numbers. The same look keeps the same face.
 const FACES=new WeakMap();
 function faceOf(look){let f=FACES.get(look);if(f)return f;const w=look.face||{},her=look.woman?1:0,big=(look.bulk||0)>0?1:0;
-  const jaw=(w.jaw==='square'?1.10:w.jaw==='narrow'?.93:w.jaw==='round'?1.04:1)*(big?1.07:1)*(her?.82:(look.bulk||0)<0?.94:1),chin=(w.jaw==='square'?1.14:w.jaw==='narrow'?.92:1)*(big?1.10:1)*(her?.74:1),high=w.cheekbones==='high'?1:0,n=w.nose;
+  const jaw=(w.jaw==='square'?1.10:w.jaw==='narrow'?.93:w.jaw==='round'?1.04:1)*(big?1.07:1)*(her?.87:(look.bulk||0)<0?.94:1),chin=(w.jaw==='square'?1.14:w.jaw==='narrow'?.92:1)*(big?1.10:1)*(her?.80:1),high=w.cheekbones==='high'?1:0,n=w.nose;
   const t=(y,a,b)=>{const u=Math.max(0,Math.min(1,(y-a)/(b-a)));return u*u*(3-2*u)};
-  f={form:loft(FACE.map(([y,r,z])=>[y,0,0,r*(1+(jaw-1)*(1-t(y,.066,.112)))*(1+(chin-1)*(1-t(y,.02,.055))),z-(her&&y<.04?.002:0),.058]),2.15),
-    floor:her?.0195:big?.0125:.0145,rise:her?.60:big?.40:.47,bone:.0205+.002*high-.0015*her,boneY:.099+.004*high,
+  f={form:loft(FACE.map(([y,r,z])=>[y,0,0,r*(1-(.070*her+.015*(big?0:1))*t(y,.05,.09)*(1-t(y,.135,.170)))*(1+(jaw-1)*(1-t(y,.040,.118)))*(1+(chin-1)*(1-t(y,.02,.055))),z-(her&&y<.04?.002:0),.058]),2.15),
+    floor:her?.0195:big?.0125:.0145,rise:her?.60:big?.40:.47,bone:.0180+.0025*high-.0030*her,boneY:.101+.004*high,
     nose:cap([0,.127,.0860],[0,n==='hooked'?.0855:.0885+.0015*her,.1035+(n==='big'?.004:n==='small'?-.004:n==='hooked'?.002:0)-.0025*her],.0052,(n==='big'?.0088:.0072)-.0010*her),hump:n==='hooked'?cap([0,.112,.1005],[0,.102,.1050],.0055,.0065):null,
-    wing:(n==='big'?.0098:.0084)-.0010*her,brow:w.brow==='heavy'||big?.0040:her?0:.0020,lip:her?1.35:1};
+    wing:(n==='big'?.0098:.0084)-.0010*her,brow:w.brow==='heavy'||big?.0040:her?0:.0020,lip:her?1.10:1};
   FACES.set(look,f);return f}
-const EAR=cap([.0775,.124,-.014],[.0745,.092,-.004],.0125,.0080);
+const EAR=cap([.0760,.124,-.014],[.0725,.095,-.004],.0118,.0066);
 const jawForm=(f,x,y,z)=>smax(loftAt(f.form,x,y,z),(f.floor+f.rise*(.072-z)-y)/Math.hypot(1,f.rise),.016);
 // Only the locks near a block of space matter to it: name the block, and the rest are skipped until the next.
 let live=null;
@@ -273,15 +275,15 @@ function head(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
   const ex=Math.abs(x),f=faceOf(look);
   let d=ell(x,y-SKULL[1],z-SKULL[2],SKULL[3],SKULL[4],SKULL[5]);
   const jaw=jawForm(f,x,y,z);d=smin(d,jaw,.022);
-  d=smin(d,ell(ex-.048,y-f.boneY,z-.050,f.bone,.0145,.0215),.024);     // cheekbone
+  d=smin(d,ell(ex-.0465,y-f.boneY,z-.050,f.bone,.0130,.0215),.026);     // cheekbone
   if(f.brow)d=smin(d,ell(ex-.028,y-.1400,z-.0800,.0300,.0070,.0090+f.brow),.012); // the ridge of the brow
   d=smax(d,-ell(ex-.0355,y-.1205,z-.110,.0225,.0125,.0205),.012);     // the eye sits back under it
   d=smin(d,ball(x,y,z,f.nose),.011);if(f.hump)d=smin(d,ball(x,y,z,f.hump),.008);d=smin(d,ell(ex-.0072,y-.0850,z-.0965,f.wing*.62,.0062,.0085),.005); // the bridge, the tip and the wings of the nose
-  d=smin(d,ell(x,y-.0662,z-.0865,.0180,.0042*f.lip,.0075),.006);d=smin(d,ell(x,y-.0552,z-.0855,.0150,.0052*f.lip,.0082),.006); // two lips
+  d=smin(d,ell(x,y-.0655,z-.0855,.0170,.0036*f.lip,.0072),.007);d=smin(d,ell(x,y-.0560,z-.0845,.0135,.0044*f.lip,.0078),.007); // two lips
   d=smin(d,ball(ex,y,z,EAR),.005);d=smax(d,-ell(ex-.0885,y-.112,z+.006,.0065,.0125,.0075),.004);
   let h=1e9;
   if(look.hair!=='none'){
-    h=smax(ell(x,y-SKULL[1]-.002,z-SKULL[2],.092,.107,.110),(.122+.80*z-y)/1.28,.008);   // the scalp, cut to the hairline
+    h=smax(ell(x,y-SKULL[1]-.002,z-SKULL[2],.092,.107,.110),(.124+.80*z-y+(look.hair==='topknot'?0:.0050*Math.sin(x*95+.9)+.0028*Math.sin(x*230)-1.6*x*x))/1.32,.008);   // the scalp, cut to a hairline that is never a ruled one
     if(look.hair==='topknot'){h+=.0010*Math.cos(Math.atan2(x,.262-y)*26)*Math.min(1,Math.max(0,(y-.13)/.05))}   // combed back in strands
     for(const k of live||HAIR[look.hair]||HAIR.short){if(x<k.lo[0]-.02||x>k.hi[0]+.02||y<k.lo[1]-.02||y>k.hi[1]+.02||z<k.lo[2]-.02||z>k.hi[2]+.02)continue;let q=1e9;for(const c of k.o)q=Math.min(q,ball(x,y,z,c));h=smin(h,q,.007)}}
   const fh=look.facial_hair;
@@ -321,35 +323,36 @@ const jawOf=(open,brow,smile)=>unit(open)*(.0085+.0060*unit(-brow)+.002*unit(smi
 function feelOf(smile,brow,open){const fear=unit(brow*1.6)*unit(-smile*2)*unit((open-.12)*4)*(1-unit((-smile-.7)*4));
   return {anger:unit(-brow)*(1-unit(smile*2)),grief:unit(-smile*1.4)*unit(brow*3)*(1-fear),fear,shock:Math.max(fear*.9,unit((brow-.45)*2)*(1-unit(smile*1.5))*(1-unit(-smile*2.5))),joy:unit((smile-.72)/.28)}}
 function face(d){
-  const strips=[],lines=[],K=SIZE,N=10,at=(x,y)=>[x*K,y*K],fierce=(d.look.face||{}).brow==='heavy'?1:d.look.woman?.15:.45,small=(d.look.bulk||0)>0?.86:d.look.woman?1.24:(d.look.bulk||0)<0?1.07:1,soft=d.look.woman?1:0;
+  const strips=[],lines=[],K=SIZE,N=16,at=(x,y)=>[x*K,y*K],fierce=(d.look.face||{}).brow==='heavy'?1:d.look.woman?.15:.45,small=((d.look.bulk||0)>0?.66:d.look.woman?1.04:(d.look.bulk||0)<0?.82:.74)*({wide:1.18,narrow:.80,sharp:.86,tired:.84}[(d.look.face||{}).eyes]||1),slant={sharp:.0022,tired:-.0016}[(d.look.face||{}).eyes]||0,soft=d.look.woman?1:0;
   const strip=(a,b,col,dz)=>strips.push({a:a.map(p=>at(...p)),b:b.map(p=>at(...p)),col,dz}),line=(p,w)=>lines.push({pts:p.map(q=>at(...q)),w});
   const shut=unit(d.blink),sm=d.smile,br=d.brow,op=unit(d.open),wd=Math.max(-1,Math.min(1,d.wide||0)),gaze=d.gaze||[0,0];
   const {anger,grief,fear,shock,joy}=feelOf(sm,br,op),skew=Math.max(-1,Math.min(1,d.skew||0)),weep=grief*unit((-sm-.75)*5);
   for(const s of [-1,1]){const side=skew*s; // one side of the face may do more than the other
-    const cx=.0345*s,cy=.1175,w=.0215,h=.0165*small*(1-shut)*(1+.34*unit(br)*(1-grief)+.16*side)*(1-.30*unit(sm))*(1-joy*.95);
+    const cx=.0335*s,cy=.1170,w=.0196+.0014*soft,h=.0165*small*(1-shut)*(1+(.34-.20*soft)*unit(br)*(1-grief)+.16*side)*(1-.30*unit(sm))*(1-joy*.95);
     // u runs from the inner corner (-1) to the outer (1). The lid peaks early and the outer corner sits higher
-    const X=u=>cx+u*w*s,bow=u=>Math.max(0,1-u*u),tilt=u=>.0022*u-.0030*grief*u,
+    const X=u=>cx+u*w*s,bow=u=>Math.max(0,1-u*u),tilt=u=>(.0016+slant)*u-.0030*grief*u,
       up=u=>cy+tilt(u)+h*(.92*Math.pow(bow(u),.62)*(1-.16*u)*(1-.12*anger)-.42*anger*(1-u)*.5*Math.pow(bow(u),.5)-.26*grief*(1+u)*.5*bow(u))-.0022*fierce*(1-u)*bow(u),
       lo=u=>cy+tilt(u)-h*(.52-.20*anger-.22*unit(sm)+.10*shock)*Math.pow(bow(u),.8)*(1+.18*u),us=[];
     for(let i=0;i<=N;i++)us.push(i/N*2-1);
     if(h>.0028){
       strip(us.map(u=>[X(u),up(u)]),us.map(u=>[X(u),lo(u)]),d.white,.0012);
-      strip(us.map(u=>[X(u),up(u)]),us.map(u=>[X(u),Math.max(lo(u),up(u)-.0042-.0012*anger)]),mix(d.white,d.skin,.55),.0016); // the lid's shadow on the eye
-      const ic=[cx-.0008*s+gaze[0]*.0068,cy+h*(.20-.14*anger)+gaze[1]*.0042],r=.0118*small*(1-.24*shock-.12*fear-.10*anger),disc=(q,ox,oy,col,dz,ry=1.12)=>{const a=[],b=[];for(let i=0;i<=N;i++){const v=i/N*2-1,x=Math.min(cx+w*.97,Math.max(cx-w*.97,ic[0]+ox+v*q)),k=Math.sqrt(Math.max(0,1-v*v))*q*ry,u=Math.max(-1,Math.min(1,(x-cx)/w*s));
+      strip(us.map(u=>[X(u),up(u)]),us.map(u=>[X(u),Math.max(lo(u),up(u)-.0012-h*(.17+.07*anger))]),mix(d.white,d.dark,.42),.0016); // the lid's shadow on the eye
+      const ic=[cx-.0008*s+gaze[0]*.0068,cy+h*(.20-.14*anger)+gaze[1]*.0042],r=(.0120+.0012*soft)*(.50+.50*small)*(1-(.24-.10*soft)*shock-(.12-.05*soft)*fear-.10*anger),disc=(q,ox,oy,col,dz,ry=1.12)=>{const a=[],b=[];for(let i=0;i<=N;i++){const v=-Math.cos(i/N*Math.PI),x=Math.min(cx+w*.97,Math.max(cx-w*.97,ic[0]+ox+v*q)),k=Math.sqrt(Math.max(0,1-v*v))*q*ry,u=Math.max(-1,Math.min(1,(x-cx)/w*s));
         const hi=Math.min(ic[1]+oy+k,up(u)),l=Math.max(ic[1]+oy-k,lo(u));a.push([x,Math.max(hi,l)]);b.push([x,l])}strip(a,b,col,dz)};
-      disc(r,0,0,mix(d.iris,d.ink,.62),.0020);disc(r*.84,0,-r*.10,d.iris,.0024);disc(r*.62,0,-r*.42,mix(d.iris,[1,1,1],.38),.0028,.8);disc(r*(.40-.10*shock),0,r*.06,d.pupil,.0032,1.2);
-      disc(r*.27,-r*.38,r*.46,[1,1,1],.0040);disc(r*.13,r*.36,-r*.44,[1,1,1],.0040);
+      disc(r,0,0,mix(d.iris,d.ink,.62),.0020);disc(r*.84,0,-r*.10,d.iris,.0024);disc(r*.60,0,-r*.44,mix(d.iris,[1,.86,.62],.34),.0028,.72);disc(r*(.40-.10*shock),0,r*.06,d.pupil,.0032,1.2);
+      disc(r*.23,-r*.36,r*.34,[1,1,1],.0040);disc(r*.09,r*.36,-r*.44,[1,1,1],.0040);
       if(grief>.4)disc(r*.30,r*.10,-r*.62,mix(d.iris,[1,1,1],.75),.0036,.5); // wet eyes
       // the upper lid: a brush stroke, thick toward the outside, with a flick past the corner
-      const U=[...us,1.16],t=u=>(.0016+(.0030+.0009*soft)*Math.pow((u+1)/2,1.2)*(u>1?0:1))*(1+.35*anger);
-      strip(U.map(u=>[X(u),(u>1?cy+tilt(1)+.0030:up(u))+t(u)]),U.map(u=>[X(u),(u>1?cy+tilt(1)+.0026:up(u))-.0008]),d.ink,.0046);
-      line(us.slice(4-Math.round(3*anger)).map(u=>[X(u),lo(u)]),1.3+.5*anger);
-      if(anger<.6)line(us.slice(2,9).map(u=>[X(u*.95),up(u)+.0068+.0008*u]),1.0); // the fold above it
-      if(sm>.3)line(us.slice(3,9).map(u=>[X(u*.8),lo(u)-.0050-.001*bow(u)]),.9);  // a smile lifts the cheek under the eye
+      const U=[...us,1.08,1.17],t=u=>(.0016+(.0030+.0009*soft)*Math.pow((u+1)/2,1.2)*(u>1?0:1))*(1+.35*anger);
+      strip(U.map(u=>[X(u),u>1?cy+tilt(1)+(u>1.1?.0036:.0034):up(u)+t(u)]),U.map(u=>[X(u),u>1?cy+tilt(1)+(u>1.1?.0035:.0008):up(u)-.0008]),d.ink,.0046);
+      line(us.slice(8-Math.round(5*anger)).map(u=>[X(u),lo(u)]),1.1+.6*anger);
+      if(soft)for(const [u,l] of [[.62,.0030],[.84,.0036]])line([[X(u),lo(u)],[X(u+.10),lo(u)-l]],1.0); // her lower lashes
+      if(anger<.6)line(us.slice(3,16).map(u=>[X(u*.95),up(u)+.0046+.0010*small+.0010*u]),1.1); // the fold above it
+      if(sm>.3)line(us.slice(4,14).map(u=>[X(u*.8),lo(u)-.0050-.001*bow(u)]),.9);  // a smile lifts the cheek under the eye
     }else{const arc=joy>.3||sm>.3?.0095:-.0045;strip(us.map(u=>[X(u*1.02),cy-.002+arc*bow(u)+.0012*u+.0014+.0012*bow(u)]),us.map(u=>[X(u*1.02),cy-.002+arc*bow(u)+.0012*u-.0006]),d.ink,.0040);
       for(const u of arc<0?[.35,.7]:[.85])line([[X(u),cy-.002+arc*bow(u)],[X(u+.16),cy-.0055+arc*bow(u)+(arc>0?.006:0)]],1.4)}
     // the brow: thick by the nose, a point at the temple
-    const by=.1405+(br>0?.0115*br:.0050*br)-.0015*anger+.0062*side,inner=(-.0052*fierce+.0016*soft)*(1-Math.max(grief,fear))-.0078*anger+.0105*grief+.0080*fear,bt=[],bb=[];
+    const by=.1375+.0030*soft+(br>0?.0115*br:.0050*br)-.0015*anger+.0062*side,inner=(-.0052*fierce+.0016*soft)*(1-Math.max(grief,fear))-.0078*anger+.0105*grief+.0080*fear,bt=[],bb=[];
     for(let i=0;i<=8;i++){const v=i/8,x=s*(.0125-.0022*anger+(.0475+.0022*anger)*v),y=by+inner*(1-v)*(1-v)+(.0075+.0040*shock-.0030*anger-.0035*grief)*Math.sin(v*2.3)-(.0015+.0060*grief)*v,k=(.0040+.0012*fierce+.0010*anger-.0013*soft+.0008*(small<1?1:0))*(1-v*.92)*Math.min(1,.55+v*3);bt.push([x,y+k]);bb.push([x,y-k])}
     strip(bt,bb,mix(d.hair,d.ink,d.look.old?.22:.74),.0068);
     if(d.look.old){ // the years: lines out from the eye, one under it, and a crease across the brow
@@ -360,26 +363,24 @@ function face(d){
     if(weep>.1){const x=u=>cx+u*w*s,run=[[x(.30),cy-h*.62],[x(.36),.0960],[x(.30),.0800],[x(.19),.0660],[x(.17),.0630],[x(.16),.0612]],q=[.0010,.0016,.0014,.0023,.0020,.0002].map(v=>v*(.6+.4*weep)),wet=mix(d.skin,[.86,.95,1],.72); // tears gather on the lid and run down the cheek
       strip(us.map(u=>[X(u*.8),lo(u*.8)+.0016]),us.map(u=>[X(u*.8),lo(u*.8)-.0010]),[.90,.97,1],.0044);strip(run.map(([a,y],i)=>[a-q[i],y]),run.map(([a,y],i)=>[a+q[i],y]),wet,.0030);strip(run.map(([a,y],i)=>[a-q[i]*.5,y]),run.map(([a,y],i)=>[a-q[i]*.1,y]),[1,1,1],.0034)}
     if(fear>.5&&s===(d.lit||-1)){const a=.0560*s,b=.1500;strip([[a-.0004,b+.0060],[a-.0019,b],[a-.0021,b-.0030],[a-.0008,b-.0052]],[[a+.0004,b+.0060],[a+.0019,b],[a+.0021,b-.0030],[a+.0008,b-.0052]],mix(d.skin,[.88,.96,1],.75),.0040)} // a bead of sweat
-    if(sm>.45||side*sm>.2||(anger>.5&&op>.05))line([[.0215*s,.0830],[.0275*s,.0740],[.0290*s,.0655]],1.0); // the fold from nose to mouth
+    if((sm>.45&&!soft)||side*sm>.2||(anger>.5&&op>.05))line([[.0215*s,.0830],[.0275*s,.0740],[.0290*s,.0655]],1.0); // the fold from nose to mouth
   }
-  // the nose: its shadow falls away from the light, one short stroke under it, a breath of the bridge
-  const q=-(d.lit||-1),bridge=[[.0015,.1080],[.0030,.0980],[.0052,.0890],[.0060,.0835],[.0010,.0790]],fall=[[.0032,.1080],[.0078,.0975],[.0128,.0880],[.0118,.0800],[.0040,.0752]];
-  strip(bridge.map(([x,y])=>[x*q,y]),fall.map(([x,y])=>[x*q,y]),d.dark,.0010);
+  // the nose: one short stroke under it. Its form is modelled and lit (software/styles.js), not drawn
   line([[-.0050-.0012*anger,.0815+.0010*anger],[.0010,.0795],[.0050+.0012*anger,.0822+.0010*anger]],1.4+.4*anger);
   // the mouth. Its corners, how wide it is and how it opens all follow the feeling
-  const snarl=anger*unit((op-.03)*9)*(1-unit((op-.35)*4)),mw=.0200*(1+.38*unit(sm)+.10*op+.22*snarl+.34*fear)*(1-.62*shock*op*(1-fear))*(1-.16*grief)*(wd<0?1+.46*wd:1+.16*wd),drop=op*(.0235+.0085*anger+.0030*joy),J=jawOf(op,br,sm)/K,
+  const snarl=anger*unit((op-.03)*9)*(1-unit((op-.35)*4)),mw=(.0185-.0017*soft)*(1+.38*unit(sm)+.10*op+.22*snarl+.34*fear)*(1-.62*shock*op*(1-fear))*(1-.16*grief)*(wd<0?1+.46*wd:1+.16*wd),drop=op*(.0235+.0085*anger+.0030*joy),J=jawOf(op,br,sm)/K,
     cur=u=>MOUTH+sm*(sm>0?.0096:.0078)*u*u*(1+.2*joy)+skew*.0058*u*Math.abs(u)-.0040*anger*u*u+.0012*Math.cos(u*6)*(1-u*u)*(1-op),T=[],B=[];
   for(let i=0;i<=N;i++){const u=i/N*2-1,box=snarl>.3?Math.pow(1-u**4,.6):Math.pow(1-u*u,.7-.25*joy);
     T.push([u*mw,cur(u)+(snarl*.0035+(.0052*shock+.0030*anger*(1-snarl))*op)*box]);B.push([u*mw,cur(u)-(drop+snarl*.0040)*box])}
   if(op>.04){const inner=T.map((p,i)=>i),clampTo=(y,i)=>Math.max(y,B[i][1]);
     strip(T,B,mix([.42,.08,.10],d.ink,.40),.0016);
-    if(drop>.009){const c=B[N/2][1];strip(T.slice(2,-2).map(([x],i)=>[x*.86,clampTo(c+drop*.42*(1-((i+2)/N*2-1)**2),i+2)]),B.slice(2,-2).map(([x,y])=>[x*.86,y]),[.80,.33,.34],.0019)} // the tongue
-    if(snarl>.3){const m=inner.map(i=>(T[i][1]+B[i][1])/2);strip(T.slice(1,-1).map(([x,y])=>[x,y-.0008]),B.slice(1,-1).map(([x,y])=>[x,y+.0008]),[.95,.93,.90],.0022);line(m.slice(1,-1).map((y,i)=>[T[i+1][0],y]),1.2);for(const i of [3,4,5,6,7])line([[T[i][0],T[i][1]-.001],[T[i][0],B[i][1]+.001]],.7)} // teeth set together
+    if(drop>.009){const c=B[N/2][1];strip(T.slice(3,-3).map(([x],i)=>[x*.86,clampTo(c+drop*.42*(1-((i+3)/N*2-1)**2),i+3)]),B.slice(3,-3).map(([x,y])=>[x*.86,y]),[.80,.33,.34],.0019)} // the tongue
+    if(snarl>.3){const m=inner.map(i=>(T[i][1]+B[i][1])/2);strip(T.slice(1,-1).map(([x,y])=>[x,y-.0008]),B.slice(1,-1).map(([x,y])=>[x,y+.0008]),[.95,.93,.90],.0022);line(m.slice(1,-1).map((y,i)=>[T[i+1][0],y]),1.2);for(const i of [5,6,8,10,11])line([[T[i][0],T[i][1]-.001],[T[i][0],B[i][1]+.001]],.7)} // teeth set together
     else strip(T.slice(1,-1).map(([x,y])=>[x*.96,y-.0002]),T.slice(1,-1).map(([x,y],i)=>[x*.96,clampTo(y-.0046-.0012*joy,i+1)]),[.97,.95,.92],.0022);
     if(anger>.5&&op>.6)strip(B.slice(2,-2).map(([x,y],i)=>[x*.94,Math.min(T[i+2][1],y+.0044)]),B.slice(2,-2).map(([x,y])=>[x*.94,y+.0004]),[.93,.90,.86],.0023); // a shout shows the lower teeth too
     line(B,1.7)}
-  if(soft){const lip=mix(d.skin,[.66,.16,.20],.42),e=u=>Math.pow(Math.max(0,1-u*u),.8),V=T.map((_,i)=>i/N*2-1); // her lips are a tone redder than the skin
-    strip(V.map((u,i)=>[T[i][0]*.92,T[i][1]+.0046*e(u)*(1-.22*Math.exp(-u*u*30))]),V.map((_,i)=>[T[i][0]*.92,T[i][1]]),lip,.0013);strip(V.map((_,i)=>[B[i][0]*.88,B[i][1]]),V.map((u,i)=>[B[i][0]*.88,B[i][1]-.0058*e(u)]),mix(lip,[1,1,1],.10),.0013)}
+  if(soft){const lip=mix(d.skin,[.62,.16,.20],.34),e=u=>Math.pow(Math.max(0,1-u*u),.8),V=T.map((_,i)=>i/N*2-1); // her lips are a tone redder than the skin
+    strip(V.map((u,i)=>[T[i][0]*.92,T[i][1]+.0034*e(u)*(1-.30*Math.exp(-u*u*30))]),V.map((_,i)=>[T[i][0]*.92,T[i][1]]),lip,.0013);strip(V.map((_,i)=>[B[i][0]*.88,B[i][1]]),V.map((u,i)=>[B[i][0]*.88,B[i][1]-.0044*e(u)]),mix(lip,[1,1,1],.10),.0013)}
   line(T,2.0+.5*anger);
   if(sm>.25||anger>.4)for(const s of [-1,1])line([[s*mw*.97,cur(s)+.0002],[s*(mw+.0026),cur(s)+(sm>.25?.0022:-.0030)]],1.6); // the corners, pulled up or down
   const under=MOUTH-.0100-.0012*soft-drop-snarl*.003;line([[-.0070,under],[.0070,under]],1.0);

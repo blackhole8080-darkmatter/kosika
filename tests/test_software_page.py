@@ -271,6 +271,28 @@ console.log(JSON.stringify({sound,same:JSON.stringify(a)===JSON.stringify(b),nea
             self.assertAlmostEqual(z, v)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_faces_differ_and_an_eye_at_rest_is_cut_by_its_lids(self) -> None:
+        script = r"""
+globalThis.window=globalThis;(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));
+const F=window.KosikaFigure,c=[.5,.5,.5],iris=[.3,.2,.1],out={};
+for(const [n,look] of Object.entries({man:{},lean:{bulk:-.6},broad:{bulk:1},woman:{woman:true},sharp:{face:{eyes:'sharp'}},wide:{face:{eyes:'wide'}}})){
+  const f=F.face({blink:0,smile:0,brow:0,open:0,look,white:[1,1,1],iris,pupil:[0,0,0],ink:[0,0,0],hair:c,skin:c,dark:c,lit:1});
+  const span=s=>{const y=[...s.a,...s.b].map(p=>p[1]),x=[...s.a,...s.b].map(p=>p[0]);return [Math.max(...y)-Math.min(...y),Math.max(...x)-Math.min(...x)]};
+  const white=span(f.strips.find(s=>s.col.every(v=>v===1))),eye=f.strips.find(s=>s.col===iris),i=span(eye);
+  out[n]={tall:white[0]/white[1],iris:i[0]/white[0],wide:i[1]/i[0],sound:f.strips.every(s=>[...s.a,...s.b].flat().every(Number.isFinite))}}
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "figure.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        for name, eye in made.items():
+            with self.subTest(name):
+                self.assertTrue(eye["sound"])
+                self.assertGreater(eye["iris"], 0.75)  # an iris with white all round it stares
+        self.assertGreater(made["woman"]["tall"], made["lean"]["tall"])
+        self.assertGreater(made["lean"]["tall"], made["broad"]["tall"])
+        self.assertGreater(made["wide"]["tall"], made["sharp"]["tall"])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_life_shifts_the_weight_and_keeps_the_feet(self) -> None:
         script = r"""
 (0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaLife,D=Math.PI/180;

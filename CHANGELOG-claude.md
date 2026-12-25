@@ -17,6 +17,18 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Faces closer to modern anime
+
+Changed: `software/figure.js` gives men, women and heavy builds their own jaw, cheeks, neck and eyes.
+Eyes at rest are cut by their lids instead of showing white all round, and kit words "wide eyes",
+"narrow eyes", "sharp eyes" and "tired eyes" change them. Lips are thinner, the fringe is swept locks,
+and fear and smiles are softer on women. `software/sculpt.js` lets locks pass in front of the drawn
+brows and ends long hair in points. `software/styles.js` paints lighter lips and folds.
+
+Tests: `tests/test_software_page.py`, one new test on eye shape by build and by eye word. Chalkboard,
+comic, clay and painted were compared with the last version on a figure with no film kit.
+Untested: live playback on a laptop. Faces are still simpler than hand-drawn film close-ups.
+
 ## 2026-12-24 · Heads that turn, in the school style
 
 Changed: `std/anime_cel_turn.kos` draws a student's head at any angle from one side to the other. The

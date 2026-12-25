@@ -66,19 +66,19 @@ vec3 formAt(vec3 p,vec3 r){float her=look.x,mus=look.y;vec3 h=(p-headAt)/.98;flo
     up-=.85*spot(e-vec2(.0,.0770),vec2(.0115,.0030));                                                                // under its tip
     up+=.80*stroke(e,vec2(.0,.1230),vec2(.0,.0930),.0042);up+=.70*spot(e-vec2(.0,.0880),vec2(.0055,.0042));            // along its bridge
     up+=.42*spot(e-vec2(.047,.1010),vec2(.0135,.0060));                                                              // the cheekbone, and the hollow below it
-    up-=(.30-.24*her)*stroke(e,vec2(.070,.0930),vec2(.040,.0640),.0115);up-=.34*(1.-her*.5)*stroke(e,vec2(.0175,.0820),vec2(.0265,.0640),.0030);
+    up-=(.30-.24*her)*stroke(e,vec2(.070,.0930),vec2(.040,.0640),.0115);up-=.15*(1.-her*.7)*stroke(e,vec2(.0175,.0820),vec2(.0265,.0640),.0030);
     up+=.26*spot(e-vec2(.0,.1640),vec2(.030,.013));up-=.34*spot(e-vec2(.068,.1500),vec2(.010,.022));                  // brow and temple
     up+=.22*spot(e-vec2(.0,.0365),vec2(.011,.0065));up-=.50*spot(e-vec2(.0,.0480),vec2(.0110,.0028));                 // chin
     up-=.30*stroke(e,vec2(.0,.0760),vec2(.0,.0680),.0020);
     red+=.62*spot(e-vec2(.044,.0930),vec2(.018,.011))+.50*spot(e-vec2(.0,.0890),vec2(.011,.008));                     // cheeks and nose
     float joy=feel.x,ang=feel.y,sad=feel.z,fr8=feel.w;
-    up+=.55*joy*spot(e-vec2(.043,.0925),vec2(.015,.0085));up-=.75*joy*stroke(e,vec2(.0185,.0860),vec2(.0315,.0610),.0030);red+=.40*joy*spot(e-vec2(.044,.0920),vec2(.018,.011)); // a smile bunches the cheek and folds the skin round it
+    up+=.55*joy*spot(e-vec2(.043,.0925),vec2(.015,.0085));up-=.75*(1.-.75*her)*joy*stroke(e,vec2(.0185,.0860),vec2(.0315,.0610),.0030);red+=.40*joy*spot(e-vec2(.044,.0920),vec2(.018,.011)); // a smile bunches the cheek and folds the skin round it
     up-=.95*ang*stroke(e,vec2(.0052,.1310),vec2(.0046,.1450),.0026);up-=.55*ang*spot(e-vec2(.021,.1315),vec2(.017,.0060));up+=.40*ang*spot(e-vec2(.0,.1400),vec2(.0030,.007));up-=.60*ang*stroke(e,vec2(.0130,.0900),vec2(.0255,.0690),.0030);red+=.35*ang*spot(e-vec2(.020,.0980),vec2(.026,.016)); // anger knots the brow and draws the nose up
     up-=.50*sad*stroke(e,vec2(.0040,.1555),vec2(.0250,.1590),.0022);up-=.40*sad*spot(e-vec2(.0300,.1045),vec2(.017,.0042));red+=.65*sad*(spot(e-vec2(.034,.1065),vec2(.020,.0075))+spot(e-vec2(.0,.0880),vec2(.010,.008))); // grief creases the forehead and reddens the eyes and nose
     up-=.42*fr8*(stroke(e,vec2(.0,.1590),vec2(.036,.1580),.0020)+stroke(e,vec2(.0,.1670),vec2(.031,.1665),.0020));red*=1.-.75*fr8; // fright lifts the forehead into lines and drains the cheeks
     float bow=.0060-.0016*exp(-ex*ex*40000.),wide=smoothstep(.0215,.0120,ex);
     lips=wide*smoothstep(-.0012,.0008,.0615+bow*wide*(.75+.35*her)-h.y)*smoothstep(-.0012,.0008,h.y-(.0615-.0082*wide*(.85+.25*her)));up+=.40*lips*spot(e-vec2(.004,.0565),vec2(.0075,.0022));up-=.25*lips*step(.0615,h.y);
-    up*=fr*(up<0.?1.-.45*her:1.);red*=fr*(1.-.35*her);lips*=fr;
+    up*=fr*(up<0.?1.-.45*her:1.);red*=fr*(1.-.35*her);lips*=fr*mix(.30,.38,her);
     red+=.7*smoothstep(.074,.082,ex)*step(h.z,.02)*step(h.y,.15);up-=.7*spot(vec2(h.y-.111,h.z+.004),vec2(.010,.0055))*smoothstep(.074,.080,ex);up*=head;} // ears
   vec3 q=p-chestAt;float bx=abs(q.x);vec2 b=vec2(bx,q.y);float trunk=step(bx,.24)*smoothstep(.50,.47,q.y+step(.045,bx)*.02);float f=smoothstep(-.1,.35,r.z)*trunk,k=smoothstep(.1,-.35,r.z)*trunk,m=mus*(1.-her);
   if(f>0.){float t=0.;
@@ -367,7 +367,7 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
   } else if(town){c=cityAt(A,N.xyz,P,f,ws,lineC,glow);}
   else if(bg){c=skyAt(d,p);}
   else if(flatC){c=A.rgb; glow=max(0.,lum(A.rgb)-.6)*.5;}
-  else {vec3 n=N.xyz,E=normalize(eye-P.xyz),base=A.rgb; float sh=shadowAt(P.xyz,n),wob=(fbm(f/7.)-.5)*brush,l=dot(n,L)*.5+.5;
+  else {vec3 n=N.xyz,E=normalize(eye-P.xyz),base=A.rgb; float sh=shadowAt(P.xyz,n),wob=(fbm(f/7.)-.5)*brush*(k>.5&&k<1.5?.30:1.),l=dot(n,L)*.5+.5; // the edge of a shadow runs clean over skin
     if(k<1.5||(k>9.5&&k<12.)){ // figures, wood and set pieces
       float bare=k>.5&&k<1.5?.38:1.,cl=l+wob*.10,soft=bare<1.?.034:.012,lit=smoothstep(cut-soft,cut+soft,cl)*smoothstep(.35,.6,sh+wob*.15);
       vec3 sd=mix(base*shade*1.25,shade*.45,.14); float dk=min(l,mix(cut-.13,1.,smoothstep(.3,.6,sh)));
@@ -383,8 +383,8 @@ void main(){vec2 p=gl_FragCoord.xy; ivec2 q=ivec2(p); vec4 A=texelFetch(gA,q,0),
       c=mix(sd,hi,lit); if(bare<1.)c=mix(c,base*vec3(1.02,.72,.62),.34*lit*(1.-smoothstep(cut+.02,cut+.05,cl))); // blood under the skin, where light turns to shade
       if(bare<1.){ // skin holds a soft sheen where it turns to the light, and gathers shade where something stands close over it
         vec3 H=normalize(L+E);float s=pow(max(dot(n,H),0.),22.);c=mix(c,min(base*1.28+edgeC*.16,vec3(1.)),smoothstep(.45,.75,s+wob*.12)*.60*lit);
-        float occ=0.,reach=.055/P.w/tanf.y*res.y*.5;for(int i=0;i<10;i++){float a=float(i)*2.399+h1(floor(f/2.))*1.5,q3=reach*sqrt((float(i)+.7)/10.);vec4 P1=texelFetch(gP,clamp(ivec2(p+vec2(cos(a),sin(a))*q3),ivec2(0),ivec2(res)-1),0);if(P1.w>0.){vec3 v=P1.xyz-P.xyz;float dl=length(v);occ+=max(0.,dot(n,v)/max(dl,1e-4)-.18)*smoothstep(.13,.04,dl);}}
-        c=mix(c,c*mix(shade,vec3(1.),.30)*.80,smoothstep(.10,.34,occ/10.)*.75);}
+        float occ=0.,reach=.055/P.w/tanf.y*res.y*.5;for(int i=0;i<22;i++){float a=float(i)*2.399+h1(p)*.6,q3=reach*sqrt((float(i)+.7)/22.);vec4 P1=texelFetch(gP,clamp(ivec2(p+vec2(cos(a),sin(a))*q3),ivec2(0),ivec2(res)-1),0);if(P1.w>0.){vec3 v=P1.xyz-P.xyz;float dl=length(v);occ+=max(0.,dot(n,v)/max(dl,1e-4)-.18)*smoothstep(.13,.04,dl);}}
+        c=mix(c,c*mix(shade,vec3(1.),.30)*.80,smoothstep(.10,.34,occ/22.)*.75);}
       if(dots>0.&&lit>.5) c=mix(c,sd,dotsAt(f,(cut+.20-l)/.20*dots,6.,.52));
       if(A.a*32.>.12&&A.a*32.<.45){float v=dot(n,normalize(cu*.80+E*.62)),z=.03*sin(atan(n.x,n.z)*22.)+.02*sin(atan(n.x,n.z)*9.);c=mix(c,mix(base,edgeC,.42),smoothstep(.885,.895,v+z)*(1.-smoothstep(.955,.965,v-z))*max(lit,.30));} // the ring of light on hair, fainter in the shade
       if(gloss>0.&&k<1.5&&!(A.a*32.>.12&&A.a*32.<.45)){vec3 R=reflect(-E,n);float s=smoothstep(.965,.975,dot(R,L)),b=smoothstep(.80,.83,dot(R,normalize(L*vec3(-.6,1.,-.6)+cr*.3)));c=mix(c,vec3(1.),s*gloss*sh);c=mix(c,mix(c,sky1,.5),b*gloss*.3);glow+=s*gloss*.7;}

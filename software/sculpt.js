@@ -193,6 +193,7 @@ function words(text){
   if(w.includes('high cheekbones'))L.face.cheekbones='high';
   for(const n of ['small','big','hooked'])if(w.includes(n+' nose'))L.face.nose=n;
   if(w.includes('heavy brow')||w.includes('stern'))L.face.brow='heavy';
+  for(const n of ['wide','narrow','sharp','tired'])if(w.includes(n+' eyes'))L.face.eyes=n;
   if(has('anime'))L.face.anime=true;
   if(has('woman')||has('girl')){L.woman=true;L.facial_hair='none';L.moustache='none';L.muscle=Math.min(L.muscle,.5);if(!L.face.jaw)L.face.jaw='narrow'} // a slighter build and a finer face in the film styles
   for(const k of ['satchel','turban','shawl','robe'])if(has(k))L[k]=true; // garments of the film styles; a robe is the coat worn long
@@ -230,7 +231,7 @@ function build(parts,opt={}){
   const offGold=(s,Q)=>{if(s[0]!==4)return false;const q=local(Q.chest,s[1]);
     if(!J.includes('necklace')&&q[1]>0.36&&Math.abs(q[0])<0.12)return true;
     if(!J.includes('armbands')&&(Math.abs(q[0])>0.17||q[1]<-0.1)&&q[1]>-0.5)return true;return false};
-  const film=look.film?window.KosikaFigure:null,base=film&&look.long_beard?.13:.02; // how far under the head's joint its finer mesh begins
+  const film=look.film?window.KosikaFigure:null,base=film?(look.long_beard?.13:look.hair==='long'||look.hair==='braid'?.075:.02):.02; // how far under the head's joint its finer mesh begins
   const all=Q=>film?film.shapes(Q,look,war):KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)&&!offGold(s,Q)).map(grow).concat(anatomy(Q,costume,look));
   const P=restPose(parts),S=all(P),own=owners(parts,P,costume,all);
   const hairC=look.hair==='none'||look.hair==='spiky'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
@@ -380,8 +381,9 @@ function build(parts,opt={}){
   // the face's front surface: for a point (x, y) on the head (from the head joint, the head's own
   // axes), how far forward the skin or beard is, found by marching in from the front. Faces are
   // drawn on this, so eyes, brows and mouth sit on the sculpted face, not on a ball.
+  const bareLook=look.film?{...look,hair:'none',turban:false,jewellery:[]}:look; // a lock of hair passes in front of a brow, so the brow is drawn on the skin under it
   const fz=new Map(),faceZ=(x,y)=>{const k=Math.round(x*1e4)+':'+Math.round(y*1e4);if(fz.has(k))return fz.get(k);
-    let z=.2,prev=head(x,y,z,war,hairC,look)[0];for(;z>-.05;z-=.003){const d=head(x,y,z-.003,war,hairC,look)[0];if(d<0){let lo=z-.003,hi=z;for(let i=0;i<10;i++){const mz=(lo+hi)/2;if(head(x,y,mz,war,hairC,look)[0]<0)lo=mz;else hi=mz}z=(lo+hi)/2;break}prev=d}
+    const lk=y>.078?bareLook:look;let z=.2,prev=head(x,y,z,war,hairC,lk)[0];for(;z>-.05;z-=.003){const d=head(x,y,z-.003,war,hairC,lk)[0];if(d<0){let lo=z-.003,hi=z;for(let i=0;i<10;i++){const mz=(lo+hi)/2;if(head(x,y,mz,war,hairC,lk)[0]<0)lo=mz;else hi=mz}z=(lo+hi)/2;break}prev=d}
     fz.set(k,z);return z};
   return {pos:new Float32Array(pos),...all_,col,look,faceZ,index:nAll>65535?new Uint32Array(tri):new Uint16Array(tri),count:tri.length,verts:nAll,restPose:film?film.hands(P):P,parts:names,costume};
 }
