@@ -1,0 +1,689 @@
+// Kosika holograms: machines and mathematics drawn in points of light.
+//
+// A hologram here is worked out, not painted. A scene is a list of parts, and
+// every speed, share and curve on the page comes from a formula in this file:
+// the gears turn at the speeds their teeth give them, the reactor's lines of
+// field wind at the rate its safety factor says, and the circles of the Hopf
+// picture are the true circles. The browser only draws the points and keeps
+// the clock.
+//
+//   import "std/hologram_lab.kos"
+//
+//   hl_page(hl_for("a gearbox"), "")       a page that opens offline
+//   hl_problems(scene)                     what is wrong with a scene, in words
+//   hl_fragment(scene, "id")               the picture alone, for another page
+//
+// Three scenes are ready: hl_gearbox(), hl_reactor(), hl_hopf(). hl_kinds()
+// lists the parts a new one can be made of. Every part turns about the same
+// long axis, x, so a machine can be pulled apart along it.
+//
+// Colour says what a thing is, never whether something is wrong:
+//   cyan     the structure
+//   orange   where the energy is
+//   blue     what flows
+// A fault is always told in words, by the page that shows the picture.
+//
+// std/hologram.kos makes single spheres of points; this file makes whole
+// machines with their numbers. Every name starts with hl_ or Hl.
+// Angles are in degrees.
+
+export [HlPart, HlView, HlRow, HlShare, HlScene, HlStage, hl_part, hl_orbit, hl_flow, hl_glow, hl_named, hl_kinds, hl_view, hl_row, hl_share, hl_stage, hl_mesh_gap, hl_planet_turn, hl_gearbox, hl_safety, hl_reactor, hl_linking, hl_fibre, hl_hopf, hl_station, hl_for, hl_problems, hl_json, hl_player, hl_fragment, hl_page]
+
+// kind    one of hl_kinds()
+// at      where it sits on the long axis
+// r inner depth n   its size, and how many (teeth, lines, dots)
+// deg rpm           where it starts and how fast it turns
+// orbit ...         a part carried round the axis, as a planet gear is
+// flow              how many times a second light runs along its lines
+// level             0 to 1 lights that much of it; -1 lights all of it
+// v                 numbers only its kind understands
+record HlPart { kind: Text name: Text hue: Text hue2: Text at: Number r: Number inner: Number depth: Number n: Number deg: Number rpm: Number orbit: Number orbit_deg: Number orbit_rpm: Number flow: Number level: Number glow: Number v: Number[] }
+record HlView { far: Number zoom: Number yaw: Number pitch: Number roll: Number sway: Number shift: Number fit: Number dot: Number }
+record HlRow { label: Text value: Text }
+record HlShare { label: Text share: Number value: Text }
+// slow: how many times slower than life the picture runs.
+record HlScene { key: Text title: Text sub: Text core: Text about: Text parts: HlPart[] view: HlView slow: Number lap: Number rows: HlRow[] check: Text shares: HlShare[] sums: Text[] wave: Number[] wave_name: Text pace: Text }
+
+fn hl_part(kind: Text, hue: Text, hue2: Text, at: Number, r: Number, inner: Number, depth: Number, n: Number, rpm: Number, v: Number[]) -> HlPart {
+  return {kind: kind, name: "", hue: hue, hue2: hue2, at: at, r: r, inner: inner, depth: depth, n: n, deg: 0, rpm: rpm, orbit: 0, orbit_deg: 0, orbit_rpm: 0, flow: 0, level: 0 - 1, glow: 1, v: v}
+}
+fn hl_orbit(p: HlPart, orbit: Number, orbit_deg: Number, orbit_rpm: Number, deg: Number) -> HlPart {
+  return {kind: p.kind, name: p.name, hue: p.hue, hue2: p.hue2, at: p.at, r: p.r, inner: p.inner, depth: p.depth, n: p.n, deg: deg, rpm: p.rpm, orbit: orbit, orbit_deg: orbit_deg, orbit_rpm: orbit_rpm, flow: p.flow, level: p.level, glow: p.glow, v: p.v}
+}
+fn hl_flow(p: HlPart, flow: Number) -> HlPart {
+  return {kind: p.kind, name: p.name, hue: p.hue, hue2: p.hue2, at: p.at, r: p.r, inner: p.inner, depth: p.depth, n: p.n, deg: p.deg, rpm: p.rpm, orbit: p.orbit, orbit_deg: p.orbit_deg, orbit_rpm: p.orbit_rpm, flow: flow, level: p.level, glow: p.glow, v: p.v}
+}
+fn hl_glow(p: HlPart, glow: Number) -> HlPart {
+  return {kind: p.kind, name: p.name, hue: p.hue, hue2: p.hue2, at: p.at, r: p.r, inner: p.inner, depth: p.depth, n: p.n, deg: p.deg, rpm: p.rpm, orbit: p.orbit, orbit_deg: p.orbit_deg, orbit_rpm: p.orbit_rpm, flow: p.flow, level: p.level, glow: glow, v: p.v}
+}
+fn hl_named(p: HlPart, name: Text, level: Number) -> HlPart {
+  return {kind: p.kind, name: name, hue: p.hue, hue2: p.hue2, at: p.at, r: p.r, inner: p.inner, depth: p.depth, n: p.n, deg: p.deg, rpm: p.rpm, orbit: p.orbit, orbit_deg: p.orbit_deg, orbit_rpm: p.orbit_rpm, flow: p.flow, level: level, glow: p.glow, v: p.v}
+}
+fn hl_kinds() -> Text[] { return ["ring", "gear", "coil", "dust", "plasma", "field", "magnet", "loop", "arc", "ticks", "shaft"] }
+
+fn hl_view(far: Number, zoom: Number, yaw: Number, pitch: Number, roll: Number, sway: Number, shift: Number) -> HlView {
+  return {far: far, zoom: zoom, yaw: yaw, pitch: pitch, roll: roll, sway: sway, shift: shift, fit: 1.6, dot: 22}
+}
+fn hl_row(label: Text, value: Text) -> HlRow { return {label: label, value: value} }
+fn hl_share(label: Text, share: Number, value: Text) -> HlShare { return {label: label, share: share, value: value} }
+fn hl_pi() -> Number { return 3.141592653589793 }
+
+// ------------------------------------------------------------ a planet gearbox
+
+// One stage: a sun gear drives planets inside a ring that stands still, and
+// the frame that carries the planets is the way out. Its speed follows from
+// the teeth alone: sun speed * sun / (sun + ring).
+record HlStage { sun: Number planet: Number ring: Number planets: Number module: Number ratio: Number fast: Number slow: Number mesh: Number }
+
+fn hl_stage(sun: Number, ring: Number, planets: Number, module: Number, fast: Number) -> HlStage {
+  let ratio = 1 + ring / sun
+  let slow = fast / ratio
+  return {sun: sun, planet: (ring - sun) / 2, ring: ring, planets: planets, module: module, ratio: ratio, fast: fast, slow: slow, mesh: ring * slow / 60}
+}
+// how fast a planet turns, seen from outside
+fn hl_planet_speed(s: HlStage) -> Number { return s.slow + s.sun * (s.slow - s.fast) / s.planet }
+// how a planet must stand, carried to angle a, for its gap to meet the sun's tooth
+fn hl_planet_turn(s: HlStage, a: Number) -> Number { return a + 180 + (s.sun * a - 180) / s.planet }
+// how the ring must stand for the planet at angle a, within one ring tooth
+fn hl_ring_turn(s: HlStage, a: Number) -> Number {
+  let turn = a - (s.planet * (a - hl_planet_turn(s, a)) + 180) / s.ring
+  let tooth = 360 / s.ring
+  return turn - tooth * (turn / tooth).floor()
+}
+// the planets of a stage fit only if they all ask the ring to stand the same
+// way. This is how far they disagree, as a part of one tooth (0 is a fit).
+fn hl_mesh_gap(s: HlStage) -> Number {
+  let tooth = 360 / s.ring
+  let first = hl_ring_turn(s, 0)
+  let off = for i in 1 until s.planets {
+    let d = (hl_ring_turn(s, i * 360 / s.planets) - first).abs() / tooth
+    d.min((1 - d).abs())
+  }
+  return off.max().or(default: 0)
+}
+
+fn hl_stage_parts(s: HlStage, at: Number, scale: Number) -> HlPart[] {
+  let m = s.module * scale
+  let wide = m * 10
+  let rs = m * s.sun / 2
+  let rp = m * s.planet / 2
+  let rr = m * s.ring / 2
+  let sun = hl_part("gear", "orange", "cyan", at, rs, rs * 0.38, wide * 1.15, s.sun, s.fast, [m, 1])
+  let planets = for i in 0 until s.planets {
+    let a = i * 360 / s.planets
+    hl_orbit(hl_part("gear", "cyan", "white", at, rp, rp * 0.34, wide, s.planet, hl_planet_speed(s), [m, 1]), rs + rp, a, s.slow, hl_planet_turn(s, a))
+  }
+  let ring = hl_orbit(hl_part("gear", "cyan", "blue", at, rr, rr * 1.2, wide * 1.1, s.ring, 0, [m, 0 - 1]), 0, 0, 0, hl_ring_turn(s, 0))
+  let frame = hl_part("ring", "teal", "orange", at + wide * 1.5 + 0.14, (rs + rp) * 1.24, (rs + rp) * 0.72, wide * 0.3, 260, s.slow, [])
+  let bearing = hl_part("coil", "orange", "white", at + wide * 2.1 + 0.3, (rs + rp) * 0.62, m * 2.6, m * 5, 30, s.slow, [])
+  return [sun, ring, frame, bearing].concat(planets)
+}
+
+// A motor and three stages, pulled apart along the shaft. The gears are drawn
+// to one scale, so the picture shows why the slow end must be the big one.
+fn hl_gearbox() -> HlScene {
+  let watts = 1500
+  let first = hl_stage(20, 70, 3, 1, 3000)
+  let second = hl_stage(20, 70, 3, 1.5, first.slow)
+  let third = hl_stage(20, 70, 3, 2.5, second.slow)
+  let ratio = first.ratio * second.ratio * third.ratio
+  let kept = 0.98 * 0.98 * 0.98
+  let torque = watts / (2 * hl_pi() * first.fast / 60)
+  let out = torque * ratio * kept
+  let motor = [
+    hl_part("coil", "orange", "white", 0 - 4.5, 0.74, 0.2, 0.95, 54, 0, []),
+    hl_part("coil", "orange", "cyan", 0 - 4.5, 0.46, 0.09, 0.8, 36, 3000, []),
+    hl_part("ring", "cyan", "blue", 0 - 5.2, 1.08, 0.72, 0.16, 300, 0, []),
+    hl_part("ring", "cyan", "white", 0 - 3.8, 1.08, 0.8, 0.16, 300, 0, []),
+    hl_glow(hl_part("dust", "orange", "white", 0 - 4.5, 0.42, 0.1, 1.2, 3000, 3000, []), 0.7)
+  ]
+  let shafts = [
+    hl_part("shaft", "blue", "white", 0 - 3.1, 0.1, 0, 1.5, 90, 3000, []),
+    hl_part("shaft", "blue", "white", 0 - 1.15, 0.14, 0, 1.2, 80, first.slow, []),
+    hl_part("shaft", "blue", "white", 1.2, 0.2, 0, 1.4, 90, second.slow, []),
+    hl_part("shaft", "blue", "white", 4.3, 0.34, 0, 1.6, 110, third.slow, []),
+    hl_part("ring", "cyan", "orange", 5.2, 1.3, 0.4, 0.3, 380, third.slow, []),
+    hl_part("ticks", "teal", "white", 5.7, 1.75, 1.55, 0, 120, 0, [])
+  ]
+  let parts = motor.concat(shafts).concat(hl_stage_parts(first, 0 - 2.2, 0.02)).concat(hl_stage_parts(second, 0 - 0.3, 0.02)).concat(hl_stage_parts(third, 2.3, 0.02))
+  let wave = for i in 0 until 180 {
+    let t = i / 180 * 0.05 * 360
+    0.3 * (first.mesh * t).sin() + (second.mesh * t).sin() * 0.35 + (third.mesh * t).sin() * 0.35
+  }
+  return {
+    key: "gearbox", title: "GEAR REDUCTION", sub: "MOTOR AND THREE PLANET STAGES, PULLED APART", core: "OUTPUT SHAFT",
+    about: "A motor at 3000 turns a minute drives three planet gear stages. Every gear turns at the speed its teeth give it.",
+    parts: parts, view: hl_view(13, 2.55, 38, 12, 24, 7, 0.13), slow: 100, lap: 24,
+    rows: [
+      hl_row("SPEED IN", first.fast.to_text() + " RPM"),
+      hl_row("SPEED OUT", third.slow.to_fixed(1) + " RPM"),
+      hl_row("TORQUE IN", torque.to_fixed(2) + " NM"),
+      hl_row("TORQUE OUT", out.to_fixed(0) + " NM"),
+      hl_row("RATIO", ratio.to_fixed(1) + " : 1")
+    ],
+    check: "SPEED_LEFT_AFTER_EACH_STAGE",
+    shares: [
+      hl_share("MOTOR", 1, first.fast.to_text() + " RPM"),
+      hl_share("STAGE 1", first.slow / first.fast, first.slow.to_fixed(1) + " RPM"),
+      hl_share("STAGE 2", second.slow / first.fast, second.slow.to_fixed(1) + " RPM"),
+      hl_share("STAGE 3", third.slow / first.fast, third.slow.to_fixed(1) + " RPM")
+    ],
+    sums: [
+      "TEETH: SUN 20, PLANET 25, RING 70",
+      "RATIO = 1 + 70 / 20 = " + first.ratio.to_text() + " IN EACH STAGE",
+      "PLANETS FIT: (20 + 70) / 3 = " + ((first.sun + first.ring) / first.planets).to_text(),
+      "ASSUMED: 1.5 KW MOTOR, 98% KEPT PER STAGE"
+    ],
+    wave: wave, wave_name: "TEETH MEETING: " + first.mesh.to_fixed(0) + ", " + second.mesh.to_fixed(0) + " AND " + third.mesh.to_fixed(0) + " A SECOND",
+    pace: "SHOWN 100 TIMES SLOWER THAN LIFE"
+  }
+}
+
+// ----------------------------------------------------------- a fusion reactor
+
+// The safety factor near the edge of a plasma with a D-shaped cross-section:
+// how many times a line of field goes the long way round for each time it goes
+// the short way. Below about 2 the plasma is not stable.
+// big, small: the two radii in metres; field in tesla; current in megaamperes
+fn hl_safety(big: Number, small: Number, field: Number, current: Number, tall: Number, lean: Number) -> Number {
+  let e = small / big
+  let round_ = 5 * small * small * field / (big * current)
+  let shape = (1 + tall * tall * (1 + 2 * lean * lean - 1.2 * lean * lean * lean)) / 2
+  return round_ * shape * (1.17 - 0.65 * e) / ((1 - e * e) * (1 - e * e))
+}
+
+// A tokamak with the published design numbers of ITER. The shape is drawn from
+// those numbers; it is a diagram of the physics, not of the building.
+fn hl_reactor() -> HlScene {
+  let big = 6.2
+  let small = 2
+  let field = 5.3
+  let current = 15
+  let q = hl_safety(big, small, field, current, 1.7, 0.33)
+  // masses in atomic units: deuterium, tritium, helium 4, neutron
+  let before = 2.01410178 + 3.01604928
+  let after = 4.00260325 + 1.00866492
+  let mev = (before - after) * 931.49410
+  let watts = 500000000
+  let rate = watts / (mev * 0.0000000000001602176634)
+  let milligrams = rate * before * 0.00000000000000000000000166053907 * 1000
+  let to_neutron = 4.00260325 / after
+  let heating = 50000000
+  let alpha = watts * (1 - to_neutron)
+  let megahertz = 1.602176634 * field / (2 * hl_pi() * 2.01355321 * 1.66053907) * 100
+  let limit = current / (hl_pi() * small * small)
+  let s = 0.3
+  let r = big * s
+  let a = small * s
+  let v = [1.7, 0.33]
+  let parts = [
+    hl_flow(hl_glow(hl_part("plasma", "orange", "cyan", 0, r, a * 0.94, 0, 34000, 2, v), 1.5), 0),
+    hl_flow(hl_glow(hl_part("field", "blue", "cyan", 0, r, a, 0, 14, 0, [1.7, 0.33, q, 900]), 0.75), 0.09),
+    hl_part("magnet", "cyan", "white", 0, r * 1.03, a * 1.75, 0.2, 18, 0, [1.55, 0.3, 260]),
+    hl_part("coil", "orange", "white", 0 - 3.3, 0.42, 0.13, 0.7, 40, 0, []),
+    hl_part("coil", "orange", "white", 0 - 4.1, 0.42, 0.13, 0.7, 40, 0, []),
+    hl_part("coil", "orange", "white", 0 - 4.9, 0.42, 0.13, 0.7, 40, 0, []),
+    hl_part("shaft", "blue", "white", 0 - 3.2, 0.16, 0, 5, 260, 0, []),
+    hl_part("ring", "cyan", "orange", 0 - 2.5, 2.1, 1.55, 0.2, 620, 0.5, []),
+    hl_part("ring", "cyan", "blue", 2.6, 2.6, 1.9, 0.24, 760, 0 - 0.4, []),
+    hl_part("coil", "teal", "white", 2.1, 3.1, 0.07, 0.14, 150, 0, []),
+    hl_part("coil", "teal", "white", 0 - 1.9, 3.1, 0.07, 0.14, 150, 0, []),
+    hl_part("ring", "teal", "orange", 3.6, 1.7, 0.5, 0.18, 460, 0.8, []),
+    hl_part("coil", "orange", "cyan", 4.3, 0.9, 0.1, 0.24, 60, 1.2, []),
+    hl_part("ticks", "teal", "white", 3.1, 3.3, 3.1, 0, 180, 0 - 0.4, [])
+  ]
+  let wave = for i in 0 until 180 {
+    let turn = i / 180 * 9 * 360
+    let e = small / big
+    let strength = 1 / (1 + e * (turn / q).cos())
+    (strength - 0.72) * 1.3
+  }
+  return {
+    key: "reactor", title: "FUSION REACTOR", sub: "A TOKAMAK WITH ITER'S DESIGN NUMBERS, PULLED APART", core: "REACTOR CORE",
+    about: "Hot plasma, in orange, held by lines of magnetic field, in blue, inside eighteen magnets.",
+    parts: parts, view: hl_view(13, 2.55, 48, 14, 20, 8, 0.15), slow: 1, lap: 28,
+    rows: [
+      hl_row("FUSION POWER", "500 MW"),
+      hl_row("FIELD", field.to_text() + " T"),
+      hl_row("CURRENT", current.to_text() + " MA"),
+      hl_row("SAFETY FACTOR", q.to_fixed(2)),
+      hl_row("FUEL BURNT", milligrams.to_fixed(2) + " MG/S")
+    ],
+    check: "ENERGY_SHARES",
+    shares: [
+      hl_share("TO THE WALLS", to_neutron, (watts * to_neutron / 1000000).to_fixed(0) + " MW"),
+      hl_share("TO THE PLASMA", 1 - to_neutron, (alpha / 1000000).to_fixed(0) + " MW"),
+      hl_share("SELF-HEATING", alpha / (alpha + heating), ((alpha + heating) / 1000000).to_fixed(0) + " MW IN ALL"),
+      hl_share("MASS TO ENERGY", (before - after) / before, mev.to_fixed(2) + " MEV")
+    ],
+    sums: [
+      "D + T = HE4 + N + " + mev.to_fixed(2) + " MEV",
+      "FUSIONS A SECOND = 500 MW / " + mev.to_fixed(2) + " MEV = " + (rate / 100000000000000000000).to_fixed(2) + " E20",
+      "DENSITY LIMIT = I / (PI A^2) = " + limit.to_fixed(2) + " E20 PER M3",
+      "DEUTERIUM CIRCLES " + megahertz.to_fixed(1) + " MILLION TIMES A SECOND"
+    ],
+    wave: wave, wave_name: "FIELD STRENGTH ALONG ONE LINE",
+    pace: "PLASMA TO SCALE, SPEEDS CHOSEN TO BE SEEN"
+  }
+}
+
+// ------------------------------------------------------------ the Hopf circles
+
+// One circle of the Hopf picture. It lies on the torus whose tube has radius r
+// and whose middle has radius sqrt(1 + r*r), turned by a. Nine numbers: the
+// middle of the circle, then its two arms.
+fn hl_fibre(r: Number, a: Number) -> Number[] {
+  let big = (1 + r * r).sqrt()
+  return [0, r * a.cos(), r * a.sin(), 0, big * a.cos(), big * a.sin(), 0 - r, 0 - a.sin(), a.cos()]
+}
+
+// How many times two closed curves are linked, by the integral Gauss found,
+// added up over steps by steps pieces.
+fn hl_linking(a: Number[], b: Number[], steps: Number) -> Number {
+  var sum = 0
+  let turn = 2 * hl_pi() / steps
+  let cosine = for i in 0 until steps { (i * 360 / steps).cos() }
+  let sine = for i in 0 until steps { (i * 360 / steps).sin() }
+  for i in 0 until steps {
+    let c = cosine[i]
+    let s = sine[i]
+    let px = a[0] + c * a[3] + s * a[6]
+    let py = a[1] + c * a[4] + s * a[7]
+    let pz = a[2] + c * a[5] + s * a[8]
+    let ux = c * a[6] - s * a[3]
+    let uy = c * a[7] - s * a[4]
+    let uz = c * a[8] - s * a[5]
+    for j in 0 until steps {
+      let k = cosine[j]
+      let l = sine[j]
+      let dx = px - b[0] - k * b[3] - l * b[6]
+      let dy = py - b[1] - k * b[4] - l * b[7]
+      let dz = pz - b[2] - k * b[5] - l * b[8]
+      let wx = k * b[6] - l * b[3]
+      let wy = k * b[7] - l * b[4]
+      let wz = k * b[8] - l * b[5]
+      let d2 = dx * dx + dy * dy + dz * dz
+      sum = sum + (dx * (uy * wz - uz * wy) + dy * (uz * wx - ux * wz) + dz * (ux * wy - uy * wx)) / (d2 * d2.sqrt())
+    }
+  }
+  return sum * turn * turn / (4 * hl_pi())
+}
+
+fn hl_shell(hue: Text, hue2: Text, r: Number, n: Number, dots: Number, scale: Number, rpm: Number, flow: Number) -> HlPart {
+  var v: Number[] = []
+  for i in 0 until n {
+    let circle = for x in hl_fibre(r, i * 360 / n) { x * scale }
+    v = v.concat(circle)
+  }
+  return hl_flow(hl_part("loop", hue, hue2, 0, 0, 0, 0, dots, rpm, v), flow)
+}
+
+fn hl_hopf() -> HlScene {
+  let radii = [0.3, 0.75, 1.35, 2.2]
+  let link = hl_linking(hl_fibre(0.75, 0), hl_fibre(0.75, 90), 40)
+  let far = hl_linking(hl_fibre(0.3, 0), hl_fibre(1.35, 200), 40)
+  let share = for r in radii { r * r / (1 + r * r) }
+  let parts = [
+    hl_shell("orange", "white", 0.3, 18, 230, 0.95, 5, 0.16),
+    hl_shell("cyan", "blue", 0.75, 26, 380, 0.95, 3, 0.12),
+    hl_shell("blue", "cyan", 1.35, 34, 620, 0.95, 2, 0.09),
+    hl_glow(hl_shell("blue", "teal", 2.2, 40, 520, 0.95, 1, 0.07), 0.5),
+    hl_part("coil", "orange", "orange", 0, 0.95, 0.035, 0.07, 90, 0, []),
+    hl_flow(hl_part("shaft", "orange", "orange", 0, 0.02, 0, 9, 260, 0, []), 0.12),
+    hl_part("ticks", "teal", "white", 0, 5, 4.7, 0, 240, 0.4, [])
+  ]
+  return {
+    key: "hopf", title: "HOPF CIRCLES", sub: "A SPHERE IN FOUR DIMENSIONS, SEEN IN THREE", core: "LINKING NUMBER",
+    about: "Every circle is one point of an ordinary sphere. Any two of them are linked exactly once, however far apart they lie.",
+    parts: parts, view: hl_view(13, 2.4, 52, 18, 20, 14, 0.12), slow: 1, lap: 30,
+    rows: [
+      hl_row("SAME TORUS", link.to_fixed(4)),
+      hl_row("INNER TO OUTER", far.to_fixed(4)),
+      hl_row("CIRCLES DRAWN", (18 + 26 + 34 + 40).to_text()),
+      hl_row("EXACT ANSWER", "1")
+    ],
+    check: "PART_OF_THE_4D_SPHERE_INSIDE_EACH_TORUS",
+    shares: for i in 0 until 4 { hl_share("TORUS " + (i + 1).to_text(), share[i], "R = " + radii[i].to_text()) },
+    sums: [
+      "TUBE R, MIDDLE SQRT(1 + R^2): EVERY CIRCLE FITS",
+      "INSIDE = R^2 / (1 + R^2)",
+      "LINKING BY GAUSS'S INTEGRAL, 1600 PIECES",
+      "THE STRAIGHT LINE IS A CIRCLE THROUGH INFINITY"
+    ],
+    wave: [], wave_name: "",
+    pace: "CURVES EXACT, SPEEDS CHOSEN TO BE SEEN"
+  }
+}
+
+// --------------------------------------------------------- MayaOS's own machine
+
+// The machine on MayaOS's desktop. It is a picture, not a plan of anything,
+// except for its two arcs: the page lights "memory" and "disk" by the
+// computer's own readings, and leaves them dark while it has none.
+fn hl_station() -> HlScene {
+  let parts = [
+    hl_glow(hl_part("dust", "orange", "cyan", 0, 0.82, 0.25, 1.15, 9000, 1.5, []), 1.2),
+    hl_part("coil", "orange", "white", 0, 0.98, 0.1, 0.9, 64, 1.5, []),
+    hl_flow(hl_shell("blue", "cyan", 0.55, 12, 240, 0.62, 2, 0.12), 0.12),
+    hl_part("shaft", "blue", "white", 0, 0.09, 0, 9.6, 420, 3, []),
+    hl_part("ring", "cyan", "orange", 0 - 1.35, 1.5, 0.95, 0.2, 440, 0 - 1, []),
+    hl_part("gear", "cyan", "white", 0 - 1.9, 1.1, 0.45, 0.2, 44, 2, [0.05, 1]),
+    hl_part("ring", "cyan", "blue", 0 - 2.6, 2.05, 1.5, 0.2, 600, 0.7, []),
+    hl_named(hl_part("arc", "cyan", "white", 0 - 2.9, 2.5, 2.24, 0, 320, 0, [120, 300]), "memory", 0),
+    hl_part("coil", "teal", "white", 0 - 3.5, 1.5, 0.08, 0.16, 90, 1, []),
+    hl_part("coil", "orange", "cyan", 0 - 4.1, 0.5, 0.12, 0.5, 40, 3, []),
+    hl_part("ring", "cyan", "orange", 1.35, 1.6, 1, 0.2, 460, 1, []),
+    hl_part("gear", "cyan", "white", 1.95, 1.3, 0.5, 0.22, 52, 0 - 1.6, [0.05, 1]),
+    hl_part("ring", "cyan", "blue", 2.7, 2.2, 1.55, 0.22, 640, 0 - 0.6, []),
+    hl_named(hl_part("arc", "blue", "white", 3, 2.7, 2.42, 0, 340, 0, [120, 300]), "disk", 0),
+    hl_part("ticks", "teal", "white", 3.1, 3.1, 2.9, 0, 160, 0.4, []),
+    hl_part("coil", "teal", "white", 3.7, 1.7, 0.08, 0.16, 100, 0 - 1, []),
+    hl_part("coil", "orange", "cyan", 4.3, 0.6, 0.14, 0.5, 44, 3, [])
+  ]
+  return {
+    key: "station", title: "MAYAOS", sub: "", core: "", about: "", parts: parts,
+    view: hl_view(13, 2.5, 46, 14, 22, 8, 0), slow: 1, lap: 40,
+    rows: [], check: "", shares: [], sums: [], wave: [], wave_name: "", pace: ""
+  }
+}
+
+// the scene a plain ask means
+fn hl_for(ask: Text) -> HlScene {
+  let t = ask.lower()
+  if t.contains("hopf") or t.contains("math") or t.contains("dimension") or t.contains("topolog") or t.contains("circle") { return hl_hopf() }
+  if t.contains("gear") or t.contains("motor") or t.contains("engine") or t.contains("mechanic") or t.contains("torque") { return hl_gearbox() }
+  return hl_reactor()
+}
+
+fn hl_problems(s: HlScene) -> Text[] {
+  let kinds = hl_kinds()
+  let hues = ["cyan", "orange", "blue", "white", "teal"]
+  var bad: Text[] = []
+  if s.parts.length() == 0 { bad = bad.append("the scene has no parts") }
+  if s.slow <= 0 or s.lap <= 0 { bad = bad.append("the scene's clock must run forward") }
+  for p in s.parts {
+    if not kinds.contains(p.kind) { bad = bad.append("there is no part called " + p.kind) }
+    if not hues.contains(p.hue) or not hues.contains(p.hue2) { bad = bad.append("a " + p.kind + " has a colour that is not known") }
+    if p.n < 1 { bad = bad.append("a " + p.kind + " has nothing to draw") }
+  }
+  for x in s.shares {
+    if x.share < 0 or x.share > 1 { bad = bad.append(x.label + " is not a share between 0 and 1") }
+  }
+  return bad
+}
+
+// --------------------------------------------------------------------- the page
+
+fn hl_esc(t: Text) -> Text { return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;") }
+fn hl_n(x: Number) -> Text { return ((x * 10000).round() / 10000).to_text() }
+fn hl_part_json(p: HlPart) -> Text {
+  let words = "{\"kind\":\"" + p.kind + "\",\"name\":\"" + p.name + "\",\"hue\":\"" + p.hue + "\",\"hue2\":\"" + p.hue2 + "\""
+  let size = ",\"at\":" + hl_n(p.at) + ",\"r\":" + hl_n(p.r) + ",\"inner\":" + hl_n(p.inner) + ",\"depth\":" + hl_n(p.depth) + ",\"n\":" + hl_n(p.n)
+  let turn = ",\"deg\":" + hl_n(p.deg) + ",\"rpm\":" + hl_n(p.rpm) + ",\"orbit\":" + hl_n(p.orbit) + ",\"orbit_deg\":" + hl_n(p.orbit_deg) + ",\"orbit_rpm\":" + hl_n(p.orbit_rpm)
+  return words + size + turn + ",\"flow\":" + hl_n(p.flow) + ",\"level\":" + hl_n(p.level) + ",\"glow\":" + hl_n(p.glow) + ",\"v\":[" + (for x in p.v { ((x * 1000).round() / 1000).to_text() }).join(",") + "]}"
+}
+fn hl_json(s: HlScene) -> Text {
+  let c = s.view
+  let view = "{\"far\":" + hl_n(c.far) + ",\"zoom\":" + hl_n(c.zoom) + ",\"yaw\":" + hl_n(c.yaw) + ",\"pitch\":" + hl_n(c.pitch) + ",\"roll\":" + hl_n(c.roll) + ",\"sway\":" + hl_n(c.sway) + ",\"shift\":" + hl_n(c.shift) + ",\"fit\":" + hl_n(c.fit) + ",\"dot\":" + hl_n(c.dot) + "}"
+  return "{\"slow\":" + hl_n(s.slow) + ",\"lap\":" + hl_n(s.lap) + ",\"view\":" + view + ",\"parts\":[" + (for p in s.parts { hl_part_json(p) }).join(",") + "]}"
+}
+
+// The painter: WebGL points whose light adds up. It stands still for a reader
+// who asked for less motion, and stops while the page is out of sight.
+fn hl_player() -> Text {
+  return [
+    "window.KosikaHologram=function(cv,scene,opt){",
+    "opt=opt||{};",
+    "const gl=cv.getContext('webgl',{antialias:false,alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:!!opt.keep});",
+    "if(!gl)return null;",
+    "const TAU=Math.PI*2,HUE={cyan:[.36,.86,.88],orange:[1,.42,.12],blue:[.2,.48,1],white:[.86,.97,1],teal:[.16,.52,.55]};",
+    "const calm=matchMedia('(prefers-reduced-motion: reduce)');",
+    "let seed=7;",
+    "function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}",
+    "function part(p){",
+    "const out=[],a=HUE[p.hue]||HUE.cyan,b=HUE[p.hue2]||a;",
+    "function dot(x,y,z,l,size,mix,s){const w=mix>1?HUE.white:null,m=w?1:mix;out.push(x,y,z,a[0]+((w||b)[0]-a[0])*m,a[1]+((w||b)[1]-a[1])*m,a[2]+((w||b)[2]-a[2])*m,size,l,s)}",
+    "function polar(r,t,x,l,size,mix,s){dot(x,r*Math.cos(t),r*Math.sin(t),l,size,mix,s)}",
+    "const v=p.v,make={",
+    "ring(){",
+    "const wide=p.r-p.inner,rows=Math.max(3,Math.round(5+wide*7));",
+    "for(let j=0;j<=rows;j++){const r=p.inner+wide*j/rows,edge=j===0||j===rows,n=Math.round(p.n*(edge?1.5:.7+rnd()*.5)),cut=3+Math.floor(rnd()*9),keep=edge?1:.35+rnd()*.6,ph=rnd()*TAU,x=(rnd()<.5?-1:1)*p.depth/2;",
+    "for(let i=0;i<n;i++){const t=i/n*TAU,on=((t+ph)/TAU*cut%1)<keep;if(!on)continue;polar(r,t,x,edge?.7:.26+rnd()*.4,edge?1.15:.9,rnd()<.05?2:rnd()<.12?1:0,i/n);if(edge)polar(r,t,-x,.55,1,0,i/n)}}",
+    "const w=Math.round(p.n/3);",
+    "for(let i=0;i<w;i++){const t=i/w*TAU,big=i%12===0;for(let k=0;k<5;k++)polar(p.r,t,p.depth*(k/4-.5),.42,.9,0,i/w);if(big){for(let k=0;k<10;k++)polar(p.r+wide*.16*k/9,t,0,.8,1.1,2,i/w);for(let k=0;k<16;k++)polar((p.r+p.inner)/2+wide*.13*Math.cos(k/16*TAU),t+wide*.13*Math.sin(k/16*TAU)/p.r,p.depth/2,.75,1,1,i/w)}}",
+    "},",
+    "gear(){",
+    "const z=p.n,m=v[0],out_=v[1]>0?1:-1,per=Math.max(8,Math.round(TAU*p.r*170/z)),n=z*per;",
+    "for(let i=0;i<n;i++){const t=i/n*TAU,c=Math.cos(z*t)*2.1,h=Math.max(-1,Math.min(1,c)),r=p.r+out_*m*(h>0?h:h*1.25);",
+    "for(let k=0;k<5;k++)polar(r,t,p.depth*(k/4-.5),k%4===0?1:.42,k%4===0?1.15:.9,h>.98&&rnd()<.25?2:0,i/n)}",
+    "const lo=Math.min(p.inner,p.r-out_*m*1.6),hi=Math.max(p.inner,p.r-out_*m*1.6);",
+    "for(const r of [lo,hi])for(let i=0,e=Math.round(r*330);i<e;i++)for(const x of [-.5,.5])polar(r,i/e*TAU,x*p.depth,.75,1,0,0);",
+    "const holes=Math.max(5,Math.round(z/6)),mid=(lo+hi)/2,hr=Math.min((hi-lo)*.27,mid*Math.PI/holes*.7);",
+    "for(let q=0;q<holes;q++)for(let i=0;i<44;i++){const w=i/44*TAU,t=q/holes*TAU;dot(p.depth/2,mid*Math.cos(t)+hr*Math.cos(w),mid*Math.sin(t)+hr*Math.sin(w),.9,1.05,1,0)}",
+    "for(let i=0,e=Math.round((hi*hi-lo*lo)*900);i<e;i++)polar(Math.sqrt(lo*lo+rnd()*(hi*hi-lo*lo)),rnd()*TAU,(rnd()<.5?-1:1)*p.depth/2,.26,.85,0,0)",
+    "},",
+    "coil(){",
+    "const w=p.inner,n=Math.round(p.n*(18+120*w));",
+    "for(let i=0;i<n;i++){const t=i/n*TAU,q=t*p.n,j=1+(rnd()-.5)*.1;polar(p.r+w*Math.cos(q)*j,t,p.depth/2*Math.sin(q)*j,.42+.5*Math.max(0,Math.cos(q)),1.05,rnd()<.06?2:rnd()<.16?1:0,i/n)}",
+    "},",
+    "dust(){",
+    "for(let i=0;i<p.n;i++){const u=rnd()*2-1,t=rnd()*TAU,k=Math.sqrt(1-u*u),f=.5+.5*Math.sin(t*5+u*9)*Math.cos(u*7-t*2),r=p.r*(p.inner+(1-p.inner)*Math.pow(rnd(),.45))*(.84+.16*f);dot(u*r*p.depth,k*r*Math.cos(t),k*r*Math.sin(t),.2+.7*f*f,.95,rnd()<.03?2:f<.35?1:0,rnd())}",
+    "},",
+    "plasma(){",
+    "for(let i=0;i<p.n;i++){const g=Math.pow(rnd(),.75),q=rnd()*TAU,t=rnd()*TAU,f=.5+.5*Math.sin(3*q-t+g*5),r=p.r+p.inner*g*Math.cos(q+v[1]*Math.sin(q));polar(r,t,v[0]*p.inner*g*Math.sin(q),(.12+.6*f*f)*(1.15-g*.7),1,g<.35&&rnd()<.2?2:g>.8?1:0,rnd())}",
+    "},",
+    "field(){",
+    "const per=v[3];",
+    "for(let l=0;l<p.n;l++)for(let i=0;i<per;i++){const s=i/per,t=s*TAU*v[2]+l/p.n*TAU,q=s*TAU,r=p.r+p.inner*Math.cos(q+v[1]*Math.sin(q));polar(r,t,v[0]*p.inner*Math.sin(q),.5,.95,rnd()<.03?2:l%4===0?1:0,s+l*.37)}",
+    "},",
+    "magnet(){",
+    "const per=v[2];",
+    "for(let l=0;l<p.n;l++)for(let k=0;k<5;k++){const g=1+(k-2)*.035;for(let i=0;i<per;i++){const q=i/per*TAU,t=l/p.n*TAU+(k%2-.5)*p.depth/p.r,r=p.r+p.inner*g*Math.cos(q+v[1]*Math.sin(q));polar(r,t,v[0]*p.inner*g*Math.sin(q),k===0||k===4?.85:.4,1,i%23===0?2:rnd()<.15?1:0,i/per)}}",
+    "},",
+    "loop(){",
+    "for(let l=0;l+8<v.length;l+=9)for(let i=0;i<p.n;i++){const s=i/p.n,c=Math.cos(s*TAU),d=Math.sin(s*TAU);dot(v[l]+c*v[l+3]+d*v[l+6],v[l+1]+c*v[l+4]+d*v[l+7],v[l+2]+c*v[l+5]+d*v[l+8],.55,1,rnd()<.03?2:(l/9)%5===0?1:0,s+l*.071)}",
+    "},",
+    "arc(){",
+    "const n=p.n,from=v[0]/360*TAU,span=v[1]/360*TAU;",
+    "for(let i=0;i<n;i++)for(let k=0;k<6;k++)polar(p.inner+(p.r-p.inner)*k/5,from+span*i/n,0,.95,1.15,k===5&&i%8===0?2:0,i/n)",
+    "},",
+    "ticks(){",
+    "for(let i=0;i<p.n;i++){const t=i/p.n*TAU,big=i%10===0,len=(p.r-p.inner)*(big?1:.45);for(let k=0;k<(big?14:6);k++)polar(p.inner+len*k/(big?13:5),t,0,big?.7:.36,.95,big?2:0,i/p.n)}",
+    "},",
+    "shaft(){",
+    "const n=p.n;",
+    "for(let i=0;i<n;i++){const s=i/n;for(let k=0;k<16;k++)polar(p.r,k/16*TAU+s*3,p.depth*(s-.5),k%8===0?.8:.26,.95,k%8===0?1:0,s)}",
+    "}};",
+    "if(make[p.kind])make[p.kind]();",
+    "const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.STATIC_DRAW);",
+    "return {p,buf,n:out.length/9,level:p.level}",
+    "}",
+    "function shader(kind,text){const s=gl.createShader(kind);gl.shaderSource(s,text);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}",
+    "const pr=gl.createProgram();",
+    "gl.attachShader(pr,shader(gl.VERTEX_SHADER,'attribute vec3 a_p;attribute vec3 a_c;attribute vec3 a_m;uniform mat3 u_cam;uniform vec4 u_spin;uniform vec4 u_at;uniform vec4 u_lens;uniform vec4 u_look;varying vec4 v_c;void main(){vec3 p=vec3(a_p.x+u_at.x,a_p.y*u_spin.x-a_p.z*u_spin.y+u_at.y,a_p.y*u_spin.y+a_p.z*u_spin.x+u_at.z);vec3 e=u_cam*p;float d=u_lens.x-e.z;gl_Position=vec4(e.x*u_lens.y+u_lens.w*d,e.y*u_lens.z,(d-u_lens.x)*.01*d,d);gl_PointSize=clamp(a_m.x*u_look.x/d,1.,14.);float run=u_look.y==0.?0.:pow(fract(a_m.z-u_look.y),10.)*1.5;float on=u_look.z<0.?1.:(a_m.z<=u_look.z?1.25:.13);float fog=clamp(1.25-d/u_lens.x*.62,.16,1.15);v_c=vec4(mix(a_c,vec3(1.),run*.35),min(1.,(a_m.y*on+run)*fog*u_look.w));}'));",
+    "gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec4 v_c;void main(){float r=length(gl_PointCoord-.5);float a=smoothstep(.5,.12,r)*v_c.a;gl_FragColor=vec4(v_c.rgb*a,a*.6);}'));",
+    "gl.linkProgram(pr);gl.useProgram(pr);",
+    "const U={},A={};for(const n of ['cam','spin','at','lens','look'])U[n]=gl.getUniformLocation(pr,'u_'+n);for(const n of ['p','c','m'])A[n]=gl.getAttribLocation(pr,'a_'+n);",
+    "for(const n in A)gl.enableVertexAttribArray(A[n]);",
+    "gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR);",
+    "const parts=scene.parts.map(part),cam=Object.assign({},scene.view);",
+    "let time=opt.time||0,last=0,frame=0,playing=!calm.matches&&!opt.still,drag=null,hidden=false;",
+    "function draw(){",
+    "const box=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));",
+    "if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}",
+    "gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);",
+    "const D=Math.PI/180,y=(cam.yaw+cam.sway*Math.sin(time*TAU/scene.lap))*D,p=cam.pitch*D,r=cam.roll*D,cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p),cr=Math.cos(r),sr=Math.sin(r);",
+    "const a=[cy,0,sy],b=[sp*sy,cp,-sp*cy],c=[-cp*sy,sp,cp*cy];",
+    "const m=[0,1,2].map(i=>[cr*a[i]-sr*b[i],sr*a[i]+cr*b[i],c[i]]);",
+    "gl.uniformMatrix3fv(U.cam,false,[].concat(m[0],m[1],m[2]));",
+    "const side=Math.min(w/h,cam.fit)/cam.fit,f=cam.zoom*side;",
+    "gl.uniform4f(U.lens,cam.far,f*h/w,f,w/h>1.15?cam.shift:0);",
+    "for(const q of parts){const s=q.p,t=time*6/scene.slow,o=(s.orbit_deg+s.orbit_rpm*t)*D,g=(s.deg+s.rpm*t)*D;",
+    "gl.uniform4f(U.spin,Math.cos(g),Math.sin(g),0,0);gl.uniform4f(U.at,s.at,s.orbit*Math.cos(o),s.orbit*Math.sin(o),0);",
+    "gl.uniform4f(U.look,cam.dot*f*h/1000,s.flow?time*s.flow:0,q.level,s.glow);",
+    "gl.bindBuffer(gl.ARRAY_BUFFER,q.buf);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(A.c,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(A.m,3,gl.FLOAT,false,36,24);gl.drawArrays(gl.POINTS,0,q.n)}",
+    "if(opt.each)opt.each(time)",
+    "}",
+    "function tick(now){frame=0;if(!playing||hidden){last=0;return}if(last)time+=Math.min(.1,(now-last)/1000);last=now;draw();frame=requestAnimationFrame(tick)}",
+    "function go(){if(playing&&!hidden&&!frame){last=0;frame=requestAnimationFrame(tick)}else draw()}",
+    "function play(on){playing=on;if(!on&&frame){cancelAnimationFrame(frame);frame=0}go();if(opt.state)opt.state(playing)}",
+    "document.addEventListener('visibilitychange',()=>{hidden=document.hidden;go()});",
+    "calm.addEventListener('change',()=>{if(calm.matches)play(false)});",
+    "new ResizeObserver(()=>draw()).observe(cv);",
+    "if(opt.turn){cv.style.touchAction='pan-y';cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});",
+    "cv.addEventListener('pointermove',e=>{if(!drag)return;cam.yaw+=(e.clientX-drag[0])*.3;cam.pitch=Math.max(-85,Math.min(85,cam.pitch+(e.clientY-drag[1])*.3));drag=[e.clientX,e.clientY];if(!playing)draw()});",
+    "for(const n of ['pointerup','pointercancel'])cv.addEventListener(n,()=>{drag=null});",
+    "cv.addEventListener('keydown',e=>{const k={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,6],ArrowDown:[0,-6]}[e.key];if(!k)return;e.preventDefault();cam.yaw+=k[0];cam.pitch+=k[1];if(!playing)draw()})}",
+    "if(opt.state)opt.state(playing);",
+    "go();",
+    "return {play,playing:()=>playing,at(t){time=t;draw()},level(name,x){for(const q of parts)if(q.p.name===name)q.level=x;if(!playing)draw()},dots:parts.reduce((s,q)=>s+q.n,0)}",
+    "};"
+  ].join("\n")
+}
+
+// The picture alone. The page around it calls
+// KosikaHologram(canvas, window.KosikaScene.<id>, {}) when it is ready.
+fn hl_fragment(s: HlScene, id: Text) -> Text {
+  return "<script>\n" + hl_player() + "\nwindow.KosikaScene=Object.assign(window.KosikaScene||{},{" + id + ":" + hl_json(s) + "});\n</script>"
+}
+
+fn hl_style(font: Text) -> Text {
+  let face = if font == "" { "" } else { "@font-face{font-family:'Share Tech Mono';src:url('" + font + "')}" }
+  return "<style>" + face + [
+    ":root{--ground:#0a1015;--ink:#d3eceb;--soft:#8fb3b4;--cyan:#7fdfe2;--teal:#04302f;--navy:#052a45;--line:#24494c}",
+    "*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--ground)}",
+    "body{color:var(--ink);font:14px/1.45 'Share Tech Mono','Bahnschrift','Cascadia Mono','DejaVu Sans Mono',monospace;letter-spacing:.06em}",
+    ".hl{position:relative;min-height:100vh;min-height:100dvh;overflow:hidden;background:radial-gradient(90% 80% at 60% 45%,#0e1b21 0,#0a1015 60%,#070b0f 100%)}",
+    ".hl:before{content:'';position:absolute;inset:0;background:linear-gradient(rgba(120,190,200,.035) 1px,transparent 1px) 0 0/72px 72px,linear-gradient(90deg,rgba(120,190,200,.035) 1px,transparent 1px) 0 0/72px 72px}",
+    "canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}canvas:active{cursor:grabbing}canvas:focus-visible{outline:1px solid var(--cyan);outline-offset:-4px}",
+    ".sight{position:absolute;left:56%;top:46%;width:min(96vh,70vw);transform:translate(-50%,-50%);fill:none;stroke:#3c6d70;stroke-width:1.5;opacity:.55}.sight .thick{stroke-width:16;opacity:.6}",
+    "h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0;font-weight:400}",
+    "header,.core,.check,.wave,footer,.lap{position:absolute}",
+    "header,.core,.check,.wave,.lap{pointer-events:none}",
+    "header{left:3.2vw;top:4.5vh}header b{display:block;height:2px;width:15vw;margin:0 0 9px 5vw;background:linear-gradient(90deg,transparent,#3e8f90 20%)}header b+b{height:3px;width:16.5vw;margin-left:3.5vw;background:linear-gradient(90deg,transparent,#c8d8cf 20%)}",
+    "header div{background:rgba(4,50,49,.86);padding:16px 22px 13px 5vw;margin-top:14px}",
+    "h1{font-size:clamp(26px,2.9vw,46px);line-height:1.05;letter-spacing:.16em;margin-right:-.16em;color:#d9f4f3}",
+    "header p{font-size:12px;letter-spacing:.1em;color:#9ccfce;margin-top:6px}",
+    ".sums{margin:24px 0 0 5vw}.sums p{color:var(--soft);font-size:12px;line-height:1.9;margin:0}",
+    ".core{left:3.2vw;bottom:15vh}h2{display:inline-block;background:rgba(5,46,78,.9);color:#d6ebfa;font-size:clamp(20px,1.9vw,30px);line-height:1;letter-spacing:.15em;padding:9px 8px 8px 14px}",
+    "dl{margin-top:12px;width:250px}dl div{display:flex;justify-content:space-between;gap:16px;padding:2px 0 2px 2px}dt{color:var(--soft)}dd{color:var(--cyan)}",
+    ".check{right:6vw;bottom:15vh;display:flex;flex-direction:column;gap:14px;align-items:flex-end}",
+    ".plate{background:rgba(4,50,49,.86);padding:12px 18px 12px}h3{font-size:15px;letter-spacing:.1em;color:#b9e2e1}",
+    "ul{list-style:none;display:flex;gap:30px;margin-top:6px}li{display:flex;flex-direction:column;min-width:86px}.of{font-size:30px;line-height:1.15;color:var(--cyan);letter-spacing:.04em}.of i{font-style:normal;font-size:.62em;margin-left:.1em}.what{font-size:11px;color:#a8cfce;letter-spacing:.05em}.raw{font-size:11px;color:#86b0b0;letter-spacing:.05em}",
+    ".blocks{display:flex;gap:4px;order:-1}.blocks div{display:grid;gap:4px}.blocks i{display:block;width:46px;height:8px;background:#4fb3ae;opacity:calc(.09 + .85*var(--on))}",
+    ".wave{left:3.2vw;right:44vw;bottom:4vh}.wave figcaption{font-size:11px;color:var(--soft);margin-bottom:2px}.wave svg{display:block;width:100%;height:5vh}.wave path{stroke:#3f86d6;stroke-width:1.4;fill:none;vector-effect:non-scaling-stroke}",
+    ".lap{right:2vw;top:8vh;display:grid;grid-template-columns:9px 9px;gap:7px}.lap i{width:9px;height:9px;background:#5fc4c4;opacity:.18}.lap .on{opacity:.95}",
+    "footer{right:6vw;bottom:4.6vh;display:flex;align-items:center;gap:16px;color:var(--soft);font-size:11px}",
+    "button{font:inherit;font-size:13px;letter-spacing:.14em;color:#d9f4f3;background:rgba(4,50,49,.9);border:1px solid #3e8f90;padding:8px 16px;cursor:pointer;min-width:92px}button:hover{background:#0a4a49}button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}",
+    ".none{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%)}",
+    "@media(max-width:1000px),(max-height:620px){.hl{overflow:visible;padding:0 18px 24px}.sight{display:none}canvas{position:relative;display:block;height:58vh;margin:0 -18px;width:calc(100% + 36px)}canvas[hidden]{display:none}.none{position:static;transform:none;padding:20px 0}header,.core,.check,.wave,footer{position:static;margin-top:22px}header b{display:none}header div{padding:14px 16px}.sums{margin-left:0}dl{width:auto}.check{align-items:stretch}ul{flex-wrap:wrap;gap:14px 26px}.lap{right:14px;top:14px}.wave svg{height:46px}footer{flex-wrap:wrap}.blocks{order:0}}",
+    "@media(max-width:560px){h1{font-size:23px;letter-spacing:.1em}h3{font-size:12px;letter-spacing:.02em;overflow-wrap:anywhere}}",
+    "[hidden]{display:none!important}"
+  ].join("") + "</style>"
+}
+
+fn hl_share_html(x: HlShare) -> Text {
+  let p = x.share * 100
+  let shown = if p >= 10 or p == 0 { p.to_fixed(0) } else if p >= 1 { p.to_fixed(1) } else { p.to_fixed(2) }
+  return "<li><span class='of'>" + shown + "<i>%</i></span><span class='what'>" + hl_esc(x.label) + "</span><span class='raw'>" + hl_esc(x.value) + "</span></li>"
+}
+// ten blocks a share, lit from the bottom; the last lit one is lit by its part
+fn hl_blocks(x: HlShare) -> Text {
+  let cells = for i in 0 until 10 {
+    let lit = (x.share * 10 - (9 - i)).clamp(0, 1)
+    "<i style='--on:" + lit.to_fixed(2) + "'></i>"
+  }
+  return "<div>" + cells.join("") + "</div>"
+}
+fn hl_wave_svg(wave: Number[]) -> Text {
+  let bars = for i in 0 until wave.length() {
+    let h = wave[i].abs() * 34 + 2
+    "M" + (i * 4 + 2).to_text() + " " + (40 - h * 0.75).to_fixed(1) + "v" + h.to_fixed(1)
+  }
+  return "<svg viewBox='0 0 720 72' preserveAspectRatio='none' aria-hidden='true'><path d='" + bars.join("") + "'/></svg>"
+}
+
+// A whole page for one scene. font is where the page's own lettering is kept
+// ("" uses what the computer has); nothing else is fetched.
+fn hl_page(s: HlScene, font: Text) -> Text {
+  let rows = (for r in s.rows { "<div><dt>" + hl_esc(r.label) + "</dt><dd>" + hl_esc(r.value) + "</dd></div>" }).join("")
+  let shares = (for x in s.shares { hl_share_html(x) }).join("")
+  let blocks = (for x in s.shares { hl_blocks(x) }).join("")
+  let sums = (for t in s.sums { "<p>" + hl_esc(t) + "</p>" }).join("")
+  let wave = if s.wave_name == "" { "" } else { "<figure class='wave'><figcaption>" + hl_esc(s.wave_name) + "</figcaption>" + hl_wave_svg(s.wave) + "</figure>" }
+  let laps = (for i in 0 until 24 { "<i></i>" }).join("")
+  return [
+    "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + hl_esc(s.title) + "</title>" + hl_style(font) + "</head><body>",
+    "<main class='hl' id='hl'><svg class='sight' viewBox='-500 -500 1000 1000' aria-hidden='true'><circle r='470' stroke-dasharray='300 90 20 60'/><circle r='440' stroke-dasharray='2 21'/><circle class='thick' r='455' stroke-dasharray='120 2738'/><path d='M-498 0h50M448 0h50M0-498v50M0 448v50'/></svg>",
+    "<canvas tabindex='0' role='img' aria-label='" + hl_esc(s.about) + " Arrow keys turn it.'></canvas><p class='none' hidden>This screen cannot draw the picture. The numbers are all here.</p>",
+    "<header><b></b><b></b><div><h1>" + hl_esc(s.title) + "</h1><p>" + hl_esc(s.sub) + "</p></div><section class='sums'>" + sums + "</section></header>",
+    "<section class='core'><h2>" + hl_esc(s.core) + "</h2><dl>" + rows + "</dl></section>",
+    "<section class='check'><div class='plate'><h3>" + hl_esc(s.check) + "</h3><ul>" + shares + "</ul></div><div class='blocks' aria-hidden='true'>" + blocks + "</div></section>",
+    wave + "<div class='lap' aria-hidden='true'>" + laps + "</div>",
+    "<footer><span>" + hl_esc(s.pace) + "</span><button type='button'>PAUSE</button></footer></main>",
+    hl_fragment(s, s.key),
+    "<script>(function(){const root=document.getElementById('hl'),cv=root.querySelector('canvas'),bt=root.querySelector('button'),laps=root.querySelectorAll('.lap i'),scene=window.KosikaScene." + s.key + ";",
+    "const h=window.KosikaHologram(cv,scene,{turn:true,keep:!!window.KosikaKeep,still:!!window.KosikaKeep,state(on){bt.textContent=on?'PAUSE':'PLAY'},each(t){const k=Math.floor(t/scene.lap%1*laps.length);laps.forEach((e,i)=>{e.className=i<=k?'on':''})}});",
+    "if(!h){cv.hidden=true;bt.hidden=true;root.querySelector('.none').hidden=false;return}window.KosikaShown=h;bt.onclick=()=>h.play(!h.playing())})()</script></body></html>"
+  ].join("\n")
+}
+
+test "a gear stage slows by its teeth, and its planets fit" {
+  s = hl_stage(20, 70, 3, 1, 3000)
+  expect s.ratio == 4.5
+  expect s.planet == 25
+  expect (s.slow - 666.6667).abs() < 0.001
+  // where a planet touches the still ring, its tooth stands still
+  expect (s.slow * (s.ring - s.planet) + hl_planet_speed(s) * s.planet).abs() < 0.001
+  expect hl_mesh_gap(s) < 0.0001
+}
+test "planets that cannot fit are found out" {
+  // (20 + 72) / 3 is not a whole number, so the third planet jams
+  expect hl_mesh_gap(hl_stage(20, 72, 3, 1, 3000)) > 0.3
+}
+test "the reactor's sums give the published answers" {
+  expect (hl_safety(6.2, 2, 5.3, 15, 1.7, 0.33) - 3).abs() < 0.02
+  s = hl_reactor()
+  expect s.sums[0].contains("17.59 MEV")
+  expect (s.shares[0].share - 0.8).abs() < 0.002
+  expect s.rows[4].value == "1.48 MG/S"
+}
+test "any two Hopf circles are linked once" {
+  expect (hl_linking(hl_fibre(0.75, 0), hl_fibre(0.75, 90), 36) - 1).abs() < 0.001
+}
+test "circles that lie apart are not linked" {
+  expect hl_linking([0, 0, 0, 1, 0, 0, 0, 1, 0], [5, 0, 0, 1, 0, 0, 0, 0, 1], 24).abs() < 0.001
+}
+test "a Hopf circle is round: its arms are equal and square to each other" {
+  f = hl_fibre(1.35, 40)
+  expect (f[3] * f[3] + f[4] * f[4] + f[5] * f[5] - f[6] * f[6] - f[7] * f[7] - f[8] * f[8]).abs() < 0.000001
+  expect (f[3] * f[6] + f[4] * f[7] + f[5] * f[8]).abs() < 0.000001
+}
+test "a plain ask finds its scene" {
+  expect hl_for("show me a gearbox").key == "gearbox"
+  expect hl_for("a fusion reactor core").key == "reactor"
+}
+test "a ready scene has nothing wrong with it" {
+  expect hl_problems(hl_gearbox()).length() == 0
+}
+test "a part that does not exist is told in words" {
+  s = hl_reactor()
+  p = hl_part("wheel", "cyan", "white", 0, 1, 0, 0, 1, 0, [])
+  bad = {key: s.key, title: s.title, sub: s.sub, core: s.core, about: s.about, parts: [p], view: s.view, slow: s.slow, lap: s.lap, rows: s.rows, check: s.check, shares: s.shares, sums: s.sums, wave: s.wave, wave_name: s.wave_name, pace: s.pace}
+  expect hl_problems(bad)[0] == "there is no part called wheel"
+}
+test "the page opens offline and can be paused" {
+  html = hl_page(hl_gearbox(), "")
+  expect html.starts_with("<!doctype html>")
+  expect not html.contains("http")
+  expect html.contains("PAUSE</button>")
+  expect html.contains("prefers-reduced-motion")
+  expect html.contains("91.1 : 1")
+}
+test "MayaOS's machine waits dark until the page has a reading" {
+  s = hl_station()
+  part = hl_fragment(s, s.key)
+  expect hl_problems(s).length() == 0
+  expect part.contains("\"name\":\"memory\"") and part.contains("\"name\":\"disk\"")
+  expect part.contains("\"level\":0,")
+}

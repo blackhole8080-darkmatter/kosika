@@ -5,13 +5,12 @@ from __future__ import annotations
 
 import re
 import unittest
-from pathlib import Path
 
 from kosika import fonts
+from tools import hologram
 
-PAGE = (
-    Path(__file__).resolve().parents[1] / "kosika" / "app_assets" / "mayaos.html"
-).read_text(encoding="utf-8")
+PAGE = hologram.MAYA.read_text(encoding="utf-8")
+MACHINE = PAGE[PAGE.index(hologram.START) : PAGE.index(hologram.END)]
 STYLE = PAGE[PAGE.index("<style>") : PAGE.index("</style>")]
 VALUES = dict(re.findall(r"--([\w-]+): (#[0-9a-f]{6})\b", STYLE))
 RULES = re.findall(r"^([.\w][^{\n]*)\{([^}]*)\}", STYLE, flags=re.M)
@@ -49,6 +48,8 @@ class MayaosLookTests(unittest.TestCase):
     def test_words_can_be_read_on_their_ground(self) -> None:
         for words, ground in (
             ("ink", "ground"),
+            ("ink", "teal"),
+            ("soft", "navy"),
             ("soft", "panel"),
             ("faint", "panel"),
             ("faint", "head"),
@@ -63,12 +64,22 @@ class MayaosLookTests(unittest.TestCase):
         self.assertIn('h("span", {class: "state"}, h("i"), state)', PAGE)
         self.assertIn('home.studio ? "open" : "closed"', PAGE)
 
-    def test_nothing_moves_at_rest_and_reduced_motion_stops_the_rest(self) -> None:
-        self.assertNotIn("requestAnimationFrame", PAGE)
+    def test_only_the_machine_moves_at_rest_and_it_can_be_stopped(self) -> None:
+        self.assertNotIn("requestAnimationFrame", PAGE.replace(MACHINE, ""))
+        self.assertIn('"Pause picture"', PAGE)
+        self.assertIn("!calm.matches", MACHINE)
         self.assertIn("prefers-reduced-motion: reduce", STYLE)
         for who, what in RULES:
             if "infinite" in what:
                 self.assertRegex(who, r"thinking|loading")
+
+    def test_the_machine_is_the_one_kosika_works_out(self) -> None:
+        # After a change to std/hologram_lab.kos: tools/hologram.py --maya
+        self.assertEqual(hologram.maya(PAGE), PAGE)
+
+    def test_a_reading_that_is_missing_is_not_drawn_as_a_low_one(self) -> None:
+        self.assertIn('part === null ? h("b", {class: "none"}, "not known")', PAGE)
+        self.assertIn("nearly full", PAGE)
 
     def test_every_font_it_asks_for_is_carried_with_its_licence(self) -> None:
         asked = re.findall(r'url\("/fonts/([^"]+)"\)', STYLE)

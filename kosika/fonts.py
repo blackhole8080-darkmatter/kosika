@@ -20,10 +20,9 @@ TEXT = "Figtree"
 FILES = {DISPLAY: "EBGaramond.ttf", TEXT: "Figtree.ttf"}
 #: The hologram style's files, which only its pages ask for.
 HOLOGRAM = (
-    "Michroma.ttf",
     "Barlow-Regular.ttf",
     "Barlow-SemiBold.ttf",
-    "IBMPlexMono-Regular.ttf",
+    "ShareTechMono.ttf",
 )
 
 

@@ -615,6 +615,14 @@
   "ae9afb302f21535e48edbb33f1d6406adfb9ca719bcb3e039dd98189509af6f7",
   "f2755df280ceca4570aa5079a14ac8cca78e36c74309f270ae2c3164bd385668"
  ],
+ "examples/hologram/hologram.kos": [
+  "600c9ffc8b2ed39f46953034d67e0bb3e87ecbe802accaa3ce6b49e6470e5999",
+  "3865b0d1295df033460806e8d68d237b060a413ecfb295e2786ce491a07d1eb8"
+ ],
+ "examples/hologram/maya_machine.kos": [
+  "f0a744183000537eeee11adb40f6385249b8a6565e49d1c2044a5ba11d47ed69",
+  "4f0c8617dece25ee6ee202b9a9eaf7d54ab7cdc33c0fef6899dcf1d7af291dfc"
+ ],
  "examples/ink_quality/brief_drafts.kos": [
   "9bf9bee766ae3240e97aed442cae4ffe27fd52d5244da1839d0eb8e33f8e95f0",
   "69b0471d1f60d3b4d4b1789bce5a7c0387b41c8da15985bbcae0814bf76abc0d"
@@ -1498,6 +1506,10 @@
  "kosika/std/found.kos": [
   "b6ed30059da10d1677e724b9157ddd3daca2c7d630c4b4f737ce98ea6d7afbf5",
   "e89825e19ee357fef459814eaa59e0705f0d035c545c1071100777da28564e5d"
+ ],
+ "kosika/std/hologram_lab.kos": [
+  "27831e42260ac5b56b1992c54552b706b439a57748f80fdfb0acb3d716a75474",
+  "45c907efa5f9658e6072664dc2414a687c0a8b09c126b128771784ce615ad6a6"
  ],
  "kosika/std/imagine.kos": [
   "9f723f8fa42b7e923ad8bd3ab702f9ce16580fcc8eed6ffed70caeb93ac72b79",

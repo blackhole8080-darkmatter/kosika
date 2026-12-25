@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MayaOS</title>
 <style>
-@font-face { font-family: "Michroma"; src: url("/fonts/Michroma.ttf"); font-weight: 400; }
+@font-face { font-family: "Share Tech Mono"; src: url("/fonts/ShareTechMono.ttf"); font-display: swap; }
 @font-face { font-family: "Barlow"; src: url("/fonts/Barlow-Regular.ttf"); font-weight: 400; }
 @font-face { font-family: "Barlow"; src: url("/fonts/Barlow-SemiBold.ttf"); font-weight: 600; }
-@font-face { font-family: "IBM Plex Mono"; src: url("/fonts/IBMPlexMono-Regular.ttf"); font-weight: 400; }
 /* The hologram style's values, all in this one block. They are read from
    pictures of the style, until Kosika Designs' own module gives them.
    Cyan is light and "all is well". Amber only ever means "look at this",
-   and red "this failed": neither is used as decoration. */
+   and red "this failed", and both come with the word: neither decorates the
+   page. The machine alone has orange in it, for where its energy is. */
 :root {
-  --ground: #0c0c0c; --panel: #0c1113; --head: #121c1f; --side: #0e1618; --field: #0a1012;
+  --ground: #0a1015; --panel: #0b1318; --head: #121c1f; --side: #0e1618; --field: #0a1012;
   --ink: #f2f7f7; --soft: #b4c0c1; --faint: #8a9899; --line: #2b3a3d; --rail: #47595c; --grid: rgba(120, 190, 200, .055);
-  --cyan: #92d8e2; --cyan-fill: #13272c; --amber: #f0b060; --amber-fill: #281d11; --red: #ff8f86; --red-fill: #2b1514;
-  --display: "Michroma", "Eurostile", system-ui, sans-serif; --sans: "Barlow", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --cyan: #7fdfe2; --cyan-fill: #04302f; --teal: #04302f; --navy: #052a45; --blue: #6fa8f5; --amber: #f0b060; --amber-fill: #281d11; --red: #ff8f86; --red-fill: #2b1514;
+  --display: "Share Tech Mono", "Bahnschrift", ui-monospace, Consolas, monospace; --sans: "Barlow", system-ui, sans-serif; --mono: "Share Tech Mono", ui-monospace, Consolas, monospace;
   --cell: 54px; --ease: cubic-bezier(.2, .8, .2, 1);
 }
 * { box-sizing: border-box; }
@@ -58,11 +58,14 @@ button { font: inherit; color: inherit; }
 .bar .clock { color: var(--ink); }
 
 /* The desktop. */
-.desk { position: relative; z-index: 1; height: 100%; overflow: auto; padding: 88px 40px 150px; }
-.hello { position: relative; max-width: 1240px; margin: 0 auto 30px; }
+.desk { position: relative; z-index: 1; height: 100%; overflow: hidden auto; padding: 88px 40px 150px; }
+.hello { position: relative; max-width: 1240px; min-height: 352px; margin: 0 auto 26px; }
 .hello > :not(.optic) { position: relative; }
-.optic { position: absolute; right: 0; top: -22px; width: 500px; height: 310px; pointer-events: none; }
-.hello h1 { font: 400 clamp(27px, 3.3vw, 46px)/1.2 var(--display); margin: 6px 0 12px; letter-spacing: -.02em; overflow-wrap: anywhere; max-width: 720px; }
+.optic { position: absolute; right: -210px; top: -106px; width: 1020px; height: 690px; pointer-events: none; }
+.lines { width: 260px; margin: 0 0 12px 40px; height: 9px; border: solid transparent; border-width: 0; background: linear-gradient(90deg, transparent, #3e8f90 20%) 0 0 / 100% 2px no-repeat, linear-gradient(90deg, transparent, #c8d8cf 20%) 0 100% / 100% 3px no-repeat; }
+.hello h1 { width: fit-content; max-width: 680px; margin: 0 0 14px; padding: 14px 22px 13px 40px; background: var(--teal); font: 400 clamp(26px, 3vw, 42px)/1.15 var(--display); letter-spacing: .1em; text-transform: uppercase; overflow-wrap: anywhere; }
+.hello > .key { position: absolute; right: 0; top: -14px; } .key { display: flex; align-items: center; gap: 18px; font: 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--soft); }
+.key span { display: flex; align-items: center; gap: 8px; } .key span i { width: 18px; height: 5px; background: var(--cyan); } .key .dsk { background: var(--blue); }
 .hello p { color: var(--soft); margin: 0; font-size: 18px; max-width: 680px; }
 .hello p b { color: var(--ink); font-weight: 600; }
 .ask { margin-top: 22px; display: flex; gap: 12px; align-items: center; max-width: 680px; padding: 6px 6px 6px 16px; border-radius: 3px; background: var(--field); border: 1px solid var(--rail); transition: border-color .2s; }
@@ -87,20 +90,27 @@ button { font: inherit; color: inherit; }
 
 .win { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; transition: border-color .2s; }
 .win:hover { border-color: var(--rail); }
-.win .title { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--head); font-size: 16px; font-weight: 600; color: var(--ink); }
+.win .title { display: flex; align-items: center; gap: 10px; padding: 12px 18px 11px; background: var(--teal); font: 400 17px/1.3 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink); }
+.win.linux .title { background: var(--navy); }
 .win .title .dots { display: none; }
 .win .title .tag { margin-left: auto; font: 11px var(--mono); letter-spacing: .07em; text-transform: uppercase; color: var(--soft); }
 .win .body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
-.win h2 { font: 400 20px/1.3 var(--display); margin: 0; overflow-wrap: anywhere; }
+.win h2 { font: 400 22px/1.3 var(--display); letter-spacing: .06em; margin: 0; overflow-wrap: anywhere; }
 .win .sub { color: var(--soft); font: 12.5px/1.5 var(--mono); }
 .win.services { grid-column: 1 / -1; }
 
-.meters { display: grid; gap: 12px; }
-.meter { display: grid; grid-template-columns: 70px 1fr; gap: 8px 10px; align-items: center; font-size: 14px; color: var(--soft); }
-.meter .track { height: 6px; background: repeating-linear-gradient(90deg, #1c2a2d 0 5px, transparent 5px 8px); overflow: hidden; }
-.meter .track i { display: block; height: 100%; width: var(--w); background: repeating-linear-gradient(90deg, var(--cyan) 0 5px, transparent 5px 8px); }
-.meter.hot .track i { background: repeating-linear-gradient(90deg, var(--amber) 0 5px, transparent 5px 8px); }
-.meter small { grid-column: 2; color: var(--faint); font: 12px var(--mono); }
+.meters { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; }
+.meter { display: grid; gap: 3px; align-content: start; }
+.meter > span { font: 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+.meter > b { font: 400 34px/1.1 var(--mono); letter-spacing: .03em; color: var(--cyan); }
+.meter > b small { font-size: .6em; margin-left: .08em; }
+.meter > b.none { font-size: 17px; line-height: 37px; color: var(--faint); }
+.meter .track { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin: 3px 0 4px; }
+.meter .track i { height: 7px; background: #15272b; }
+.meter .track .on { background: #4fb3ae; }
+.meter.hot > b { color: var(--amber); }
+.meter.hot .track .on { background: var(--amber); }
+.meter > small { color: var(--faint); font: 12px/1.4 var(--mono); }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; }
 .fact, .state { font: 11px/1.4 var(--mono); letter-spacing: .05em; text-transform: uppercase; padding: 4px 9px; border-radius: 2px; border: 1px solid var(--line); background: var(--field); color: var(--soft); }
 .fact.warn { background: var(--amber-fill); border-color: #6d4f29; color: var(--amber); }
@@ -146,8 +156,8 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-@media (max-width: 1220px) { .optic { opacity: .3; } }
-@media (max-width: 900px) { .optic { display: none; } }
+@media (max-width: 1240px) { .optic { opacity: .4; right: -120px; top: -60px; width: 760px; height: 480px; } }
+@media (max-width: 760px) { .hello { min-height: 0; padding-top: 270px; } .optic { width: calc(100% + 32px); height: 340px; right: -16px; top: -40px; opacity: 1; } .hello h1 { padding-left: 18px; letter-spacing: .05em; } .lines { margin-left: 0; } .hello > .key { position: static; margin-top: 18px; } .key { flex-wrap: wrap; } }
 @media (max-width: 640px) { .desk { padding: 74px 16px 130px; } .windows { grid-template-columns: 1fr; } .bar { padding: 0 16px; gap: 14px; } .bar .local { display: none; } }
 @media (max-width: 460px) { .bar .clock { display: none; } }
 </style>
@@ -178,10 +188,11 @@ button { font: inherit; color: inherit; }
 </header>
 
 <main class="desk" id="desk">
-  <section class="hello"><canvas class="optic" id="optic" aria-hidden="true"></canvas><h1 id="hello">Hello.</h1><p id="summary">Reaching the systems on this computer.</p>
+  <section class="hello"><canvas class="optic" id="optic" aria-hidden="true"></canvas><div class="lines" aria-hidden="true"></div><h1 id="hello">Hello.</h1><p id="summary">Reaching the systems on this computer.</p>
     <div class="notices" id="notices"></div>
     <form class="ask" id="ask"><span class="orb" aria-hidden="true"></span><input id="ask-text" autocomplete="off" maxlength="500" placeholder="Ask Maya: what needs me, how is Ubuntu, open studio" aria-label="Ask Maya"><button class="btn main">Ask</button></form>
-    <div id="said"></div></section>
+    <div id="said"></div>
+    <div class="key" id="key"><span><i class="mem"></i>arc: memory</span><span><i class="dsk"></i>arc: disk</span><button class="btn" type="button" id="still">Pause picture</button></div></section>
   <section class="windows" id="windows"></section>
 </main>
 
@@ -194,6 +205,117 @@ button { font: inherit; color: inherit; }
 <template id="i-linux"><svg viewBox="0 0 24 24"><path d="M4 6.5l5 5.5-5 5.5"/><path d="M11 18h9"/></svg></template>
 <template id="i-services"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></template>
 
+<!-- hologram: made by tools/hologram.py -->
+<script>
+window.KosikaHologram=function(cv,scene,opt){
+opt=opt||{};
+const gl=cv.getContext('webgl',{antialias:false,alpha:true,premultipliedAlpha:true,preserveDrawingBuffer:!!opt.keep});
+if(!gl)return null;
+const TAU=Math.PI*2,HUE={cyan:[.36,.86,.88],orange:[1,.42,.12],blue:[.2,.48,1],white:[.86,.97,1],teal:[.16,.52,.55]};
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+let seed=7;
+function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+function part(p){
+const out=[],a=HUE[p.hue]||HUE.cyan,b=HUE[p.hue2]||a;
+function dot(x,y,z,l,size,mix,s){const w=mix>1?HUE.white:null,m=w?1:mix;out.push(x,y,z,a[0]+((w||b)[0]-a[0])*m,a[1]+((w||b)[1]-a[1])*m,a[2]+((w||b)[2]-a[2])*m,size,l,s)}
+function polar(r,t,x,l,size,mix,s){dot(x,r*Math.cos(t),r*Math.sin(t),l,size,mix,s)}
+const v=p.v,make={
+ring(){
+const wide=p.r-p.inner,rows=Math.max(3,Math.round(5+wide*7));
+for(let j=0;j<=rows;j++){const r=p.inner+wide*j/rows,edge=j===0||j===rows,n=Math.round(p.n*(edge?1.5:.7+rnd()*.5)),cut=3+Math.floor(rnd()*9),keep=edge?1:.35+rnd()*.6,ph=rnd()*TAU,x=(rnd()<.5?-1:1)*p.depth/2;
+for(let i=0;i<n;i++){const t=i/n*TAU,on=((t+ph)/TAU*cut%1)<keep;if(!on)continue;polar(r,t,x,edge?.7:.26+rnd()*.4,edge?1.15:.9,rnd()<.05?2:rnd()<.12?1:0,i/n);if(edge)polar(r,t,-x,.55,1,0,i/n)}}
+const w=Math.round(p.n/3);
+for(let i=0;i<w;i++){const t=i/w*TAU,big=i%12===0;for(let k=0;k<5;k++)polar(p.r,t,p.depth*(k/4-.5),.42,.9,0,i/w);if(big){for(let k=0;k<10;k++)polar(p.r+wide*.16*k/9,t,0,.8,1.1,2,i/w);for(let k=0;k<16;k++)polar((p.r+p.inner)/2+wide*.13*Math.cos(k/16*TAU),t+wide*.13*Math.sin(k/16*TAU)/p.r,p.depth/2,.75,1,1,i/w)}}
+},
+gear(){
+const z=p.n,m=v[0],out_=v[1]>0?1:-1,per=Math.max(8,Math.round(TAU*p.r*170/z)),n=z*per;
+for(let i=0;i<n;i++){const t=i/n*TAU,c=Math.cos(z*t)*2.1,h=Math.max(-1,Math.min(1,c)),r=p.r+out_*m*(h>0?h:h*1.25);
+for(let k=0;k<5;k++)polar(r,t,p.depth*(k/4-.5),k%4===0?1:.42,k%4===0?1.15:.9,h>.98&&rnd()<.25?2:0,i/n)}
+const lo=Math.min(p.inner,p.r-out_*m*1.6),hi=Math.max(p.inner,p.r-out_*m*1.6);
+for(const r of [lo,hi])for(let i=0,e=Math.round(r*330);i<e;i++)for(const x of [-.5,.5])polar(r,i/e*TAU,x*p.depth,.75,1,0,0);
+const holes=Math.max(5,Math.round(z/6)),mid=(lo+hi)/2,hr=Math.min((hi-lo)*.27,mid*Math.PI/holes*.7);
+for(let q=0;q<holes;q++)for(let i=0;i<44;i++){const w=i/44*TAU,t=q/holes*TAU;dot(p.depth/2,mid*Math.cos(t)+hr*Math.cos(w),mid*Math.sin(t)+hr*Math.sin(w),.9,1.05,1,0)}
+for(let i=0,e=Math.round((hi*hi-lo*lo)*900);i<e;i++)polar(Math.sqrt(lo*lo+rnd()*(hi*hi-lo*lo)),rnd()*TAU,(rnd()<.5?-1:1)*p.depth/2,.26,.85,0,0)
+},
+coil(){
+const w=p.inner,n=Math.round(p.n*(18+120*w));
+for(let i=0;i<n;i++){const t=i/n*TAU,q=t*p.n,j=1+(rnd()-.5)*.1;polar(p.r+w*Math.cos(q)*j,t,p.depth/2*Math.sin(q)*j,.42+.5*Math.max(0,Math.cos(q)),1.05,rnd()<.06?2:rnd()<.16?1:0,i/n)}
+},
+dust(){
+for(let i=0;i<p.n;i++){const u=rnd()*2-1,t=rnd()*TAU,k=Math.sqrt(1-u*u),f=.5+.5*Math.sin(t*5+u*9)*Math.cos(u*7-t*2),r=p.r*(p.inner+(1-p.inner)*Math.pow(rnd(),.45))*(.84+.16*f);dot(u*r*p.depth,k*r*Math.cos(t),k*r*Math.sin(t),.2+.7*f*f,.95,rnd()<.03?2:f<.35?1:0,rnd())}
+},
+plasma(){
+for(let i=0;i<p.n;i++){const g=Math.pow(rnd(),.75),q=rnd()*TAU,t=rnd()*TAU,f=.5+.5*Math.sin(3*q-t+g*5),r=p.r+p.inner*g*Math.cos(q+v[1]*Math.sin(q));polar(r,t,v[0]*p.inner*g*Math.sin(q),(.12+.6*f*f)*(1.15-g*.7),1,g<.35&&rnd()<.2?2:g>.8?1:0,rnd())}
+},
+field(){
+const per=v[3];
+for(let l=0;l<p.n;l++)for(let i=0;i<per;i++){const s=i/per,t=s*TAU*v[2]+l/p.n*TAU,q=s*TAU,r=p.r+p.inner*Math.cos(q+v[1]*Math.sin(q));polar(r,t,v[0]*p.inner*Math.sin(q),.5,.95,rnd()<.03?2:l%4===0?1:0,s+l*.37)}
+},
+magnet(){
+const per=v[2];
+for(let l=0;l<p.n;l++)for(let k=0;k<5;k++){const g=1+(k-2)*.035;for(let i=0;i<per;i++){const q=i/per*TAU,t=l/p.n*TAU+(k%2-.5)*p.depth/p.r,r=p.r+p.inner*g*Math.cos(q+v[1]*Math.sin(q));polar(r,t,v[0]*p.inner*g*Math.sin(q),k===0||k===4?.85:.4,1,i%23===0?2:rnd()<.15?1:0,i/per)}}
+},
+loop(){
+for(let l=0;l+8<v.length;l+=9)for(let i=0;i<p.n;i++){const s=i/p.n,c=Math.cos(s*TAU),d=Math.sin(s*TAU);dot(v[l]+c*v[l+3]+d*v[l+6],v[l+1]+c*v[l+4]+d*v[l+7],v[l+2]+c*v[l+5]+d*v[l+8],.55,1,rnd()<.03?2:(l/9)%5===0?1:0,s+l*.071)}
+},
+arc(){
+const n=p.n,from=v[0]/360*TAU,span=v[1]/360*TAU;
+for(let i=0;i<n;i++)for(let k=0;k<6;k++)polar(p.inner+(p.r-p.inner)*k/5,from+span*i/n,0,.95,1.15,k===5&&i%8===0?2:0,i/n)
+},
+ticks(){
+for(let i=0;i<p.n;i++){const t=i/p.n*TAU,big=i%10===0,len=(p.r-p.inner)*(big?1:.45);for(let k=0;k<(big?14:6);k++)polar(p.inner+len*k/(big?13:5),t,0,big?.7:.36,.95,big?2:0,i/p.n)}
+},
+shaft(){
+const n=p.n;
+for(let i=0;i<n;i++){const s=i/n;for(let k=0;k<16;k++)polar(p.r,k/16*TAU+s*3,p.depth*(s-.5),k%8===0?.8:.26,.95,k%8===0?1:0,s)}
+}};
+if(make[p.kind])make[p.kind]();
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.STATIC_DRAW);
+return {p,buf,n:out.length/9,level:p.level}
+}
+function shader(kind,text){const s=gl.createShader(kind);gl.shaderSource(s,text);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}
+const pr=gl.createProgram();
+gl.attachShader(pr,shader(gl.VERTEX_SHADER,'attribute vec3 a_p;attribute vec3 a_c;attribute vec3 a_m;uniform mat3 u_cam;uniform vec4 u_spin;uniform vec4 u_at;uniform vec4 u_lens;uniform vec4 u_look;varying vec4 v_c;void main(){vec3 p=vec3(a_p.x+u_at.x,a_p.y*u_spin.x-a_p.z*u_spin.y+u_at.y,a_p.y*u_spin.y+a_p.z*u_spin.x+u_at.z);vec3 e=u_cam*p;float d=u_lens.x-e.z;gl_Position=vec4(e.x*u_lens.y+u_lens.w*d,e.y*u_lens.z,(d-u_lens.x)*.01*d,d);gl_PointSize=clamp(a_m.x*u_look.x/d,1.,14.);float run=u_look.y==0.?0.:pow(fract(a_m.z-u_look.y),10.)*1.5;float on=u_look.z<0.?1.:(a_m.z<=u_look.z?1.25:.13);float fog=clamp(1.25-d/u_lens.x*.62,.16,1.15);v_c=vec4(mix(a_c,vec3(1.),run*.35),min(1.,(a_m.y*on+run)*fog*u_look.w));}'));
+gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec4 v_c;void main(){float r=length(gl_PointCoord-.5);float a=smoothstep(.5,.12,r)*v_c.a;gl_FragColor=vec4(v_c.rgb*a,a*.6);}'));
+gl.linkProgram(pr);gl.useProgram(pr);
+const U={},A={};for(const n of ['cam','spin','at','lens','look'])U[n]=gl.getUniformLocation(pr,'u_'+n);for(const n of ['p','c','m'])A[n]=gl.getAttribLocation(pr,'a_'+n);
+for(const n in A)gl.enableVertexAttribArray(A[n]);
+gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR);
+const parts=scene.parts.map(part),cam=Object.assign({},scene.view);
+let time=opt.time||0,last=0,frame=0,playing=!calm.matches&&!opt.still,drag=null,hidden=false;
+function draw(){
+const box=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));
+if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+const D=Math.PI/180,y=(cam.yaw+cam.sway*Math.sin(time*TAU/scene.lap))*D,p=cam.pitch*D,r=cam.roll*D,cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p),cr=Math.cos(r),sr=Math.sin(r);
+const a=[cy,0,sy],b=[sp*sy,cp,-sp*cy],c=[-cp*sy,sp,cp*cy];
+const m=[0,1,2].map(i=>[cr*a[i]-sr*b[i],sr*a[i]+cr*b[i],c[i]]);
+gl.uniformMatrix3fv(U.cam,false,[].concat(m[0],m[1],m[2]));
+const side=Math.min(w/h,cam.fit)/cam.fit,f=cam.zoom*side;
+gl.uniform4f(U.lens,cam.far,f*h/w,f,w/h>1.15?cam.shift:0);
+for(const q of parts){const s=q.p,t=time*6/scene.slow,o=(s.orbit_deg+s.orbit_rpm*t)*D,g=(s.deg+s.rpm*t)*D;
+gl.uniform4f(U.spin,Math.cos(g),Math.sin(g),0,0);gl.uniform4f(U.at,s.at,s.orbit*Math.cos(o),s.orbit*Math.sin(o),0);
+gl.uniform4f(U.look,cam.dot*f*h/1000,s.flow?time*s.flow:0,q.level,s.glow);
+gl.bindBuffer(gl.ARRAY_BUFFER,q.buf);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(A.c,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(A.m,3,gl.FLOAT,false,36,24);gl.drawArrays(gl.POINTS,0,q.n)}
+if(opt.each)opt.each(time)
+}
+function tick(now){frame=0;if(!playing||hidden){last=0;return}if(last)time+=Math.min(.1,(now-last)/1000);last=now;draw();frame=requestAnimationFrame(tick)}
+function go(){if(playing&&!hidden&&!frame){last=0;frame=requestAnimationFrame(tick)}else draw()}
+function play(on){playing=on;if(!on&&frame){cancelAnimationFrame(frame);frame=0}go();if(opt.state)opt.state(playing)}
+document.addEventListener('visibilitychange',()=>{hidden=document.hidden;go()});
+calm.addEventListener('change',()=>{if(calm.matches)play(false)});
+new ResizeObserver(()=>draw()).observe(cv);
+if(opt.turn){cv.style.touchAction='pan-y';cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!drag)return;cam.yaw+=(e.clientX-drag[0])*.3;cam.pitch=Math.max(-85,Math.min(85,cam.pitch+(e.clientY-drag[1])*.3));drag=[e.clientX,e.clientY];if(!playing)draw()});
+for(const n of ['pointerup','pointercancel'])cv.addEventListener(n,()=>{drag=null});
+cv.addEventListener('keydown',e=>{const k={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,6],ArrowDown:[0,-6]}[e.key];if(!k)return;e.preventDefault();cam.yaw+=k[0];cam.pitch+=k[1];if(!playing)draw()})}
+if(opt.state)opt.state(playing);
+go();
+return {play,playing:()=>playing,at(t){time=t;draw()},level(name,x){for(const q of parts)if(q.p.name===name)q.level=x;if(!playing)draw()},dots:parts.reduce((s,q)=>s+q.n,0)}
+};
+window.KosikaScene=Object.assign(window.KosikaScene||{},{station:{"slow":1,"lap":40,"view":{"far":13,"zoom":2.5,"yaw":46,"pitch":14,"roll":22,"sway":8,"shift":0,"fit":1.6,"dot":22},"parts":[{"kind":"dust","name":"","hue":"orange","hue2":"cyan","at":0,"r":0.82,"inner":0.25,"depth":1.15,"n":9000,"deg":0,"rpm":1.5,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1.2,"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"white","at":0,"r":0.98,"inner":0.1,"depth":0.9,"n":64,"deg":0,"rpm":1.5,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"loop","name":"","hue":"blue","hue2":"cyan","at":0,"r":0,"inner":0,"depth":0,"n":240,"deg":0,"rpm":2,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0.12,"level":-1,"glow":1,"v":[0,0.341,0,0,0.708,0,-0.341,0,0.62,0,0.295,0.171,0,0.613,0.354,-0.341,-0.31,0.537,0,0.171,0.295,0,0.354,0.613,-0.341,-0.537,0.31,0,0,0.341,0,0,0.708,-0.341,-0.62,0,0,-0.17,0.295,0,-0.354,0.613,-0.341,-0.537,-0.31,0,-0.295,0.171,0,-0.613,0.354,-0.341,-0.31,-0.537,0,-0.341,0,0,-0.708,0,-0.341,0,-0.62,0,-0.295,-0.17,0,-0.613,-0.354,-0.341,0.31,-0.537,0,-0.17,-0.295,0,-0.354,-0.613,-0.341,0.537,-0.31,0,0,-0.341,0,0,-0.708,-0.341,0.62,0,0,0.171,-0.295,0,0.354,-0.613,-0.341,0.537,0.31,0,0.295,-0.17,0,0.613,-0.354,-0.341,0.31,0.537]},{"kind":"shaft","name":"","hue":"blue","hue2":"white","at":0,"r":0.09,"inner":0,"depth":9.6,"n":420,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"ring","name":"","hue":"cyan","hue2":"orange","at":-1.35,"r":1.5,"inner":0.95,"depth":0.2,"n":440,"deg":0,"rpm":-1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"gear","name":"","hue":"cyan","hue2":"white","at":-1.9,"r":1.1,"inner":0.45,"depth":0.2,"n":44,"deg":0,"rpm":2,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[0.05,1]},{"kind":"ring","name":"","hue":"cyan","hue2":"blue","at":-2.6,"r":2.05,"inner":1.5,"depth":0.2,"n":600,"deg":0,"rpm":0.7,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"arc","name":"memory","hue":"cyan","hue2":"white","at":-2.9,"r":2.5,"inner":2.24,"depth":0,"n":320,"deg":0,"rpm":0,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":0,"glow":1,"v":[120,300]},{"kind":"coil","name":"","hue":"teal","hue2":"white","at":-3.5,"r":1.5,"inner":0.08,"depth":0.16,"n":90,"deg":0,"rpm":1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"cyan","at":-4.1,"r":0.5,"inner":0.12,"depth":0.5,"n":40,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"ring","name":"","hue":"cyan","hue2":"orange","at":1.35,"r":1.6,"inner":1,"depth":0.2,"n":460,"deg":0,"rpm":1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"gear","name":"","hue":"cyan","hue2":"white","at":1.95,"r":1.3,"inner":0.5,"depth":0.22,"n":52,"deg":0,"rpm":-1.6,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[0.05,1]},{"kind":"ring","name":"","hue":"cyan","hue2":"blue","at":2.7,"r":2.2,"inner":1.55,"depth":0.22,"n":640,"deg":0,"rpm":-0.6,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"arc","name":"disk","hue":"blue","hue2":"white","at":3,"r":2.7,"inner":2.42,"depth":0,"n":340,"deg":0,"rpm":0,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":0,"glow":1,"v":[120,300]},{"kind":"ticks","name":"","hue":"teal","hue2":"white","at":3.1,"r":3.1,"inner":2.9,"depth":0,"n":160,"deg":0,"rpm":0.4,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"coil","name":"","hue":"teal","hue2":"white","at":3.7,"r":1.7,"inner":0.08,"depth":0.16,"n":100,"deg":0,"rpm":-1,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]},{"kind":"coil","name":"","hue":"orange","hue2":"cyan","at":4.3,"r":0.6,"inner":0.14,"depth":0.5,"n":44,"deg":0,"rpm":3,"orbit":0,"orbit_deg":0,"orbit_rpm":0,"flow":0,"level":-1,"glow":1,"v":[]}]}});
+</script>
+<!-- /hologram -->
 <script>
 "use strict";
 const token = new URLSearchParams(location.search).get("token") || "";
@@ -223,42 +345,16 @@ const post = (path, body) => api(path, {method: "POST", body: JSON.stringify(bod
 let toastTimer = 0;
 function toast(text) { const el = document.getElementById("toast"); el.textContent = text; el.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 2600); }
 
-// ---- the optic: rings of points along one axis, like a lens taken apart.
-// Drawn once and left still; it says nothing about the computer.
-(function optic() {
-  const canvas = document.getElementById("optic"), ctx = canvas.getContext("2d");
-  const W = 500, H = 310, scale = Math.max(2, devicePixelRatio);
-  canvas.width = W * scale; canvas.height = H * scale; ctx.scale(scale, scale);
-  let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const lean = -.62, squash = .4; // the axis' slope, and how far a ring is turned to us
-  const at = (along, r, a) => {
-    const x = Math.cos(a) * r * squash, y = Math.sin(a) * r;
-    return [W / 2 + along * Math.cos(lean) + x * Math.cos(lean) - y * Math.sin(lean), H / 2 + along * Math.sin(lean) + x * Math.sin(lean) + y * Math.cos(lean)];
-  };
-  const dot = ([x, y], size, light) => { ctx.globalAlpha = light; ctx.beginPath(); ctx.arc(x, y, size, 0, 6.29); ctx.fill(); };
-  const ring = (along, r, count, light, loose) => {
-    for (let i = 0; i < count; i++) {
-      const a = i / count * 6.2832, near = .5 - .5 * Math.cos(a);
-      dot(at(along + (rand() - .5) * loose, r + (rand() - .5) * loose, a), .5 + rand() * .35, light * (.35 + .65 * near));
-    }
-  };
-  ctx.fillStyle = "#92d8e2"; ctx.strokeStyle = "#92d8e2"; ctx.lineWidth = .7;
-  ctx.globalAlpha = .28; ctx.beginPath(); ctx.moveTo(...at(-235, 0, 0)); ctx.lineTo(...at(235, 0, 0)); ctx.stroke();
-  for (const [along, r] of [[-180, 26], [-170, 34], [-160, 26], [-110, 74], [-100, 92], [-88, 96], [-74, 80], [-62, 52], [62, 44], [76, 84], [90, 108], [102, 112], [116, 90], [128, 58], [176, 30], [187, 38], [198, 30], [212, 16]]) {
-    ring(along, r, Math.round(r * 2.4), .85, 1.2);
-    ring(along + 3, r * .9, Math.round(r * 1.1), .4, 3);
-  }
-  for (const [along, r] of [[-94, 60], [96, 70]]) {
-    ctx.globalAlpha = .7; ctx.lineWidth = 1.6; ctx.beginPath();
-    for (let i = 0; i <= 60; i++) ctx.lineTo(...at(along, r, .5 + i / 60 * 4.4));
-    ctx.stroke();
-  }
-  for (const along of [-150, -140, -130, 140, 149, 158]) ring(along, 15, 26, .7, .6);
-  for (let i = 0; i < 900; i++) { // the core, even over a small ball
-    const up = 1 - 2 * (i + .5) / 900, round = Math.sqrt(1 - up * up), a = i * 2.39996, r = 36 * (.75 + .25 * rand());
-    const x = round * Math.cos(a) * r, y = up * r, deep = round * Math.sin(a);
-    dot([W / 2 + x, H / 2 + y], .4 + rand() * .5, .25 + .65 * (deep + 1) / 2);
-  }
+// ---- the machine: worked out in Kosika (std/hologram_lab.kos). Two of its
+// arcs show this computer's memory and disk; the rest is only a picture.
+const machine = (function () {
+  const button = document.getElementById("still"), canvas = document.getElementById("optic");
+  let shown = null;
+  try { shown = KosikaHologram(canvas, KosikaScene.station, {state: on => { button.textContent = on ? "Pause picture" : "Play picture"; }}); } catch (error) { /* the page works without it */ }
+  if (!shown) { canvas.hidden = true; document.getElementById("key").hidden = true; return {level() {}}; }
+  try { if (localStorage.getItem("maya-still") === "1") shown.play(false); } catch (error) { /* it plays */ }
+  button.addEventListener("click", () => { const on = !shown.playing(); shown.play(on); try { localStorage.setItem("maya-still", on ? "0" : "1"); } catch (error) { /* until it closes */ } });
+  return shown;
 })();
 
 // ---- boot: once per window.
@@ -282,11 +378,14 @@ tick(); setInterval(tick, 15000);
 const UNIT = {K: 1 / 1024, M: 1, G: 1024, T: 1048576};
 function share(text) {
   const pair = /([\d.]+)([KMGT]?)\s*\w*\s+of\s+([\d.]+)([KMGT]?)/.exec(text || "");
-  return pair ? Math.min(1, parseFloat(pair[1]) * (UNIT[pair[2]] || 1) / (parseFloat(pair[3]) * (UNIT[pair[4]] || 1))) : 0;
+  return pair ? Math.min(1, parseFloat(pair[1]) * (UNIT[pair[2]] || 1) / (parseFloat(pair[3]) * (UNIT[pair[4]] || 1))) : null;
 }
 function meter(label, text) {
-  const part = share(text);
-  return h("div", {class: "meter" + (part > .85 ? " hot" : "")}, h("span", null, label), h("div", {class: "track"}, h("i", {style: "--w:" + Math.max(2, Math.round(part * 100)) + "%"})), h("small", null, text));
+  const part = share(text), percent = part === null ? 0 : part * 100;
+  const blocks = Array.from({length: 20}, (_, i) => h("i", {class: i < Math.ceil(percent / 5) ? "on" : null}));
+  return h("div", {class: "meter" + (percent > 85 ? " hot" : "")}, h("span", null, label),
+    part === null ? h("b", {class: "none"}, "not known") : h("b", null, percent > 0 && percent < 1 ? "<1" : String(Math.round(percent)), h("small", null, "%")),
+    h("div", {class: "track", "aria-hidden": "true"}, blocks), h("small", null, part === null ? "no reading" : percent > 85 ? text + ", nearly full" : text));
 }
 function win(kind, index, title, tag, ...body) {
   return h("article", {class: "win " + kind, style: "--i:" + index},
@@ -407,6 +506,7 @@ function drawDock(home) {
 function render(home) {
   current = home;
   let index = 0;
+  for (const name of ["memory", "disk"]) machine.level(name, share(home.windows[name]) || 0);
   const cards = [windowsCard(home.windows, index++)];
   for (const name of home.linux.installed) cards.push(linuxCard(name, home.linux.named.includes(name), index++));
   const services = servicesCard(home, index++); services.id = "services"; cards.push(services);

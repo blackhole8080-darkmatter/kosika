@@ -454,6 +454,15 @@ drawing directly, such as `pl_taylor("sin(x)", 0, 9)`. Each returns a
 `pl_catalogue()` lists every drawing, and docs/KOSIKA_MATH_DRAWINGS.md
 explains them.
 
+## Machines and mathematics as holograms
+
+For a moving machine or shape made of points of light, with its numbers beside
+it, use `std/hologram_lab.kos`. `hl_page(hl_for("a gearbox"), "")` gives a page
+that opens offline; `hl_gearbox()`, `hl_reactor()` and `hl_hopf()` are ready
+scenes, and a new one is a list of `hl_part(...)`. Work every speed and share
+out from a formula, never make one up, and run `hl_problems(scene)` first.
+From a shell: `python tools/hologram.py "a fusion reactor" reactor.html`.
+
 ## Explaining in lines
 
 To explain a workflow, how something is built, or one slide of a deck,
