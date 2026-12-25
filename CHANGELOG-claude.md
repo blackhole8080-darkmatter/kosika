@@ -1038,6 +1038,16 @@ Checked: 1,000 random programs beside both engines, none wrong. An engine is sti
 the first one (about 13 GB of memory, and the Go engine), and `kosika check` is still part of the
 engines. It cannot build decimals, `try`, imports, agents or models yet, and it writes for Linux only.
 
+## 2026-12-25 · Python and Go read into Kosika
+
+Changed: `kosika translate FILE.py` or `FILE.go` now writes a file's functions in Kosika. No model is used.
+Each function is run beside the original on about 60 made-up inputs, and only those that answer alike are
+written, with tests made of the original's answers. The rest are named, with the reason.
+
+Checked: on functions not looked at while building it, Go 152 of 673. Python was 134 of 423. Many small
+gaps are left, so most functions are still refused. The original is run on your computer, so read a file
+only if you would run it. Numbers and limits: `benchmarks/reading/README.md`.
+
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the

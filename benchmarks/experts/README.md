@@ -96,7 +96,8 @@ lessons, so the Python lesson score is not from an untouched test.
   "SS". The made-up inputs do not have such letters.
 - Go numbers are float64, so whole numbers past 2^53 lose digits. Kosika's
   limits on size and recursion are not carried over.
-- It goes one way. Reading Python or Go back into Kosika is not built.
+- For the other way, from Python or Go into Kosika, see
+  [benchmarks/reading](../reading/README.md).
 
 ## Run it again
 
