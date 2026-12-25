@@ -171,13 +171,13 @@ function shapes(P,look,war){
       add(3,N,[.004*x,-.02,.008],N,[.006*x,-.17,-.010],.066,.074,26);add(3,N,[.006*x,-.17,-.010],N,[0,-.262,-.004],.072,.045,22);
       form(7,N,B['bare'+s].shin,10,-.24,-.43);for(let i=0;i<5;i++){const q=section(B['bare'+s].shin,-.272-i*.036);ring(7,N,-.272-i*.036,q[2]+.0015,(q[3]+q[4])/2+.0015,.0050,12,.010*(i%2?1:-1),4,q[1]+(q[3]-q[4])/2)}
     }else{ // the top of the leg is the coat's own cloth, so nothing shows where the skirt parts
-      const u=look.robe?6:3;form(6,H,D.thigh,24,.05,-.12);form(u,H,D.thigh,24,-.12,-.47);if(look.robe)form(3,H,D.thigh,24,-.36,-.47);
+      const u=look.robe?6:3;form(6,H,D.thigh,24,.05,-.165);form(u,H,D.thigh,24,-.165,-.47);if(look.robe)form(3,H,D.thigh,24,-.36,-.47);
       form(3,N,D.shin,20,.02,-.25);
       // the boot: loose at the top, close at the ankle
       const bt=her?.93:1;add(8,N,[.005*x,-.150,-.014],N,[.002*x,-.250,-.010],.0605*bt,.0500*bt,16);add(8,N,[.002*x,-.250,-.010],N,[0,-.415,-.004],.0490*bt,.0405,18);ring(4,N,-.140,.0590*bt,.0640*bt,.0075,14,.014,4,-.013);
       // the coat's skirt: its panels hang from the belt and ride on the thigh
       for(let i=0;i<9;i++){const a=(.16+i/8*.84)*Math.PI,q=[Math.sin(a),Math.cos(a)],l=(look.robe?-.375:-.185)-.050*(i/8),w=section(B.hips,.03); // from beside the front opening round to the back
-        add(6,R,[q[0]*(w[2]-.020)*x,.030,w[1]+q[1]*((q[1]>0?w[3]:w[4])-.018)],H,[(q[0]*(look.robe?.206:her?.176:.184)-.095)*x,l,q[1]*(look.robe?.160:.148)-(q[1]<0?.010:0)],look.robe?.036:.028,look.robe?.026:.023,40,null,2)}
+        add(6,R,[q[0]*(w[2]-.020)*x,.030,w[1]+q[1]*((q[1]>0?w[3]:w[4])-.018)],H,[(q[0]*(look.robe?.206:her?.184:.192)-.095)*x,l,q[1]*(look.robe?.160:.148)-(q[1]<0?.010:0)],look.robe?.036:.028,look.robe?.026:.023,40,null,2)}
     }
     // the foot: heel, arch, ball and toes, turned out a little from the ankle
     const f=war?1:8,t=war?0:.003;
