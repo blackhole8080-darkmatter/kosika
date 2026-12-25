@@ -10,7 +10,7 @@ Two things are taken:
   finds   small functions other languages' libraries have, each with worked
           examples its own authors published. The examples are the exam a
           Kosika version must pass, so no model marks its own work.
-  ideas   new research papers and new versions of software Nexus uses. These
+  ideas   new research papers, news from the makers and new versions of software Nexus uses. These
           are too big to build alone: they are told, never acted on.
 """
 
@@ -20,11 +20,15 @@ import ast
 import doctest
 import json
 import re
+import subprocess
+import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter
+from pathlib import Path
 from typing import Any, Callable
 
 RAW = "https://raw.githubusercontent.com/"
@@ -56,6 +60,10 @@ WATCHED = ("pydantic-ai", "fastmcp", "mcp", "ollama")
 PAPERS = ("http" + "s://export.arxiv.org/api/query?search_query=cat:cs.PL+OR+cat:cs.MA+OR+cat:cs.SE+OR+cat:cs.CL"
           "&sortBy=submittedDate&sortOrder=descending&max_results=60")
 
+#: Public feeds of the people who make the software and the models. Sanjaya
+#: (kosika-agents, agents/news) reads them, only on these sites.
+FEEDS = (("Go", "https://go.dev/blog/feed.atom"), ("Rust", "https://blog.rust-lang.org/feed.xml"), ("Hugging Face", "https://huggingface.co/blog/feed.xml"),
+         ("OpenAI", "https://openai.com/news/rss.xml"), ("Ollama", "https://github.com/ollama/ollama/releases.atom"))
 Get = Callable[[str], str]
 
 
@@ -242,6 +250,29 @@ def papers(fetch: Get = get) -> list[dict[str, str]]:
                         "text": " ".join((entry.findtext(atom + "summary") or "").split())[:1500],
                         "link": "https://arxiv.org/abs/" + re.sub(r"v\d+$", "", link[1])})
     return out
+
+
+def feeds(program: str) -> tuple[list[dict[str, str]], list[str]]:
+    """What the feeds say these three days, read by Sanjaya in a process of his
+    own that may open no other site, and what could not be read. An item has
+    the shape of a paper, with who said it at the start of its title."""
+
+    want = {"want": {"days": 3, "sources": [{"name": name, "url": url, "topic": "software", "kind": "official", "letters": 1500} for name, url in FEEDS]}}
+    root = Path(__file__).resolve().parent.parent
+    with tempfile.TemporaryDirectory() as scratch:
+        given = Path(scratch) / "want.json"
+        given.write_text(json.dumps(want), encoding="utf-8")
+        command = [sys.executable, "-m", "kosika.cli", "run", program, "--json", "--input", str(given), "--trace", str(Path(scratch) / "trace.jsonl")]
+        for _, url in FEEDS:
+            command += ["--allow-site", str(urllib.parse.urlsplit(url).hostname)]
+        try:
+            done = subprocess.run(command, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, stdin=subprocess.DEVNULL)
+            got = json.loads(done.stdout)
+            got = got.get("got", got)
+            return ([{"title": f"{i['source']}: {i['title']}", "text": i["text"], "link": i["link"]} for i in got["items"] if i["link"].startswith("https://")],
+                    [str(name) for name in got["unread"]])
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            raise NotRead("Sanjaya could not read the feeds") from exc
 
 
 def versions(fetch: Get = get) -> dict[str, str]:

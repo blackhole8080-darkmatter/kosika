@@ -64,6 +64,65 @@ let never changes; var may: var out: Number[] = [] and then out = out.append(n).
 Text: length() is_empty() upper() lower() trim() contains(t) starts_with(t) ends_with(t) split(t) words() chars() repeat(n) replace(a, b) slice(start, end)
 Lists: length() is_empty() append(x) concat(xs) contains(x) unique() reverse() sort() slice(start, end) join(", ")
 items[0] is an item. These may be null, so add .or(...): items.first() items.last() index_of(x) to_number(), as in text.index_of("@").or(-1)."""
+#: More of the language, for a daily round, which has time to read it: what
+#: models reach for that Kosika has not got, and four whole functions.
+MORE = """Kosika has nothing else. In place of:
+xs.at(i) or xs.get(i): xs[i]. a.equals(b): a == b, for lists too. text[i]: text.chars()[i]
+x ** 2: x.power(2). a // b: (a / b).floor(). min(a, b): a.min(b). abs(x): x.abs()
+bits (& | ^ << >>, to_text(2)): there are none. Go bit by bit, as in either_bit below
+"a" < "b": texts have no order. Look a letter up: "abcdefghijklmnopqrstuvwxyz".index_of(c).or(-1)
+is a letter a digit: "0123456789".contains(c). is it a capital: c.is_upper_letter()
+a map or dictionary: two lists, or loop and count with xs.count(x)
+for i, x in xs: for i in 0.until(xs.length()) { let x = xs[i] }
+a parameter never changes: copy it first, var left = n
+an empty list needs its type: var out: Text[] = []
+break and return work inside a loop. A Number holds fractions, so floor every division that must be whole: (n / 256).floor() % 256. x.to_fixed(2) is Text.
+Write no comments.
+Working functions:
+```kosika
+fn digits_from_the_end(n: Number) -> Number[] {
+  var left = n
+  var out: Number[] = []
+  while left > 0 {
+    out = out.append(left % 10)
+    left = (left / 10).floor()
+  }
+  return out
+}
+
+fn shout_vowels(text: Text) -> Text {
+  var out = ""
+  for c in text.chars() {
+    if "aeiou".contains(c) {
+      out = out + c.upper()
+    } else {
+      out = out + c
+    }
+  }
+  return out
+}
+
+fn first_rise(xs: Number[]) -> Number {
+  for i in 1.until(xs.length()) {
+    if xs[i] > xs[i - 1] { return i }
+  }
+  return -1
+}
+
+fn either_bit(a: Number, b: Number) -> Number {
+  var x = a
+  var y = b
+  var place = 1
+  var out = 0
+  while x > 0 or y > 0 {
+    if x % 2 != y % 2 { out = out + place }
+    x = (x / 2).floor()
+    y = (y / 2).floor()
+    place = place * 2
+  }
+  return out
+}
+```"""
 WRITING = "Reply with the whole program in one ```kosika block and nothing else. Kosika tests it for you."
 TESTING = ("Reply with only the new test block, in one ```kosika block, and nothing else. The program stays as it is and Kosika runs your test. "
            "Work each expected value out from what the program should do. Each expect checks one value.")
@@ -138,13 +197,40 @@ def faults_of(got: dict[str, Any]) -> list[str]:
     return rows or [str(got.get("message") or "it did not run")]
 
 
+BITS = ("Kosika has no ** and no bit operators. x.power(2) is a square. For bits, loop: the last bit is n % 2, n = (n / 2).floor() drops it, "
+        "and a place that doubles each time puts the answer together.")
+#: What to say beside a fault that names what is wrong but not what to write.
+HINTS = (
+    (r"has no method '(?:at|get|char_at|nth)'", "An item of a list is xs[i]. A letter of a text is text.chars()[i]."),
+    (r"has no method '(?:equals|eq)'", "Compare with ==, lists too."),
+    (r"'Text' has no method '(?:first|last)'", "The first letter is text.slice(0, 1), the last text.slice(text.length() - 1, text.length())."),
+    (r"'Text' has no method '(?:append|concat|push)'", "Join texts with +."),
+    (r"has no method '(?:is_digit|is_number|is_numeric)'", 'c is a digit when "0123456789".contains(c).'),
+    (r"has no method '(?:is_letter|is_alpha)'", 'c is a letter when "abcdefghijklmnopqrstuvwxyz".contains(c.lower()).'),
+    (r"has no method '(?:is_upper|is_uppercase)'", "Use c.is_upper_letter()."),
+    (r"has no method '(?:push|add)'", "Use xs = xs.append(x)."),
+    (r"cannot index non-array type 'Text'", "A letter of a text is text.chars()[i], and a part of it is text.slice(start, end)."),
+    (r"operator '[<>]=?' expects Number operands, got 'Text'", 'Texts have no order. Look a letter up: "abcdefghijklmnopqrstuvwxyz".index_of(c).or(-1).'),
+    (r"to_text' takes", "to_text() takes nothing. Build other bases digit by digit with n % base and (n / base).floor()."),
+    (r"(?:Expected expression at [\d:]+, got '[*<>]')|Unexpected character at [\d:]+: '[&|^~]",
+     BITS),
+    (r"has no method '(?:xor|bit_\w+|and|shift\w*)'", BITS),
+    (r"left is -?\d+\.\d*[1-9]\d*, right is -?\d+\)", "Your answer has a fraction and the right one is whole: put .floor() after each division, as in (n / 256).floor()."),
+    (r"cannot assign to '\w+'", "A parameter never changes: copy it into a var first."),
+    (r"cannot infer the type of a record literal", "Kosika has no dictionaries. Use two lists, or count with xs.count(x)."),
+    (r"cannot infer the type of an array literal", "Give an empty list its type: var out: Text[] = []."),
+    (r"Expected 'in' at [\d:]+, got ','", "Count instead: for i in 0.until(xs.length()) { let x = xs[i] }."),
+)
+
+
 def hints_for(program: str, faults: list[str]) -> str:
     """More than the checker says, for a fault that models stay stuck on."""
 
+    said = "".join("\n" + hint for look, hint in HINTS if any(re.search(look, fault) for fault in faults))
     ends = re.search(r"\.(?:first|last)\(\)(?!\.or\()", without_tests(program))
     if ends and any(re.search(r"\w\?", fault) for fault in faults):
-        return "\n.first() and .last() may be null. items[0] and items[items.length() - 1] are not, once you know the list is not empty."
-    return ""
+        return said + "\n.first() and .last() may be null. items[0] and items[items.length() - 1] are not, once you know the list is not empty."
+    return said
 
 
 def marks_of(program: str, got: dict[str, Any]) -> list[dict[str, Any]]:
@@ -222,6 +308,8 @@ def tests_of(source: str) -> str:
     return "\n\n".join(source[start:end].strip() for start, end in _tests_in(source))
 
 
+NAMES = {"endswith": "ends_with", "startswith": "starts_with", "tolowercase": "lower", "tolower": "lower", "touppercase": "upper", "toupper": "upper",
+         "tostring": "to_text", "indexof": "index_of", "isempty": "is_empty", "len": "length", "size": "length", "strip": "trim", "includes": "contains"}
 #: Habits from other languages that have one meaning in Kosika: what to look
 #: for outside quoted text, what to write, and how to say it.
 HABITS = (
@@ -232,6 +320,15 @@ HABITS = (
      "I wrote each range as 0.until(n)."),
     (re.compile(r"(\w+(?:\.\w+)*) / (\d+)(?:\.0)?\.(floor|round|ceil)\(\)"), r"(\1 / \2).\3()",
      "I put brackets round the division, so its result is what gets rounded."),
+    (re.compile(r"[ \t]*&&[ \t]*"), " and ", "I wrote and, or and not in words."),
+    (re.compile(r"[ \t]*\|\|[ \t]*"), " or ", "I wrote and, or and not in words."),
+    (re.compile(r"!(?=[A-Za-z(])"), "not ", "I wrote and, or and not in words."),
+    (re.compile(r"\belif\b"), "else if", "I wrote else if."),
+    # Lists never change in place: alone on a line, this would do nothing.
+    (re.compile(r"(?m)^([ \t]*|.*\{[ \t]*)(\w+)\.(append|concat)\((?=.*\)[ \t]*\}*[ \t]*$)"), r"\1\2 = \2.\3(", "I kept what append gives back."),
+    (re.compile(r"\.(endsWith|endswith|startsWith|startswith|toLowerCase|toLower|toUpperCase|toUpper|toString|indexOf|isEmpty|len|size|strip|includes)\("),
+     lambda m: f".{NAMES[m[1].lower()]}(", "I used Kosika's names for the methods."),
+    (re.compile(r"\.equals\((\w+(?:\.\w+\(\))*)\)"), r" == \1", "I wrote == to compare."),
     (re.compile(r"\) or (-?\d+)(?=[ \t]*(?:[)}\n]|$))"), r").or(\1)", "I wrote .or(...) where a value may be missing."),
 )
 LET = "I took the word let out of the tests: there you write got = f(x)."
@@ -254,6 +351,10 @@ def tidied(source: str) -> tuple[str, list[str]]:
         if block != source[start:end]:
             source = source[:start] + block + source[end:]
             note(LET)
+    whole = re.sub(r"(?m)(\w+) // (\d+)(?=[ \t]*\)*[ \t]*$)", r"(\1 / \2).floor()", source)
+    if whole != source:  # Kosika reads // as a comment, so this would only drop the 2
+        source = whole
+        note("I wrote (a / b).floor() for whole division.")
     for look, put, said in HABITS:
         bits = QUOTED.split(source)
         for i in range(0, len(bits), 2):
@@ -270,7 +371,61 @@ def tidied(source: str) -> tuple[str, list[str]]:
         if now != bits[i]:
             bits[i] = now
             note("I wrote var for what changes later.")
-    return "".join(bits), notes
+    source = "".join(bits)
+    for change, said in ((items_by_number, "I wrote xs[i] for an item."), (last_return, "I put the last return at the end of the function."), (typed_lists, "I gave the empty list its type.")):
+        now = change(source)
+        if now != source:
+            source = now
+            note(said)
+    return source, notes
+
+
+def items_by_number(source: str) -> str:
+    """xs.at(i) written as xs[i], whatever stands between the brackets."""
+
+    spans = [m.span() for m in QUOTED.finditer(source)]
+    for m in reversed(list(re.finditer(r"(?<=[\w)\]])\.at\(", source))):
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        depth = 1
+        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|[()\n]', source[m.end():]):
+            depth += {"(": 1, ")": -1}.get(bit[0], 0)
+            if bit[0] == "\n":
+                break
+            if depth == 0:
+                end = m.end() + bit.start()
+                source = f"{source[:m.start()]}[{source[m.end():end]}]{source[end + 1:]}"
+                break
+    return source
+
+
+def last_return(source: str) -> str:
+    """A function that ends in ... else { return b } with that last block
+    taken out of its braces, as a function has to end in a return."""
+
+    for start, end in reversed(_blocks(source, r"(?m)^[ \t]*fn \w+[^{\n]*")):
+        body = source[start:end]
+        while m := re.search(r"\}\s*\}$", body):
+            tail = next(((a, b) for a, b in _blocks(body, r"\belse[ \t]*(?=\{)") if b == m.start() + 1), None)
+            if tail is None or "return" not in body[tail[0]:tail[1]]:
+                break
+            inside = body[body.index("{", tail[0]) + 1:tail[1] - 1].strip("\n").rstrip()
+            lines = [line[2:] if line.startswith("    ") else line for line in inside.splitlines()]
+            body = body[:tail[0]].rstrip() + "\n" + "\n".join(lines if len(lines) > 1 else ["  " + inside.strip()]) + "\n}"
+        source = source[:start] + body + source[end:]
+    return source
+
+
+def typed_lists(source: str) -> str:
+    """var out = [] with the type the function returns, when it returns out."""
+
+    for start, end in reversed(_blocks(source, r"(?m)^[ \t]*fn \w+[^{\n]*")):
+        body = source[start:end]
+        gives = re.match(r"[^{\n]*-> (\w+(?:\[\])+) *\{", body)
+        if gives:
+            body = re.sub(r"\bvar (\w+) = \[\](?=\s)", lambda m: f"var {m[1]}: {gives[1]} = []" if re.search(rf"\breturn {m[1]}\b(?![.\[(])", body) else m[0], body)  # noqa: B023
+            source = source[:start] + body + source[end:]
+    return source
 
 
 #: Two values compared, such as hour < 12; an arrow is not one.
@@ -396,7 +551,7 @@ def told_of(program: str, got: dict[str, Any], given: dict[str, Any]) -> str:
     if given.get("found"):
         lines.append("What Kosika found wrong: " + "; ".join(given["found"][:3]) + ".")
     if faults:
-        lines.append(f"I did not get this right in {TRIES} tries. Kosika still finds: {'; '.join(faults[:3])}. My last program:")
+        lines.append(f"I did not get this right in {given.get('tries') or TRIES} tries. Kosika still finds: {'; '.join(faults[:3])}. My last program:")
     elif count:
         whose = "your" if given.get("tests") else "its"
         lines.append(f"Kosika ran {whose} {'test' if count == 1 else f'{count} tests'} on this program, and {'it' if count == 1 else 'all'} passed.")
@@ -421,6 +576,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
 
     server = StdioTransport(command=given["kosika_python"], args=["-m", "kosika.mcp_server"], cwd=given["root"])
     ask, history, program, got = given["text"], [], "", {}
+    tries = int(given.get("tries") or TRIES)
     spare: tuple[str, dict[str, Any]] | None = None  # it passed, but with another first line
     keep = given.get("keep") or (heads_asked(given["text"]) if given.get("job") == "write" else {})
     tried: set[str] = set()
@@ -448,9 +604,9 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
                         said.append(f"The test does not notice when {was} becomes {now}. A check of {asked[found]} would.")
             return said
 
-        for n in range(1, TRIES + 1):
+        for n in range(1, tries + 1):
             def show(state: str, text: str = "", faults: Any = ()) -> None:
-                tell({"try": {"n": n, "of": TRIES, "state": state, "text": text, "faults": list(faults)}})  # noqa: B023
+                tell({"try": {"n": n, "of": tries, "state": state, "text": text, "faults": list(faults)}})  # noqa: B023
 
             show("writing")
             said, history = await said_by(agent, ask, history, run, lambda text: show("writing", so_far(text)))  # noqa: B023
@@ -491,7 +647,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
             if not faults:
                 show("passed" if got.get("tests") else "untested", program)
                 left = await doubts(program)
-                again = good is None and left and n < TRIES
+                again = good is None and left and n < tries
                 if good is None or len(left) < len(good[3]):
                     good = program, got, moved, left
                 if not again:
@@ -520,7 +676,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
                        "If it was right, send the same test again. Reply with only the test block.")
                 continue
             ask = "Kosika finds this wrong:\n" + "\n".join(faults[:5]) + hints_for(program, faults) + "\nReply with the whole corrected program in one ```kosika block."
-            same = " ".join(program.split())
+            same = " ".join("".join(bit for bit in QUOTED.split(program) if not bit.startswith("//")).split())
             if same in tried:
                 # It is stuck on one program. A fresh start, without that
                 # program to copy, gives it a chance at another.
@@ -539,7 +695,7 @@ async def write(given: dict[str, Any], agent: Any, run: dict[str, Any]) -> str:
         program, got = ran  # a test that failed says more than one that cannot be read
     if program:
         return told_of(program, got, {**given, "first": first, "doubts": left, "notes": [LET] if moved else []})
-    return f"I could not do this: in {TRIES} tries the model gave no whole program."
+    return f"I could not do this: in {tries} tries the model gave no whole program."
 
 
 async def turn(given: dict[str, Any], model: Any) -> str:
@@ -553,7 +709,7 @@ async def turn(given: dict[str, Any], model: Any) -> str:
 
     job = given.get("job") or ""
     where = PERSONA + "\nYour model runs " + ("on this laptop." if given.get("base_url") else "at a cloud service.")
-    said = {"write": CARD + "\n" + WRITING, "mend": CARD + "\n" + MENDING, "test": CARD + "\n" + TESTING, "code": where + "\n" + CARD}.get(job, where)
+    said = {"write": CARD + "\n" + (MORE + "\n" if given.get("tries") else "") + WRITING, "mend": CARD + "\n" + MENDING, "test": CARD + "\n" + TESTING, "code": where + "\n" + CARD}.get(job, where)
     # History without instructions in it would drop them: send them each run.
     agent = Agent(model, instructions=said)
     run = {"model_settings": settings_of(given)}
