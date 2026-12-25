@@ -1176,3 +1176,14 @@ were identical. `study_site.kos` 35/35 on both engines, `test_study_site.py` 34.
 
 Not verified: Windows, the laptop, the look of the longer plan in Kosi's window,
 or a brief written by a person.
+
+## 2026-12-25 · Kosika imagines its own pictures
+
+Changed: `std/imagine.kos` (im_) has ideas by joining things that are far apart, judges the
+sketches for craft and for being unlike the others, and develops the kept ones.
+`software/imagine.js` paints bodies, places and feelings in brush strokes on the CPU, and
+`software/imagine.mjs` runs the rounds. `--photo` paints a portrait over a photograph.
+
+Not verified: whether a person finds the pictures good (the judge measures contrast, focus,
+balance and difference only), Windows, and the laptop's speed. Hosts and gifts are ten and twelve
+hand-built kinds, so Kosika invents combinations and proportions, not a new kind of body.
