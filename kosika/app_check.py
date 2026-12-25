@@ -401,6 +401,16 @@ class _Judge:
         gone = [w.split(" · ")[0] for w in (Counter(want) - Counter(got)).elements()] if self.today == TODAY else []
         return good, f"{len(got)} of {len(self.things.rows[part['thing']])} are listed" + ("" if good else f"; it should be {len(want)}. Too many: {wrong}. Missing: {gone}")
 
+    def by(self, part: dict[str, Any], row: dict[str, Any]) -> Any:
+        """What a bar stands for: a field, or "topic.exam", through a link."""
+
+        if "." not in part["by"]:
+            return row[part["by"]]
+        link, there = part["by"].split(".")
+        other = self.things.thing(next(f["link"] for f in self.things.thing(part["thing"])["fields"] if f["name"] == link))
+        key = other["fields"][0]["name"]
+        return next((o[there] for o in self.things.rows[other["name"]] if o[key] == row[link]), "")
+
     def chart(self, part: dict[str, Any]) -> tuple[bool, str]:
         thing, rows = self.things.thing(part["thing"]), self.things.rows[part["thing"]]
         mine = [rows[i] for i in self.mine(part)]
@@ -420,9 +430,10 @@ class _Judge:
                     name, inside = _day_words(day), (lambda d, w=day: d == w)
                 want[name] = _counted([value(r) for r in mine if r[on] is not None and inside(r[on])], part["how"])
         else:
-            for name in dict.fromkeys(r[part["by"]] for r in mine):
+            named = lambda r: self.by(part, r)  # noqa: E731
+            for name in dict.fromkeys(named(r) for r in mine):
                 said = {True: "yes", False: "no", "": "not said"}.get(name, name)
-                want[str(said)] = _counted([value(r) for r in mine if r[part["by"]] == name], part["how"])
+                want[str(said)] = _counted([value(r) for r in mine if named(r) == name], part["how"])
         got = {}
         for line in self.do("words", part["title"]):
             found = re.match(r"(.*): (-?[\d.]+)( .*)?$", line)

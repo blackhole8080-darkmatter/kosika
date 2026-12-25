@@ -101,6 +101,27 @@ def test_a_wish_with_no_part_is_owned_up_to():
     assert row["state"] == "cannot" and row["why"]
 
 
+def test_minutes_for_which_exam_follow_two_links():
+    text = {"name": "name", "kind": "text"}
+    things = app_reader.mended([
+        {"name": "Exam", "many": "Exams", "fields": [text]},
+        {"name": "Topic", "many": "Topics", "fields": [text, {"name": "exam", "kind": "link", "link": "exam"}]},
+        {"name": "Session", "many": "Sessions", "fields": [{"name": "topic", "kind": "link", "link": "topic"}, {"name": "day", "kind": "happened"}, {"name": "minutes", "kind": "number"}]}])
+    assert app_reader.split_by("show my minutes each week, and for which exam", things[2], things) == [("exam", "topic.exam")]
+    assert app_reader.split_by("how long per topic", things[2], things) == [("topic", "topic")]
+    assert app_reader.split_by("exams per session", things[0], things) == [("session", "")], "known, and not possible"
+
+    class Weekly(Scripted):
+        def __call__(self, name, system, user, schema, most):
+            if name == "the things":
+                return {"title": "Study", "look": "shadow", "things": [{**t, "fields": [{**f} for f in t["fields"]]} for t in things]}
+            return {"answer": [{"part": "chart of amounts", "of": "session"}]} if name == "wish 1" else {"title": "x", "how": "total", "field": "minutes", "by": "each week", "tests": []}
+
+    got = app_reader.read("Show how many minutes I studied each week, and for which exam.", Weekly())
+    assert [p["by"] for p in got["plan"]["parts"]] == ["each week", "topic.exam"]
+    assert got["account"][0]["parts"] == [1, 2]
+
+
 def test_words_settle_what_a_wish_means():
     ways = app_reader.choices(app_reader.mended(json.loads(json.dumps(THINGS["things"]))))
     assert app_reader.meant("show my streak", ways) == ["streak"]

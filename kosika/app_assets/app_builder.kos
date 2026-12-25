@@ -94,7 +94,7 @@ fn ap_tidy(plan: ApPlan) -> ApPlan {
   }
   let parts: ApPart[] = for part in plan.parts {
     let tests: ApTest[] = for test in part.tests { {field: ap_plain(test.field, 28).lower(), is: test.is, value: ap_plain(test.value, 40)} }
-    {..part, title: ap_big(ap_plain(part.title, 60)), thing: ap_plain(part.thing, 24).lower(), field: ap_plain(part.field, 28).lower(), by: ap_plain(part.by, 28).lower(), limit: ap_plain(part.limit, 12).lower(), tests: tests}
+    {..part, title: ap_big(ap_plain(part.title, 60)), thing: ap_plain(part.thing, 24).lower(), field: ap_plain(part.field, 28).lower(), by: ap_plain(part.by, 58).lower(), limit: ap_plain(part.limit, 12).lower(), tests: tests}
   }
   return {title: ap_big(ap_plain(plan.title, 40)), style: plan.style, things: things, parts: parts}
 }
@@ -126,6 +126,17 @@ fn ap_due_of(plan: ApPlan, thing: ApThing) -> Text {
     }
   }
   return ""
+}
+
+// What a chart compares by: a field of the thing itself, or "topic.exam", the
+// exam of the topic it links to.
+fn ap_by_of(plan: ApPlan, thing: ApThing, by: Text) -> ApField? {
+  let at = by.split(".")
+  if at.length() < 2 { return ap_field(thing, by) }
+  let link = ap_field(thing, at[0])
+  if not link.exists() or link.value().kind != "link" { return ap_field(thing, "") }
+  let other = ap_find(plan, link.value().link)
+  return if other.exists() { ap_field(other.value(), at[1]) } else { ap_field(thing, "") }
 }
 
 fn ap_test_problem(thing: ApThing, test: ApTest) -> Text {
@@ -170,7 +181,7 @@ fn ap_part_problem(plan: ApPlan, part: ApPart) -> Text {
   }
   if part.does == "chart" {
     if ["each day", "each week", "each month"].contains(part.by) { return if days + ap_same_kind(thing, ["due"]).length() == 0 { f"{thing.name} has no day to go by" } else { "" } }
-    let by = ap_field(thing, part.by)
+    let by = ap_by_of(plan, thing, part.by)
     if not by.exists() { return f"{thing.name} has no field {part.by} to compare by" }
     if not ["choice", "link", "text", "yesno"].contains(by.value().kind) { return f"{part.by} is not something to compare by" }
   }
@@ -520,13 +531,17 @@ fn ap_part_code(plan: ApPlan, part: ApPart, i: Number) -> Text {
     case "pick" { "fn part_<n>(app: App) -> View {\n  let mine: <T>[] = " + mine + "one }\n  if mine.length() == 0 { return panel('<title>', [words('Nothing to pick from yet.')]) }\n  let picked: View[] = for one in mine where one.id == app.picked_<n> { <t>_line(app, one, false) }\n  return panel('<title>', picked.concat([row([button('Pick one for me', '<n>.pick')])]))\n}\n\nfn pick_<n>(app: App, chance: Number) -> App {\n  let mine = " + mine + "one.id }\n  return if mine.length() == 0 { app } else { {..app, picked_<n>: mine[(chance * mine.length()).floor().min(mine.length() - 1)]} }\n}\n" }
     case _ { part.code + "\n" }
   }
-  let by = ap_field(thing, part.by)
-  let group = if by.exists() { ap_at(by.value(), match by.value().kind { case "link" { "<link>_called(app, one.<f>)" } case "yesno" { "if one.<f> { 'yes' } else { 'no' }" } case _ { "one.<f>" } }) } else { "" }
+  let by = if part.does == "chart" { ap_by_of(plan, thing, part.by) } else { ap_field(thing, "") }
+  let found = if by.exists() { ap_at(by.value(), match by.value().kind { case "link" { "<link>_called(app, one.<f>)" } case "yesno" { "if one.<f> { 'yes' } else { 'no' }" } case _ { "one.<f>" } }) } else { "" }
+  let far = by.exists() and part.by.contains(".")
+  let near = if far { ap_field(thing, part.by.split(".")[0]).value() } else { thing.fields[0] }
+  let group = if far { f"far_{n}(app, one.{ap_ident(near.name)})" } else { found }
+  let helper = if far { ap_for(ap_find(plan, near.link).value(), f"fn far_{n}(app: App, id: Number) -> Text " + "{\n  for one in app.<ts> { if one.id == id { return " + found + " } }\n  return ''\n}\n\n") } else { "" }
   let back = match part.by { case "each day" { "7" } case "each week" { "6" } case _ { "6" } }
   let limit = if part.limit == "ask" or part.limit == "" { "" } else { part.limit }
   let filled = ap_fill("// " + part.title + "\n" + fits + (if part.does == "rule" { "" } else { body }), ["n", "title", "how", "each", "many_back", "unit", "value", "group", "day", "f", "name", "back", "due", "limit"],
     [n.to_text(), part.title, part.how, part.by.replace("each ", ""), back, ap_unit(thing, part), ap_value(thing, part), group, day, ap_ident(part.field), part.field, ap_ident(part.by), ap_due_code(plan, thing), limit])
-  return ap_for(thing, filled) + (if part.does == "rule" { body } else { "" }) + "\n"
+  return helper + ap_for(thing, filled) + (if part.does == "rule" { body } else { "" }) + "\n"
 }
 
 fn ap_number_code(part: ApPart) -> Text {

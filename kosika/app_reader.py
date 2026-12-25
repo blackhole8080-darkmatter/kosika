@@ -438,6 +438,34 @@ def part_of(does: str, thing: str, answer: dict[str, Any], wish: int) -> dict[st
             "limit": "", "tests": [t for i, t in enumerate(tests) if t not in tests[:i]], "code": "", "wish": wish, **({"says": answer["says"][:300]} if kind == "rule" else {})}
 
 
+#: "for which exam", "per bed": what a figure is to be split by.
+SPLIT = re.compile(r"\b(?:(?:for|by|from|in|on|to) (?:which|what|each|every)|by|per)\s+(?:of )?(?:my |the )?([a-z]+(?: [a-z]+)?)", re.I)
+
+
+def split_by(wish: str, thing: dict[str, Any], things: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """What the wish wants its figures split by, each with the field that
+    does it, or "" where the thing has none, neither itself nor one link on."""
+
+    ways: dict[str, str] = {}
+    for field in thing["fields"]:
+        if field["kind"] == "link":
+            other = next(t for t in things if t["name"] == field["link"])
+            for far in other["fields"]:
+                if far["kind"] in ("link", "choice"):
+                    ways.setdefault(_singular(far["link"] or far["name"]), f"{field['name']}.{far['name']}")
+    for field in thing["fields"]:
+        if field["kind"] in ("link", "choice"):
+            ways |= {_singular(field["name"]): field["name"], _singular(field["link"] or field["name"]): field["name"]}
+    known = {_singular(n) for t in things for n in (t["name"], t["many"])} | {_singular(f["name"]) for t in things for f in t["fields"] if f["kind"] == "choice"}
+    out = []
+    for found in SPLIT.finditer(wish):
+        words = found[1].lower().split()
+        name = next((w for w in (_singular(" ".join(words)), _singular(words[0])) if w in ways or w in known), "")
+        if name and name != _singular(thing["name"]) and name not in [n for n, _ in out]:
+            out.append((name, ways.get(name, "")))
+    return out
+
+
 def titled(part: dict[str, Any], thing: dict[str, Any]) -> str:
     """What stands above a figure or a chart, said by code: a small model
     writes "minutes" above a count of days."""
@@ -458,7 +486,7 @@ def titled(part: dict[str, Any], thing: dict[str, Any]) -> str:
     else:
         whole = {"total": "", "average": "average ", "highest": "highest ", "lowest": "lowest "}[part["how"]] + part["field"]
     if part["by"]:
-        whole += " by " + part["by"].removeprefix("each ")
+        whole += " by " + part["by"].removeprefix("each ").split(".")[-1]
     return (whole + (" " + ", ".join(said) if said else ""))[:58]
 
 
@@ -490,6 +518,20 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
     ways, listed = choices(things), told_things(things)
     parts: list[dict[str, Any]] = []
     account: list[dict[str, Any]] = []
+
+    def put(part: dict[str, Any], row: dict[str, Any]) -> None:
+        same = next((p for p in parts if _same(p, part)), None)
+        if same is None and len(parts) < MOST:
+            taken = [p["title"].lower() for p in parts] + ["at a glance", "start here"]
+            while part["title"].lower() in taken:
+                part["title"] += f" ({part['thing']})" if f"({part['thing']})" not in part["title"] else " again"
+            parts.append(part)
+            same = part
+        if same is None:
+            row["why"] = f"one app holds {MOST} parts, and it is full"
+        elif parts.index(same) + 1 not in row["parts"]:
+            row["parts"].append(parts.index(same) + 1)
+
     for number, (wish, asks) in enumerate(wishes, 1):
         tell(f"Finding a part for wish {number} of {len(wishes)}: {wish[:80]}")
         about = f"What the app keeps:\n{listed}\n\nThe wish: {wish}"
@@ -522,22 +564,22 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
             if part["does"] == "list" and not part["tests"]:
                 row["kept"].append(one["of"])  # all of them: that is their own page
                 continue
-            if part["does"] == "number" and part["how"] == "count" and not part["tests"] and not part["limit"] and not re.search(r"\b(?:how many|count|number)\b", wish, re.I):
+            if part["does"] == "number" and part["how"] == "count" and not part["tests"] and not part["limit"] and (len(chosen) > 1 or not re.search(r"\b(?:how many|count|number)\b", wish, re.I)) and not re.search(rf"\bhow many (?:{re.escape(thing['many'])}|{re.escape(thing['name'])})\b", wish, re.I):
                 continue
             if part["does"] in ("number", "chart"):
                 part["title"] = titled(part, thing)
             elif part["does"] in ("missed", "streak"):
                 part["title"] = "Days in a row" if part["does"] == "streak" else "Days with nothing logged"
             part["title"] = part["title"][:1].upper() + part["title"][1:]
-            same = next((p for p in parts if _same(p, part)), None)
-            if same is None and len(parts) < MOST:
-                taken = [p["title"].lower() for p in parts] + ["at a glance", "start here"]
-                while part["title"].lower() in taken:
-                    part["title"] += f" ({part['thing']})" if f"({part['thing']})" not in part["title"] else " again"
-                parts.append(part)
-                same = part
-            if same is not None and parts.index(same) + 1 not in row["parts"]:
-                row["parts"].append(parts.index(same) + 1)
+            put(part, row)
+        figures = [parts[n - 1] for n in row["parts"] if parts[n - 1]["does"] in ("number", "chart") and not parts[n - 1]["limit"]]
+        for name, by in split_by(wish, next(t for t in things if t["name"] == figures[0]["thing"]), things) if figures else []:
+            if by and not any(p["by"] == by for p in figures):
+                # The figure is there, but not split the way the wish says.
+                also = {**figures[0], "does": "chart", "by": by}
+                put({**also, "title": (t := titled(also, next(t for t in things if t["name"] == also["thing"])))[:1].upper() + t[1:]}, row)
+            if not by:
+                row["why"] = f"it does not split this by {name}"
         made = bool(row["parts"] or row["kept"])
         if made and (row["why"] or ALERTS.search(wish)):
             row["state"] = "part"
