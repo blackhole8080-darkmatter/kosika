@@ -31,7 +31,8 @@ two never write the same one. The laptop saves each try on the branch `nexus/lap
 and changes nothing else. The next round on GitHub puts those programs through the whole
 exam again, and only that round merges.
 
-A turn does nothing on battery, with less than 4.5 GB of memory free, while Kosika's
+A turn does nothing on battery, with less than 4.5 GB of memory free (1 GB
+once the model is loaded), while Kosika's
 smallest model is being trained, or when the work log is closed. If Ollama is off, the turn
 starts it and stops it again. Nothing starts a turn by itself: it needs a scheduled task, which its owner has to allow.
 
