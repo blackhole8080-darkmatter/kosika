@@ -21,6 +21,7 @@ const playSeconds = 5
 const playCalls = 1_000_000
 
 type liveApp struct {
+	program         *Program
 	machine         *Machine
 	start, on, look *FuncDecl
 	event           *RecordDecl
@@ -29,7 +30,7 @@ type liveApp struct {
 
 // openLive checks that a program is an app, and starts it.
 func openLive(program *Program) (live *liveApp, problem string) {
-	live = &liveApp{machine: newMachine(program)}
+	live = &liveApp{program: program, machine: newMachine(program)}
 	view := false
 	for _, record := range program.Records {
 		if record.Name == "Event" {
@@ -102,13 +103,37 @@ func (l *liveApp) call(function *FuncDecl, inputs ...Value) (result Value, probl
 	return l.machine.invoke(function, arguments, nil, l.machine.functions, 0), ""
 }
 
-// see is what the app shows now, as JSON.
-func (l *liveApp) see() (string, string) {
+// see is what the app shows now, as JSON, and whether it asks to be kept.
+func (l *liveApp) see() (shows string, keep bool, problem string) {
 	view, problem := l.call(l.look, l.app)
 	if problem != "" {
-		return "", problem
+		return "", false, problem
 	}
-	return pyJSON(view, false), ""
+	if record, ok := view.(*Record); ok {
+		name, _ := record.Fields["keep"].(string)
+		keep = name != ""
+	}
+	return pyJSON(view, false), keep, ""
+}
+
+// restore puts back an app the page kept, written as JSON. One that does not
+// fit the program's records is refused, and the app stays as it was.
+func (l *liveApp) restore(given string) string {
+	parsed, problem := parseStrictJSON(given)
+	if problem != "" {
+		return "what was kept cannot be read"
+	}
+	checks := &run{checker: newChecker(l.program)}
+	if problem = checks.problem(parsed, l.start.Out, "$"); problem != "" {
+		return "what was kept does not fit this app: " + problem
+	}
+	before := l.app
+	l.app = parsed
+	if _, _, problem = l.see(); problem != "" {
+		l.app = before
+		return "what was kept cannot be shown: " + problem
+	}
+	return ""
 }
 
 // happen gives the app one event, written as JSON by the page. When `on`

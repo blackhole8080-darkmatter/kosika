@@ -28,6 +28,10 @@ var playPage string
 // mostPages is how many open pages keep their app; the oldest goes first.
 const mostPages = 32
 
+// mostKept is how many bytes of an app a page may hand back: about what a
+// browser keeps for one page.
+const mostKept = 8 << 20
+
 // A packedApp is a program's own files, for a page that holds them.
 type packedApp struct {
 	Entry string            `json:"entry"`
@@ -36,16 +40,19 @@ type packedApp struct {
 
 // shown is the answer a page reads: what to show, or what went wrong.
 func shown(live *liveApp, problem string) string {
-	view := "null"
+	view, app := "null", "null"
 	if live != nil {
-		seen, failed := live.see()
+		seen, keep, failed := live.see()
 		if failed == "" {
 			view = seen
+			if keep {
+				app = pyJSON(live.app, false)
+			}
 		} else if problem == "" {
 			problem = failed
 		}
 	}
-	return `{"view": ` + view + `, "problem": ` + pyJSON(problem, false) + `}`
+	return `{"view": ` + view + `, "app": ` + app + `, "problem": ` + pyJSON(problem, false) + `}`
 }
 
 func playCommand(args []string) int {
@@ -170,12 +177,16 @@ func playHandler(path, address string) http.Handler {
 			delete(open, newest-mostPages)
 			answer := shown(live, problem)
 			reply(w, `{"page": `+strconv.Itoa(newest)+`, `+answer[1:])
-		case "/event":
-			body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		case "/event", "/restore":
+			body, err := io.ReadAll(io.LimitReader(r.Body, mostKept))
 			page, number := strconv.Atoi(r.URL.Query().Get("page"))
 			live := open[page]
 			if err != nil || number != nil || live == nil {
 				reply(w, shown(nil, "this page is from before; reload it"))
+				return
+			}
+			if r.URL.Path == "/restore" {
+				reply(w, shown(live, live.restore(string(body))))
 				return
 			}
 			reply(w, shown(live, live.happen(string(body))))

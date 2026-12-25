@@ -1,0 +1,8 @@
+I need an app to keep track of my old dog’s daily routine—especially his walks, meals, and when he’s happy or restless. He’s old, slow, and forgetful, so I have to be sure I’m not missing anything.  
+
+It should:  
+- Show me when it’s time to walk him, with a simple reminder for morning and evening  
+- Track what he eats each day—how much, what kind, and if he’s eating the right amount  
+- Note when he’s acting unusually—like being quiet, limping, or not wanting to go outside  
+- Let me add quick notes about how he’s feeling, so I can spot changes over time  
+- Send a simple alert if a day is missed, so I don’t forget him in the chaos of daily life

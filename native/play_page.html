@@ -17,12 +17,20 @@ p { margin: 0; overflow-wrap: anywhere; }
 .stack:empty { display: none; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .row > p { align-self: center; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 8px; background: var(--act); color: var(--on-act); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 button:active { filter: brightness(.85); }
 :focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+button.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.card { padding: 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--part); }
+h2 { font-size: 20px; line-height: 1.3; margin: 0; }
+.card > .stack:not(:empty) { margin-top: 14px; }
+.bar { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.bar > div { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+.bar > div > div { height: 100%; background: var(--act); }
 .field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; color: var(--quiet); font-size: 15px; }
-.field input { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--part); color: var(--ink); font-size: 17px; }
+.stack > .field { flex: none; }
+.field input, .field select { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--part); color: var(--ink); font-size: 17px; }
 .tickbox { display: flex; gap: 10px; align-items: center; min-height: 36px; cursor: pointer; overflow-wrap: anywhere; }
 .tickbox input { width: 20px; height: 20px; flex: none; accent-color: var(--act); }
 canvas { display: block; max-width: 100%; height: auto; border-radius: 8px; touch-action: none; }
@@ -49,11 +57,14 @@ let send;            // gives one event to the program, and back what to show
 let queue = Promise.resolve();
 let ticks = 0, clock = 0, last = 0, waiting = false;
 
-const tags = { stack: "div", row: "div", heading: "h1", words: "p", button: "button", field: "label", tickbox: "label", picture: "canvas" };
+const tags = { stack: "div", row: "div", panel: "section", bar: "div", heading: "h1", words: "p", button: "button", field: "label", day: "label", choose: "label", tickbox: "label", picture: "canvas" };
 
 function happen(event) {
   event.held = [...held];
   event.chance = Math.random();
+  const now = new Date();
+  event.clock = Math.floor(now / 1000);
+  event.day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
   queue = queue.then(() => send(event)).then(show, (error) => { problem.textContent = "The program cannot be reached: " + error.message; });
   return queue;
 }
@@ -66,6 +77,55 @@ function show(answer) {
   if (now !== old) place.replaceChildren(now);
   if (dress.textContent !== answer.view.css) dress.textContent = answer.view.css;
   rest(answer.view.ticks);
+  if (answer.view.keep && answer.app) keep(answer.view.keep, answer.app);
+}
+
+// An app that asks to be kept is written to this browser after every change,
+// and put back when the page is opened again.
+const shelf = (name) => "kosika app " + name;
+let kept = "";      // the name it is kept under, once what was kept is back
+let written = "";
+let restore;        // gives the program an app that was kept
+
+function keep(name, app) {
+  if (name !== kept) return;
+  const text = JSON.stringify(app);
+  if (text === written) return;
+  try {
+    localStorage.setItem(shelf(name), text);
+    written = text;
+  } catch {
+    problem.textContent = "This browser would not save your changes. They are lost when this page is closed.";
+  }
+}
+
+async function back(first) {
+  show(first);
+  const name = first.view ? first.view.keep : "";
+  let told = "";
+  if (name) {
+    let had = null;
+    try { had = localStorage.getItem(shelf(name)); } catch { told = "This browser does not let the page save anything."; }
+    if (had !== null) {
+      const answer = await restore(had);
+      if (answer.problem) {
+        localStorage.setItem(shelf(name) + " set aside", had);
+        told = "This app has changed since you last used it, and what you saved no longer fits. It was set aside, and the app begins afresh. (" + answer.problem + ")";
+      } else {
+        written = had;
+        show(answer);
+      }
+    }
+    kept = name;
+    // The same app open in another tab: the last change is shown in both.
+    addEventListener("storage", (event) => {
+      if (event.key !== shelf(name) || event.newValue === null) return;
+      written = event.newValue;
+      queue = queue.then(() => restore(written)).then(show);
+    });
+  }
+  await happen({ name: "opened" });
+  if (told) problem.textContent = told;
 }
 
 // Changes what is there instead of making it again, so a field keeps its
@@ -78,30 +138,65 @@ function draw(old, view) {
     part.dataset.kind = view.kind;
     part.dataset.name = view.name;
     if (["stack", "row", "field", "tickbox"].includes(view.kind)) part.className = view.kind;
+    if (view.kind === "day" || view.kind === "choose") part.className = "field";
+    if (view.kind === "panel") {
+      part.className = "card";
+      part.append(document.createElement("h2"), document.createElement("div"));
+      part.lastChild.className = "stack";
+    }
+    if (view.kind === "bar") {
+      part.className = "bar";
+      part.append(document.createElement("span"), document.createElement("div"));
+      part.lastChild.append(document.createElement("div"));
+    }
     if (view.kind === "button") press(part, view.name);
-    if (view.kind === "field" || view.kind === "tickbox") typed(part, view);
+    if (["field", "tickbox", "day", "choose"].includes(view.kind)) typed(part, view);
     if (view.kind === "picture") point(part);
   }
   if (view.kind === "stack" || view.kind === "row") {
-    view.items.forEach((item, at) => {
-      const was = part.children[at];
-      const now = draw(was, item);
-      if (!was) part.append(now); else if (now !== was) was.replaceWith(now);
-    });
-    while (part.children.length > view.items.length) part.lastElementChild.remove();
+    fill(part, view.items);
+  } else if (view.kind === "panel") {
+    if (part.firstChild.textContent !== view.text) part.firstChild.textContent = view.text;
+    fill(part.lastChild, view.items);
+  } else if (view.kind === "bar") {
+    if (part.firstChild.textContent !== view.text) part.firstChild.textContent = view.text;
+    const share = view.height > 0 ? Math.min(1, view.width / view.height) : 0;
+    part.lastChild.firstChild.style.width = (share * 100).toFixed(1) + "%";
   } else if (view.kind === "field") {
     label(part, view);
     const input = part.querySelector("input");
     if (input.value !== view.text && !input.dataset.sending) input.value = view.text;
+  } else if (view.kind === "day") {
+    label(part, view);
+    const input = part.querySelector("input");
+    if (input.value !== view.text) input.value = view.text;
+  } else if (view.kind === "choose") {
+    label(part, view);
+    const list = part.querySelector("select");
+    const options = view.options.includes(view.text) ? view.options : ["", ...view.options];
+    if (list.length !== options.length || options.some((option, at) => list.options[at].value !== option)) {
+      list.replaceChildren(...options.map((option) => new Option(option || "Choose…", option)));
+    }
+    if (list.value !== view.text) list.value = view.text;
   } else if (view.kind === "tickbox") {
     label(part, view);
     part.querySelector("input").checked = view.text === "yes";
   } else if (view.kind === "picture") {
     paint(part, view);
-  } else if (part.textContent !== view.text) {
-    part.textContent = view.text;
+  } else {
+    if (view.kind === "button") part.classList.toggle("quiet", view.color === "quiet");
+    if (part.textContent !== view.text) part.textContent = view.text;
   }
   return part;
+}
+
+function fill(place, items) {
+  items.forEach((item, at) => {
+    const was = place.children[at];
+    const now = draw(was, item);
+    if (!was) place.append(now); else if (now !== was) was.replaceWith(now);
+  });
+  while (place.children.length > items.length) place.lastElementChild.remove();
 }
 
 function label(part, view) {
@@ -125,6 +220,11 @@ function typed(part, view) {
     input.type = "checkbox";
     input.addEventListener("change", () => happen({ name: view.name, text: input.checked ? "yes" : "no" }));
     part.append(input, span);
+  } else if (view.kind === "day" || view.kind === "choose") {
+    const chosen = view.kind === "day" ? input : document.createElement("select");
+    if (view.kind === "day") input.type = "date";
+    chosen.addEventListener("change", () => happen({ name: view.name, text: chosen.value }));
+    part.append(span, chosen);
   } else {
     input.type = "text";
     input.autocomplete = "off";
@@ -205,6 +305,7 @@ addEventListener("keydown", (event) => {
   if (!key || event.ctrlKey || event.metaKey || event.altKey) return;
   const at = event.target.tagName;
   // In a field, letters are being typed; a focused button answers space and enter itself.
+  if (at === "SELECT") return;
   if (at === "INPUT" && key !== "enter" && key !== "escape") return;
   if (at === "BUTTON" && (key === "space" || key === "enter")) return;
   if (at !== "INPUT" && place.querySelector("canvas") && ["left", "right", "up", "down", "space"].includes(key)) event.preventDefault();
@@ -221,7 +322,8 @@ async function begin() {
     const ask = async (where, body) => (await fetch(where, { method: "POST", headers: { "Content-Type": "application/json" }, body })).json();
     const first = await ask("open", "{}");
     send = (event) => ask("event?page=" + first.page, JSON.stringify(event));
-    show(first);
+    restore = (app) => ask("restore?page=" + first.page, app);
+    await back(first);
     return;
   }
   const bytes = Uint8Array.from(atob(packed.textContent), (letter) => letter.charCodeAt(0));
@@ -232,7 +334,8 @@ async function begin() {
   const { instance } = await WebAssembly.instantiate(engine, go.importObject);
   await new Promise((ready) => { window.kosikaReady = ready; go.run(instance); });
   send = async (event) => JSON.parse(kosikaEvent(JSON.stringify(event)));
-  show(JSON.parse(kosikaOpen()));
+  restore = async (app) => JSON.parse(kosikaRestore(app));
+  await back(JSON.parse(kosikaOpen()));
 }
 begin().catch((error) => { place.replaceChildren(); problem.textContent = "This page could not start: " + error.message; });
 </script>

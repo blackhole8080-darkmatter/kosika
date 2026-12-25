@@ -46,7 +46,7 @@ func TestAnAppAnswersEventsAndSurvivesAFault(t *testing.T) {
 	}
 	shows := func(times string) {
 		t.Helper()
-		seen, problem := live.see()
+		seen, _, problem := live.see()
 		if problem != "" || !strings.Contains(seen, "Clicked "+times+" times") {
 			t.Fatalf("wanted %s, saw %s %s", times, seen, problem)
 		}
@@ -122,6 +122,34 @@ func TestThePageAnswersThisComputerOnly(t *testing.T) {
 		t.Fatal("two pages share one app:", got)
 	}
 	if got := ask("POST", "/event?page=9", here, data, `{}`).Body.String(); !strings.Contains(got, "reload it") {
+		t.Fatal(got)
+	}
+}
+
+func TestAnAppIsKeptOnlyWhenItAsksAndOnlyWhenItFits(t *testing.T) {
+	live, problem := openedApp(t, strings.Replace(counterApp, `return stack([words(f"Clicked {app.count} times"), button("Add one", "add")])`,
+		`return kept(stack([words(f"Clicked {app.count} times"), button("Add one", "add")]), "counter")`, 1))
+	if problem != "" {
+		t.Fatal(problem)
+	}
+	live.happen(`{"name": "add", "day": "2026-12-31", "clock": 1800000000}`)
+	if got := shown(live, ""); !strings.Contains(got, `"app": {"count": 1}`) {
+		t.Fatal(got)
+	}
+	if problem := live.restore(`{"count": 41}`); problem != "" {
+		t.Fatal(problem)
+	}
+	live.happen(`{"name": "add"}`)
+	for _, bad := range []string{`{"count": "many"}`, `{}`, `{"count": 1, "more": 2}`, `[]`, `not json`} {
+		if live.restore(bad) == "" {
+			t.Fatalf("%s was put back", bad)
+		}
+	}
+	if got := shown(live, ""); !strings.Contains(got, "Clicked 42 times") {
+		t.Fatal(got)
+	}
+	plain, _ := openedApp(t, counterApp)
+	if got := shown(plain, ""); !strings.Contains(got, `"app": null`) {
 		t.Fatal(got)
 	}
 }

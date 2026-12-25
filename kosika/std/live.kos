@@ -18,7 +18,7 @@
 
 export [
   Event, View, Drawn,
-  stack, row, heading, words, button, field, tickbox, picture, ticking, dressed,
+  stack, row, panel, heading, words, bar, button, quiet, field, tickbox, choose, day_field, picture, ticking, dressed, kept,
   box, disc, stroke, letters,
   is_held,
 ]
@@ -26,13 +26,17 @@ export [
 // Something that happened. `name` says what:
 //
 //   a button's own name     it was pressed
-//   a field's own name      somebody typed; `text` is all it now holds
+//   a field's own name      somebody typed or chose; `text` is all it now holds
 //   a tickbox's own name    it was changed; `text` is "yes" or "no"
 //   "key"                   a key went down; `key` is "left", "right", "up",
 //                           "down", "space", "enter", "escape" or the letter
 //   "point"                 the picture was pressed at `x`, `y`
 //   "tick"                  the clock moved on by `seconds`
+//   "opened"                the page was opened, with what was kept of the app
 //
+// `day` is the date here, such as "2026-12-31", and `clock` the seconds since
+// 1970. A stopwatch keeps the `clock` it began at, since ticks stop while
+// nobody looks at the page.
 // `held` lists every key and button that is down at this moment. `chance` is
 // a fresh number from 0 up to 1, for dice and surprises.
 record Event {
@@ -44,6 +48,8 @@ record Event {
   y: Number = 0
   seconds: Number = 0
   chance: Number = 0
+  day: Text = ""
+  clock: Number = 0
 }
 
 // One part of what is shown, and the parts inside it. Make it with the
@@ -59,6 +65,8 @@ record View {
   color: Text = ""
   ticks: Number = 0
   css: Text = ""
+  keep: Text = ""
+  options: Text[] = []
 }
 
 // One mark in a picture. x runs right and y runs down, from the top left.
@@ -78,15 +86,26 @@ fn stack(items: View[]) -> View { return View(kind: "stack", items: items) }
 // Parts side by side, going to a new line where there is no more room.
 fn row(items: View[]) -> View { return View(kind: "row", items: items) }
 
+// Parts that belong together, under a title of their own.
+fn panel(title: Text, items: View[]) -> View { return View(kind: "panel", text: title, items: items) }
+
 fn heading(text: Text) -> View { return View(kind: "heading", text: text) }
 
 fn words(text: Text) -> View { return View(kind: "words", text: text) }
+
+// How much of a whole there is, as a bar with its words beside it.
+fn bar(label: Text, part: Number, whole: Number) -> View {
+  return View(kind: "bar", text: label, width: part.max(0), height: whole.max(0))
+}
 
 // Pressing it sends an event called `name`. While it is down, `name` is also
 // in `held`, so a button can steer a game on a phone as a key does.
 fn button(text: Text, name: Text) -> View {
   return View(kind: "button", text: text, name: name)
 }
+
+// A button that matters less than the others, drawn as an outline.
+fn quiet(view: View) -> View { return {..view, color: "quiet"} }
 
 // A line to type in. `text` is what it holds and `label` says what it is for.
 fn field(label: Text, name: Text, text: Text) -> View {
@@ -95,6 +114,16 @@ fn field(label: Text, name: Text, text: Text) -> View {
 
 fn tickbox(label: Text, name: Text, ticked: Bool) -> View {
   return View(kind: "tickbox", name: name, text: if ticked { "yes" } else { "no" }, items: [words(label)])
+}
+
+// A list to choose one of. `chosen` is one of the options, or "" for none yet.
+fn choose(label: Text, name: Text, options: Text[], chosen: Text) -> View {
+  return View(kind: "choose", name: name, text: chosen, options: options, items: [words(label)])
+}
+
+// A field for a date, such as "2026-12-31", or "" for none yet.
+fn day_field(label: Text, name: Text, day: Text) -> View {
+  return View(kind: "day", name: name, text: day, items: [words(label)])
 }
 
 // A picture to draw or play in. Marks are painted in order, the last on top.
@@ -109,6 +138,12 @@ fn ticking(view: View, times: Number) -> View { return {..view, ticks: times} }
 // The whole page in a style: `dressed(view, style_css(style))`, with a style
 // from std/style.kos. Leave it out for Kosika's plain page.
 fn dressed(view: View, css: Text) -> View { return {..view, css: css} }
+
+// Keeps the app in this browser under `name`, so it is still there when the
+// page is opened again. Nothing is sent anywhere. Give each app a name of its
+// own. When the app's records have changed since, what was kept no longer fits:
+// the page says so, sets the old copy aside and begins afresh.
+fn kept(view: View, name: Text) -> View { return {..view, keep: name} }
 
 fn box(x: Number, y: Number, width: Number, height: Number, color: Text) -> Drawn {
   return Drawn(kind: "box", x: x, y: y, width: width, height: height, color: color)
@@ -135,6 +170,12 @@ test "a view holds its parts in order" {
   expect stack([heading("Hello"), button("Go", "go")]).items[1].name == "go"
 }
 
+test "a panel has a title and a bar has its share" {
+  expect panel("Today", [bar("Maths", 3, 4)]).text == "Today"
+  expect panel("Today", [bar("Maths", 3, 4)]).items[0].width == 3
+  expect quiet(button("Remove", "remove")).color == "quiet"
+}
+
 test "a view rests unless it asks for ticks" {
   expect words("still").ticks == 0
   expect ticking(words("moving"), 30).ticks == 30
@@ -143,6 +184,17 @@ test "a view rests unless it asks for ticks" {
 test "a tickbox says yes or no" {
   expect tickbox("Done", "done", true).text == "yes"
   expect tickbox("Done", "done", false).text == "no"
+}
+
+test "a choice shows its options and what is chosen" {
+  expect choose("Subject", "subject", ["Maths", "Art"], "Art").options.length() == 2
+  expect choose("Subject", "subject", ["Maths", "Art"], "Art").text == "Art"
+  expect day_field("Exam", "exam", "2026-12-31").text == "2026-12-31"
+}
+
+test "an app is kept only when it asks" {
+  expect words("still").keep == ""
+  expect kept(words("still"), "planner").keep == "planner"
 }
 
 test "a stroke keeps how far it goes" {

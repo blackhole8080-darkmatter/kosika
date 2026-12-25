@@ -1,4 +1,4 @@
-// A small list of things to do. Open it with: kosika play examples/live/todo.kos
+// A small list of things to do, still there when you come back. Open it with: kosika play examples/live/todo.kos
 import "std/live.kos"
 
 record Job { text: Text done: Bool }
@@ -29,12 +29,12 @@ fn look(app: Todo) -> View {
   let lines: View[] = for at in 0 until app.jobs.length() {
     tickbox(app.jobs[at].text, f"job {at}", app.jobs[at].done)
   }
-  return stack([
+  return kept(stack([
     heading("To do"),
     row([field("Something to do", "typed", app.typed), button("Add", "add")]),
     stack(lines),
     row([words(f"{left.length()} left to do"), button("Clear the finished ones", "clear")])
-  ])
+  ]), "todo")
 }
 
 fn with_job(text: Text) -> Todo {
