@@ -1048,7 +1048,6 @@ Checked: on functions not looked at while building it, Go 152 of 673. Python was
 gaps are left, so most functions are still refused. The original is run on your computer, so read a file
 only if you would run it. Numbers and limits: `benchmarks/reading/README.md`.
 
-
 ## 2026-12-25 · One style for a website, a poster, a live app and an anime scene
 
 - `std/style.kos`: a `Style` is colours by what they are for, letters, shape and
