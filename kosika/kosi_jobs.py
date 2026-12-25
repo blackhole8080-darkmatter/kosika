@@ -93,6 +93,18 @@ def _now() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
 
 
+def _moment(when: str) -> str:
+    """This computer's time of a moment told as ISO, or now."""
+
+    if not when:
+        return _now()
+    # Python 3.10 does not read the Z that others write for +00:00
+    told = dt.datetime.fromisoformat(re.sub(r"Z$", "+00:00", when)).astimezone()
+    if told > dt.datetime.now().astimezone() + dt.timedelta(minutes=5):
+        raise ValueError("when is ahead of now")
+    return told.replace(tzinfo=None).isoformat(timespec="seconds")
+
+
 def digest(terms: dict[str, Any]) -> str:
     said = json.dumps({k: terms.get(k) for k in ("id", "who", "does", "may", "every")}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
@@ -244,9 +256,15 @@ def _reports() -> list[dict[str, Any]]:
     return rows
 
 
-def report(job: str, *, key: str, did: str, state: str = "done", proof: str = "", link: str = "", needs: list[str] | None = None) -> dict[str, Any]:
+def reported(job: str, key: str) -> bool:
+    return any(r["job"] == job and r.get("key") == key for r in _reports())
+
+
+def report(job: str, *, key: str, did: str, state: str = "done", proof: str = "", link: str = "", needs: list[str] | None = None,
+           when: str = "") -> dict[str, Any]:
     """What an agent did, counted once per key. Never raises, so a report
-    cannot stop the work it is about. Without proof it is told as not checked."""
+    cannot stop the work it is about. Without proof it is told as not checked.
+    `when` is for work done earlier than it is told: a moment, ISO, not ahead."""
 
     try:
         now = standing(job)
@@ -261,7 +279,7 @@ def report(job: str, *, key: str, did: str, state: str = "done", proof: str = ""
             raise ValueError("a link starts with https://")
         row = {"job": job, "who": now["terms"]["who"], "key": _words(key, 80, "key"), "did": _words(did, MOST_LETTERS, "did"), "state": state,
                "proof": _words(proof, 200, "proof"), "link": str(link), "needs": [n for n in (_words(w, 200, "needs") for w in wants) if n],
-               "allowed": now["state"] == "allowed", "at": _now()}
+               "allowed": now["state"] == "allowed", "at": _moment(when)}
         if not row["key"] or not row["did"]:
             raise ValueError("a report needs a key and what was done")
         with _lock:
@@ -291,6 +309,10 @@ def _tell_the_room(row: dict[str, Any]) -> None:
 # -------------------------------------------------------------- the summary
 
 
+def _on_github(job: dict[str, Any]) -> str:
+    return " Its yes is a file you merge on GitHub." if job.get("where") == "github" else ""
+
+
 def summary(day: str | None = None, who: str = "") -> dict[str, Any]:
     """One summary across every job: {"text", "short", "needs", "count"}."""
 
@@ -303,7 +325,7 @@ def summary(day: str | None = None, who: str = "") -> dict[str, Any]:
         rows = [r for r in rows if str(r.get("who", "")).lower() == who.lower()]
     left = max(0, len(rows) - MOST_SHOWN)
     keep = ("who", "did", "state", "proof", "link", "needs", "allowed")
-    waiting = [f"{j['terms']['who']}: {j['terms']['does']}" for j in jobs() if j["state"] == "waiting"] if day == today.isoformat() else []
+    waiting = [f"{j['terms']['who']}: {j['terms']['does']}{_on_github(j)}" for j in jobs() if j["state"] == "waiting"] if day == today.isoformat() else []
     name = {today.isoformat(): "today", (today - dt.timedelta(days=1)).isoformat(): "yesterday"}.get(day, "on " + day)
     got = run_kos(JOBS_KOS, "kosi_jobs_summary", {"j": {"day": day, "name": name, "who": who, "waiting": waiting,
                                                         "done": [{k: r[k] for k in keep} for r in rows[left:]]}}, calls=CALLS)
@@ -334,7 +356,7 @@ def _answer_here(job: dict[str, Any]) -> dict[str, Any] | None:
 def asking() -> list[dict[str, Any]]:
     """The jobs that wait for your yes, for the briefing."""
 
-    return [{"who": j["terms"]["who"], "does": j["terms"]["does"] + (" Its yes is a file you merge on GitHub." if j.get("where") == "github" else ""),
+    return [{"who": j["terms"]["who"], "does": j["terms"]["does"] + _on_github(j),
              "action": _answer_here(j)} for j in jobs() if j["state"] == "waiting"]
 
 

@@ -2,6 +2,19 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Kosi's first real standing job: the news
+
+Changed: `kosika/kosi_daily.py`. While Studio is open it offers Viveka's news job (kosika-agents PR 35)
+on Kosi's board, naming the exact sites. After your one yes it runs once a day, on those sites only,
+and the result goes into the day's summary. Another site needs a new yes. Without the agent on the
+computer nothing is offered. A report may say when the work was done (`when`), so it counts on that
+day. Your own list goes in `~/.kosika/kosi/jobs/daily-news.json`.
+
+Tests run: `tests/test_kosi_daily.py` 12. Tried with the real Viveka on a live feed (pypi.org): refused
+before the yes, one report after it, nothing the second time.
+
+Untested: the example's own feeds (this network blocks them), Windows, and a whole day in Studio.
+
 ## 2026-12-25 · Kosi manages the agents: one yes per job, one summary
 
 Changed: `kosika/kosi_jobs.py` is Kosi's job board. An agent offers a job with its exact terms; you

@@ -15,7 +15,7 @@ NOW = dt.datetime(2026, 12, 12, 9, 30)
 
 def brief(**over):
     readers = dict(waiting=lambda: [], morning_approved=lambda day: True,
-                   failed_today=lambda day: [], scores=lambda: (True, []))
+                   failed_today=lambda day: [], scores=lambda: (True, []), jobs=lambda: [])
     readers.update(over)
     return kosi_watch.briefing(NOW, **readers)
 

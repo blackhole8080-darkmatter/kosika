@@ -183,3 +183,20 @@ def test_a_waiting_job_is_in_the_briefing_and_the_part():
     assert {"job.allow", "job.stop"} <= {a.name for a in kosi_gate.studio_actions(None)}
     part = kosi_parts.part(None, "jobs")
     assert part["name"] == "Jobs" and part["count"] == 1 and "1 thing needs you." in part["told"]
+
+
+def test_work_told_later_counts_on_the_day_it_was_done():
+    kosi_jobs.offer("daily-news", **NEWS)
+    then = dt.datetime.now().astimezone() - dt.timedelta(days=1)
+    for key, when in (("a", then.isoformat()), ("b", then.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))):
+        assert kosi_jobs.report("daily-news", key=key, did="Read.", state="found", when=when)["ok"]
+    assert kosi_jobs.summary()["count"] == 0
+    assert kosi_jobs.summary(then.date().isoformat())["count"] == 2
+    for bad in ("soon", (dt.datetime.now().astimezone() + dt.timedelta(days=1)).isoformat(), 5):
+        assert not kosi_jobs.report("daily-news", key="c", did="Read.", state="found", when=bad)["ok"]
+
+
+def test_a_job_on_github_says_where_its_yes_is_given(monkeypatch):
+    kosi_jobs.offer("nexus-improves", **NEXUS)
+    merged(monkeypatch, "")
+    assert "Its yes is a file you merge on GitHub." in kosi_jobs.summary()["text"]
