@@ -48,7 +48,7 @@ CANNOT = {
     "is something else": "there is no part for that yet",
 }
 #: Words that ask to be told while the app is shut, which a page cannot do.
-ALERTS = re.compile(r"\b(remind\w*|alert\w*|notif\w*|nudge\w*|warn\w*|ping\w*|let me know|tell me when)\b", re.I)
+ALERTS = re.compile(r"\b(remind\w*|alerts|alerting|(?<!most )(?<!more )(?<!feel )(?<!feeling )(?<!be )(?<!am )(?<!stay )alert|notif\w*|nudge\w*|warn\w*|ping\w*|let me know|tell me when)\b", re.I)
 
 THINGS = """You plan a small app that one person uses on their own phone or computer. Decide what the app keeps.
 A thing is something the person adds again and again, such as a repair, a car or a plant. Most apps need one to three things. Do not make a thing for a report, a chart, a reminder, a goal or a setting.
@@ -111,11 +111,12 @@ CUES: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"\b(goals?|targets?|budget\w*|aim\w*|limits?|no more than|at least \w+ (?:times|minutes|hours|a))\b", ("count", "sum")),
     (r"\b(grade|convert\w*|turn .{1,40} into|work out (?:the|how)|calculate\w*)\b", ("rule", "sum")),
     (r"\b(over time|trends?|patterns?|compare\w*|(?:each|every|per|by|a) (?:day|week|month)|weekly|monthly|chang\w+|grow\w*|goes up|graph|chart)\b", ("chart of counts", "chart of amounts")),
+    (r"^(?:\W*and\W+)?list\b|\blist (?:of )?(?:the|all|my|every|only)\b", ("list",)),
     (r"\b(how many|count|number of)\b", ("count", "chart of counts")),
     (r"\b(how much|totals?|averages?|sum|spent|spend|most|least|highest|lowest)\b", ("sum", "chart of amounts")),
     (r"\b(remind\w*|alert\w*|notif\w*|warn\w*|due|overdue|coming up|upcoming|next up|running (?:low|out)|low on|unresolved|unfinished|still open|not (?:yet )?(?:done|finished|paid)|need to|want to \w+ next|highlight|flag\w*)\b", ("list",)),
 )
-LOGS = re.compile(r"^(?:(?:it|and|also|please|should|could|would|can|i|the app|be able|to|let|me|quickly|easily|simply|want|need|a place|somewhere|help)\W+)*(?:add|write|log|note|mark|tick|check off|record|keep|track|update|jot|save|enter|put|store|change|edit|tag|rate|list|have)\b", re.I)
+LOGS = re.compile(r"^(?:(?:it|and|also|please|should|could|would|can|i|the app|be able|to|let|me|quickly|easily|simply|want|need|a place|somewhere|help)\W+)*(?:add|write|log|note|mark|tick|check off|record|keep|track|update|jot|save|enter|put|store|change|edit|tag|rate|have)\b", re.I)
 #: A few parts are only ever what somebody asked for by name.
 RARE = ("timer", "cards", "streak", "pick", "spread", "rule", "missed")
 GOAL = re.compile(next(look for look, parts in CUES if parts == ("count", "sum")), re.I)
@@ -205,6 +206,8 @@ def _tests_schema(thing: dict[str, Any]) -> dict[str, Any]:
 
 #: Numbers that say which one, not how much: adding them up means nothing.
 LABEL = re.compile(r"\b(?:number|no|nr|id|code|year|phone|page|level|position|order)$")
+#: "work out the grade", "turn the height into a size": what a rule gives.
+WORKS_OUT = re.compile(r"\b(?:(?:work out|calculate|figure out) (?:the |a |an |its |my )?|turn .{1,40} into (?:a |an |the )?)([a-z]+)", re.I)
 #: Words for having come to the end of something, and for a day that says when.
 FINISHED = re.compile(r"\b(?:finish\w*|complet\w*|done|ended|(?:have|['’]ve|has) read|read in|returned|closed)\b", re.I)
 ENDING = re.compile(r"\b(?:end|ended|finish|finished|completed?|completion|returned|closed|done|read)\b")
@@ -315,9 +318,13 @@ def settled(part: dict[str, Any], wish: str, thing: dict[str, Any]) -> dict[str,
         tests.append(test)
     if part["does"] in ("missed", "streak"):
         tests = []
+    if part["by"].startswith("each "):  # "a weekly summary" is by the week
+        said = [each for each, look in (("each day", r"\b(?:days?|daily)\b"), ("each week", r"\bweek(?:s|ly)?\b"), ("each month", r"\bmonth(?:s|ly)?\b")) if re.search(look, wish, re.I)]
+        if len(said) == 1:
+            part = {**part, "by": said[0]}
     happened = [f["name"] for f in thing["fields"] if f["kind"] == "happened"]
     day = next(iter(happened), "")
-    ended = next((n for n in happened if ENDING.search(n)), "") if FINISHED.search(wish) else ""
+    ended = next((n for n in happened if ENDING.search(n)), "") if FINISHED.search(wish) or GOAL.search(wish) else ""
     if ended and ended != day and part["does"] in ("number", "chart", "streak", "missed"):
         # "Books I have read this month" goes by the day they were finished.
         day, part = ended, {**part, "on": ended}
@@ -549,6 +556,11 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
     things = mended(got["things"])
     if not things:
         raise ReadError("I could not tell what the app should keep. Say what you would write down in it.")
+    for thing in things:
+        # What is logged daily, or after each time, needs the day it was.
+        named = rf"(?:{re.escape(thing['name'])}|{re.escape(thing['many'])})"
+        if not any(f["kind"] in ("happened", "due") or f["name"] == "day" for f in thing["fields"]) and re.search(rf"\b(?:daily|after (?:each|every)|(?:each|every) time|log)\b[^.!?\n]*\b{named}\b", brief, re.I):
+            thing["fields"].append({"name": "day", "kind": "happened", "options": [], "link": ""})
     ways, listed = choices(things), told_things(things)
     parts: list[dict[str, Any]] = []
     account: list[dict[str, Any]] = []
@@ -634,4 +646,14 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
             row["state"] = "cannot"  # it was asked for, so it is owned up to
             row["why"] = row["why"] or CANNOT["is something else"]
         account.append(row)
+    for part in [p for p in parts if p["does"] == "rule"]:
+        # What a rule works out is not typed in as well.
+        thing = next(t for t in things if t["name"] == part["thing"])
+        found = WORKS_OUT.search(next(r["words"] for r in account if r["wish"] == part["wish"]))
+        name = found[1].lower() if found else ""
+        if name and name not in [p["title"].lower() for p in parts] and name not in part["by"].split(", "):
+            part["title"] = name[:1].upper() + name[1:]
+            used = {n for p in parts if p["thing"] == part["thing"] for n in (p["field"], p["by"], *p["by"].split(", "), *(t["field"] for t in p["tests"]))}
+            if len(thing["fields"]) > 1 and name not in used:
+                thing["fields"] = [f for f in thing["fields"] if f["name"] != name]
     return {"plan": {"title": " ".join(got["title"].split()), "style": got["look"], "things": things, "parts": parts}, "account": account}

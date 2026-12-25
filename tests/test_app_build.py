@@ -163,6 +163,33 @@ def test_a_goal_of_books_counts_books_by_the_day_they_were_finished():
     assert got["tests"] == [{"field": "end date", "is": "this week", "value": ""}]
 
 
+def test_what_a_rule_works_out_is_not_typed_in_as_well():
+    class Marks(Scripted):
+        def __call__(self, name, system, user, schema, most):
+            if name == "the things":
+                return {"title": "Marks", "look": "shadow", "things": [{"name": "Test", "many": "Tests", "fields": [
+                    {"name": "name", "kind": "text"}, {"name": "score", "kind": "number"}, {"name": "grade", "kind": "text"}]}]}
+            return {"title": "Grade Rule", "how": "text", "fields": ["score"], "says": "A from 90, else F"} if "," in name else {"answer": [{"part": "rule", "of": "test"}]}
+
+    plan = app_reader.read("Work out the grade for each test: A from 90, otherwise F.", Marks())["plan"]
+    assert plan["parts"][0]["title"] == "Grade" and [f["name"] for f in plan["things"][0]["fields"]] == ["name", "score"]
+    ways = app_reader.choices(app_reader.mended(json.loads(json.dumps(THINGS["things"]))))
+    assert app_reader.meant("list the plants that are over 60", ways) == ["list"]
+
+
+def test_small_words_are_read_rightly():
+    assert not app_reader.ALERTS.search("like when I feel most alert") and app_reader.ALERTS.search("send me a quick alert")
+    thing = {"name": "ride", "fields": [{"name": "day", "kind": "happened"}]}
+    part = app_reader.settled({"does": "chart", "by": "each day", "tests": []}, "show a simple weekly summary", thing)
+    assert part["by"] == "each week"
+
+    class Rides(Scripted):
+        def __call__(self, name, *rest):
+            return {"title": "Rides", "look": "shadow", "things": [{"name": "Ride", "many": "Rides", "fields": [{"name": "route", "kind": "text"}]}]}
+
+    assert app_reader.read("Track my daily routes and how I feel on each ride.", Rides())["plan"]["things"][0]["fields"][-1]["kind"] == "happened"
+
+
 def test_words_settle_what_a_wish_means():
     ways = app_reader.choices(app_reader.mended(json.loads(json.dumps(THINGS["things"]))))
     assert app_reader.meant("show my streak", ways) == ["streak"]
