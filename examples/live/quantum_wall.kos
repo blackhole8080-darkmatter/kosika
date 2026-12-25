@@ -1,0 +1,140 @@
+// Quantum tunnelling to play with: send a particle at a wall, then look
+// where it is. Open it with: kosika play examples/live/quantum_wall.kos
+//
+// The wave is real physics, stepped by std/quantum.kos. Each look finds the
+// particle in one place, and many looks draw the wave again out of dots.
+import "std/live.kos"
+import "std/quantum.kos"
+
+record Lab {
+  wave: QuWave
+  moving: Bool
+  speed: Number
+  high: Number
+  thick: Number
+  theory: Number
+  found: Number[]
+}
+
+fn start() -> Lab { return sent(2, 2.5, 1, false) }
+
+// A fresh particle on the left of a wall of this kind.
+fn sent(speed: Number, high: Number, thick: Number, moving: Bool) -> Lab {
+  let wave = qu_wall(qu_packet(-32, 32, 401, -10, 2, speed), 0, thick, high)
+  return {wave: wave, moving: moving, speed: speed, high: high, thick: thick, theory: qu_packet_through(2, speed, high, thick), found: []}
+}
+
+// The wave has met the wall and both parts are clear of it.
+fn arrived(lab: Lab) -> Bool { return lab.wave.time >= (19 + lab.thick) / lab.speed }
+
+fn on(lab: Lab, event: Event) -> Lab {
+  if event.name == "tick" and lab.moving {
+    let next = {..lab, wave: qu_after(lab.wave, 1)}
+    return {..next, moving: not arrived(next)}
+  }
+  if event.name == "send" { return sent(lab.speed, lab.high, lab.thick, true) }
+  if event.name == "look" { return looked(lab, 1, event.chance) }
+  if event.name == "look100" { return looked(lab, 100, event.chance) }
+  if event.name == "higher" { return sent(lab.speed, (lab.high + 0.5).min(4), lab.thick, false) }
+  if event.name == "lower" { return sent(lab.speed, (lab.high - 0.5).max(0), lab.thick, false) }
+  if event.name == "thicker" { return sent(lab.speed, lab.high, (lab.thick + 0.5).min(3), false) }
+  if event.name == "thinner" { return sent(lab.speed, lab.high, (lab.thick - 0.5).max(0.5), false) }
+  if event.name == "faster" { return sent((lab.speed + 0.25).min(3), lab.high, lab.thick, false) }
+  if event.name == "slower" { return sent((lab.speed - 0.25).max(1), lab.high, lab.thick, false) }
+  return lab
+}
+
+// Each look is at a particle of its own, sent the same way.
+fn looked(lab: Lab, times: Number, chance: Number) -> Lab {
+  let seed = 1 + (chance * 2147483000).floor()
+  let found = lab.found.concat(qu_looks(lab.wave, times, seed))
+  return {..lab, moving: false, found: found.drop((found.length() - 500).max(0))}
+}
+
+fn look(lab: Lab) -> View {
+  let shown = stack([
+    heading("A quantum wall"),
+    words(told(lab)),
+    picture(wide(), 400, "#07080d", scene(lab)),
+    words(count_of(lab)),
+    row([button("Send the particle", "send"), button("Look once", "look"), button("Look 100 times", "look100")]),
+    row([words(f"Wall {lab.high} high"), button("Lower", "lower"), button("Higher", "higher")]),
+    row([words(f"Wall {lab.thick} thick"), button("Thinner", "thinner"), button("Thicker", "thicker")]),
+    row([words(f"Particle at speed {lab.speed}"), button("Slower", "slower"), button("Faster", "faster")])
+  ])
+  return if lab.moving { ticking(shown, 40) } else { shown }
+}
+
+fn energy(lab: Lab) -> Number { return lab.speed * lab.speed / 2 }
+
+fn percent(part: Number) -> Text { return (part * 100).to_fixed(1) + "%" }
+
+fn told(lab: Lab) -> Text {
+  let ball = if energy(lab) < lab.high { "A ball with this energy would always bounce back." } else { "A ball with this energy would always get over." }
+  return f"{ball} By exact theory, the particle gets through {percent(lab.theory)} of the time."
+}
+
+fn count_of(lab: Lab) -> Text {
+  let beyond = percent(qu_between(lab.wave, lab.thick, 32))
+  if lab.found.is_empty() { return f"Chance it is beyond the wall now: {beyond}." }
+  let through = (for x in lab.found where x > lab.thick { x }).length()
+  return f"Chance it is beyond the wall now: {beyond}. Looks: {lab.found.length()}, found beyond the wall: {through}."
+}
+
+fn wide() -> Number { return 720 }
+
+// Where a place on the line stands in the picture, which shows -25 to 25.
+fn across(x: Number) -> Number { return (x + 25) * wide() / 50 }
+
+fn ground() -> Number { return 290 }
+
+fn scene(lab: Lab) -> Drawn[] {
+  let w = lab.wave
+  let top = ground() - lab.high * 45
+  let line = ground() - energy(lab) * 45
+  var marks: Drawn[] = []
+  if lab.high > 0 { marks = marks.append(box(across(0), top, across(lab.thick) - across(0), ground() - top, "#4a4d5c")) }
+  // The wave: the chance of finding the particle, as a hill of thin bars.
+  let bar = wide() / 50 * w.gap
+  for at in 0 until w.re.length() {
+    let x = w.from + w.gap * at
+    let tall = (w.re[at] * w.re[at] + w.im[at] * w.im[at]) * 420
+    if x.abs() < 25 and tall > 0.4 { marks = marks.append(box(across(x) - bar / 2, ground() - tall, bar + 1, tall, "#f5b942")) }
+  }
+  marks = marks.append(box(0, ground(), wide(), 1.5, "#f4f1ea"))
+  for k in 0 until 45 { marks = marks.append(box(k * 16, line, 8, 1.5, "#8b8cff")) }
+  marks = marks.append(letters(8, line - 13, "the particle's energy", 14, "#8b8cff"))
+  if lab.high > 0 { marks = marks.append(letters(across(lab.thick) + 8, top + 8, "the wall", 14, "#f4f1ea")) }
+  // Every place it was found, dropped below the ground in rows.
+  for k in 0 until lab.found.length() {
+    marks = marks.append(disc(across(lab.found[k]), ground() + 16 + (k * 37) % 88, 2.6, "#f4f1ea"))
+  }
+  return marks
+}
+
+fn pressed(lab: Lab, name: Text) -> Lab { return on(lab, Event(name: name, chance: 0.4)) }
+
+test "the particle waits until it is sent" {
+  expect not start().moving
+  expect look(start()).ticks == 0
+  expect look(pressed(start(), "send")).ticks == 40
+}
+
+test "a tick moves the wave on one step" {
+  moved = on(pressed(start(), "send"), Event(name: "tick", seconds: 0.02))
+  expect moved.wave.time == 0.05
+  expect moved.moving
+}
+
+test "looking stops the clock and finds one place each time" {
+  seen = pressed(pressed(pressed(start(), "send"), "look"), "look100")
+  expect not seen.moving
+  expect seen.found.length() == 101
+}
+
+test "changing the wall sends for a fresh particle and forgets old looks" {
+  other = pressed(pressed(start(), "look"), "higher")
+  expect other.high == 3
+  expect other.found.is_empty()
+  expect other.wave.time == 0
+}

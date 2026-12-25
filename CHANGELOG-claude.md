@@ -34,6 +34,31 @@ Tests run: `go test ./kosi`, `tests/test_kosi_parts.py`, `kosi_sun.kos` on both 
 
 Untested: a real screen, Windows by hand, and the laptop's speed (9 ms a picture on a cloud CPU).
 
+## 2026-12-25 · Discrete maths: graphs to draw, walk and colour
+
+Changed: `std/discrete.kos` finds walks (Euler, by Hierholzer's rule), the fewest colours (every
+choice tried), parts and trees. `examples/live/graph_board.kos` is a board to draw a graph on, walk it
+by hand and ask for the answer.
+
+Tests run: discrete.kos 7 and graph_board.kos 5 on both engines. The saved page was played in
+Chromium on a wide and a phone-sized window.
+
+Untested: a real phone, Safari and Firefox.
+
+## 2026-12-25 · Quantum physics: a wave that meets a wall
+
+Changed: `std/quantum.kos` steps Schroedinger's equation for one particle on a line (Crank-Nicolson
+in time, Numerov's rule in space), so the total chance stays at 1. `pl_packet` in
+`std/designs_plot.kos` draws it for asks such as "quantum tunnelling through a wall 2.5 high and 1
+thick at speed 2", with the exact theory beside it. `examples/live/quantum_wall.kos` is the same
+physics to play with.
+
+Tests run: quantum.kos 7, quantum_wall.kos 4 and designs_plot.kos 40 on both engines. Through a wall
+2.5 high and 1 thick at speed 2: 33.2% worked, 33.1% by exact theory. The saved page was played in
+Chromium, on a wide and a phone-sized window: about 13 seconds a run.
+
+Untested: a real phone, Safari and Firefox.
+
 ## 2026-12-25 · A room where the agents talk
 
 Changed: `kosika/app_assets/agent_room.kos` holds the rules, the reading and the page of the agents'

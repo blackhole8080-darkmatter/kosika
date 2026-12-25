@@ -1,0 +1,256 @@
+// Discrete maths: graphs, which are points and the joins between them.
+//
+//   import "std/discrete.kos"
+//
+//   let g = dm_graph(4, [[0, 1], [1, 2], [2, 0], [2, 3]])
+//   dm_walk(g)       a walk that uses every join exactly once, or why there
+//                    is none
+//   dm_colours(g)    the fewest colours so that no join has one colour at
+//                    both ends, as a colour for each point
+//   dm_parts(g)      which connected part each point is in
+//
+// Points are numbered from 0. Two points may be joined more than once, as
+// the bridges of Koenigsberg were, but no point is joined to itself. Every
+// answer is worked out in full, never guessed: when dm_colours says three,
+// every way of using two has been tried or ruled out.
+
+export [
+  DmGraph, DmWalk,
+  dm_graph, dm_degrees, dm_odd, dm_parts, dm_part_count, dm_is_tree,
+  dm_walk, dm_colours, dm_colour_count, dm_colours_fit
+]
+
+record DmGraph { points: Number joins: Number[][] }
+
+// `points` is the walk in order and `joins` the join taken at each step.
+// `closed` says it ends where it began. When there is no walk, `ok` is false
+// and both lists are empty. `why` gives the reason either way.
+record DmWalk { ok: Bool closed: Bool points: Number[] joins: Number[] why: Text }
+
+// A graph with that many points. A join to a point that is not there, or
+// from a point to itself, is left out.
+fn dm_graph(points: Number, joins: Number[][]) -> DmGraph {
+  let kept = for j in joins where j.length() == 2 and j[0] != j[1] and j[0] >= 0 and j[1] >= 0 and j[0] < points and j[1] < points { j }
+  return {points: points, joins: kept}
+}
+
+// How many joins meet at each point.
+fn dm_degrees(g: DmGraph) -> Number[] {
+  var counts = for k in 0 until g.points { 0 }
+  for j in g.joins {
+    counts[j[0]] += 1
+    counts[j[1]] += 1
+  }
+  return counts
+}
+
+// The points where an odd number of joins meet. There is always an even
+// number of them, since each join has two ends.
+fn dm_odd(g: DmGraph) -> Number[] {
+  let counts = dm_degrees(g)
+  return for k in 0 until g.points where counts[k] % 2 == 1 { k }
+}
+
+// The connected part each point is in, numbered from 0 in the order the
+// parts are met.
+fn dm_parts(g: DmGraph) -> Number[] {
+  var part = for k in 0 until g.points { -1 }
+  var next = 0
+  for start in 0 until g.points {
+    if part[start] < 0 {
+      part[start] = next
+      var grew = true
+      while grew {
+        grew = false
+        for j in g.joins {
+          if part[j[0]] == next and part[j[1]] < 0 {
+            part[j[1]] = next
+            grew = true
+          }
+          if part[j[1]] == next and part[j[0]] < 0 {
+            part[j[0]] = next
+            grew = true
+          }
+        }
+      }
+      next += 1
+    }
+  }
+  return part
+}
+
+fn dm_part_count(g: DmGraph) -> Number { return dm_parts(g).unique().length() }
+
+// A tree is in one part and has no loop: one join fewer than its points.
+fn dm_is_tree(g: DmGraph) -> Bool {
+  return g.points > 0 and g.joins.length() == g.points - 1 and dm_part_count(g) == 1
+}
+
+// A walk over every join exactly once. Euler showed in 1736 when there is
+// one: the joins must hang together, and no point or exactly two may have an
+// odd number of joins. The walk is built by Hierholzer's rule: go on until
+// stuck, step back to a point with a join left, and go on from there.
+fn dm_walk(g: DmGraph) -> DmWalk {
+  if g.joins.is_empty() { return {ok: false, closed: false, points: [], joins: [], why: "There is no join to walk yet."} }
+  let parts = dm_parts(g)
+  let home = parts[g.joins[0][0]]
+  for j in g.joins {
+    if parts[j[0]] != home { return {ok: false, closed: false, points: [], joins: [], why: "The joins are in separate parts, and no walk can jump between them."} }
+  }
+  let odd = dm_odd(g)
+  if odd.length() > 2 {
+    return {ok: false, closed: false, points: [], joins: [], why: f"{odd.length()} points have an odd number of joins. A walk goes in and out of each point it passes, using joins two at a time, so only its first and last points can be odd."}
+  }
+  var used = for j in g.joins { false }
+  var path = [if odd.is_empty() { g.joins[0][0] } else { odd[0] }]
+  var taken = [-1]
+  var points: Number[] = []
+  var joins: Number[] = []
+  while not path.is_empty() {
+    let top = path.length() - 1
+    let here = path[top]
+    var on = -1
+    for k in 0 until g.joins.length() {
+      if not used[k] and (g.joins[k][0] == here or g.joins[k][1] == here) {
+        on = k
+        break
+      }
+    }
+    if on >= 0 {
+      used[on] = true
+      path = path.append(g.joins[on][0] + g.joins[on][1] - here)
+      taken = taken.append(on)
+    } else {
+      points = points.append(here)
+      if taken[top] >= 0 { joins = joins.append(taken[top]) }
+      path = path.take(top)
+      taken = taken.take(top)
+    }
+  }
+  let why = if odd.is_empty() { "Every point has an even number of joins, so the walk comes back to where it began." } else { "Exactly two points have an odd number of joins, so the walk begins at one and ends at the other." }
+  return {ok: true, closed: odd.is_empty(), points: points.reverse(), joins: joins.reverse(), why: why}
+}
+
+// A colour for each point, from 0, using as few colours as can be. One
+// colour is tried, then two, and so on, each time going through every
+// choice that could still work. A point may take a colour already in use or
+// the next new one: any other new colour would only be the same choice again.
+fn dm_colours(g: DmGraph) -> Number[] {
+  for most in 1 to g.points {
+    var colour = for k in 0 until g.points { -1 }
+    var at = 0
+    while at >= 0 and at < g.points {
+      var newest = -1
+      for k in 0 until at { newest = newest.max(colour[k]) }
+      let last = (most - 1).min(newest + 1)
+      var pick = colour[at] + 1
+      while pick <= last {
+        var clash = false
+        for j in g.joins {
+          if (j[0] == at and j[1] < at and colour[j[1]] == pick) or (j[1] == at and j[0] < at and colour[j[0]] == pick) {
+            clash = true
+            break
+          }
+        }
+        if not clash { break }
+        pick += 1
+      }
+      if pick <= last {
+        colour[at] = pick
+        at += 1
+      } else {
+        colour[at] = -1
+        at -= 1
+      }
+    }
+    if at == g.points { return colour }
+  }
+  return []
+}
+
+fn dm_colour_count(g: DmGraph) -> Number { return dm_colours(g).unique().length() }
+
+// Whether no join has the same colour at both of its ends.
+fn dm_colours_fit(g: DmGraph, colours: Number[]) -> Bool {
+  if colours.length() != g.points { return false }
+  for j in g.joins { if colours[j[0]] == colours[j[1]] { return false } }
+  return true
+}
+
+// ---------------------------------------------------------------- tests
+
+// Every join once, and each step taken along the join it names.
+fn dm_walk_holds(g: DmGraph, w: DmWalk) -> Bool {
+  if w.joins.sort() != (for k in 0 until g.joins.length() { k }) { return false }
+  if w.points.length() != w.joins.length() + 1 { return false }
+  for k in 0 until w.joins.length() {
+    let j = g.joins[w.joins[k]]
+    if [w.points[k], w.points[k + 1]].sort() != j.sort() { return false }
+  }
+  return true
+}
+
+fn dm_ring(points: Number) -> DmGraph {
+  return dm_graph(points, for k in 0 until points { [k, (k + 1) % points] })
+}
+
+// Each point joined to every other.
+fn dm_full(points: Number) -> DmGraph {
+  var joins: Number[][] = []
+  for a in 0 until points { for b in a + 1 until points { joins = joins.append([a, b]) } }
+  return dm_graph(points, joins)
+}
+
+fn dm_petersen() -> DmGraph {
+  return dm_graph(10, [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [0, 5], [1, 6], [2, 7], [3, 8], [4, 9], [5, 7], [7, 9], [9, 6], [6, 8], [8, 5]])
+}
+
+fn dm_bridges() -> DmGraph { return dm_graph(4, [[0, 1], [0, 1], [0, 2], [0, 2], [0, 3], [1, 3], [2, 3]]) }
+
+test "joins that cannot be are left out" {
+  expect dm_graph(3, [[0, 1], [1, 1], [0, 7]]).joins == [[0, 1]]
+}
+
+test "the seven bridges cannot be walked, as Euler showed" {
+  expect dm_degrees(dm_bridges()) == [5, 3, 3, 3]
+  expect not dm_walk(dm_bridges()).ok
+  expect dm_walk(dm_bridges()).why.contains("4 points")
+}
+
+test "one more bridge makes the walk possible" {
+  more = dm_graph(4, dm_bridges().joins.append([1, 2]))
+  expect dm_walk(more).ok
+  expect not dm_walk(more).closed
+  expect dm_walk_holds(more, dm_walk(more))
+}
+
+test "a walk over even points comes home" {
+  expect dm_walk(dm_full(5)).closed
+  expect dm_walk_holds(dm_full(5), dm_walk(dm_full(5)))
+  // Two rings that meet at one point need a step back.
+  eight = dm_graph(5, [[0, 1], [1, 2], [2, 0], [0, 3], [3, 4], [4, 0]])
+  expect dm_walk_holds(eight, dm_walk(eight))
+}
+
+test "a walk cannot jump between parts, but a lone point is no matter" {
+  expect dm_walk(dm_graph(6, [[0, 1], [1, 2], [2, 0], [3, 4], [4, 5], [5, 3]])).why.contains("separate")
+  expect dm_walk(dm_graph(4, [[0, 1], [1, 2], [2, 0]])).ok
+  expect not dm_walk(dm_graph(3, [])).ok
+}
+
+test "the fewest colours of graphs with known answers" {
+  expect dm_colour_count(dm_graph(3, [])) == 1
+  expect dm_colour_count(dm_ring(6)) == 2
+  expect dm_colour_count(dm_ring(7)) == 3
+  expect dm_colour_count(dm_full(5)) == 5
+  expect dm_colour_count(dm_petersen()) == 3
+  expect dm_colours_fit(dm_petersen(), dm_colours(dm_petersen()))
+  expect dm_colours(dm_graph(0, [])) == []
+}
+
+test "parts and trees" {
+  expect dm_parts(dm_graph(5, [[3, 1], [4, 2]])) == [0, 1, 2, 1, 2]
+  expect dm_is_tree(dm_graph(4, [[0, 1], [0, 2], [0, 3]]))
+  expect not dm_is_tree(dm_ring(4))
+  expect not dm_is_tree(dm_graph(4, [[0, 1], [1, 2], [2, 0]]))
+}

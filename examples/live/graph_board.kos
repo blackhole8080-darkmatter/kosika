@@ -1,0 +1,254 @@
+// Graphs to play with: draw points and joins, then try to walk every join
+// exactly once, or colour the points. Open it with:
+//   kosika play examples/live/graph_board.kos
+//
+// It opens on the seven bridges of Koenigsberg, the puzzle that began this
+// part of maths. std/discrete.kos works out every answer.
+import "std/live.kos"
+import "std/discrete.kos"
+
+record Dot { x: Number y: Number }
+
+record Board {
+  dots: Dot[]
+  joins: Number[][]
+  walking: Bool
+  picked: Number
+  path: Number[]
+  used: Number[]
+  shown: Number[]
+  coloured: Bool
+  told: Bool
+}
+
+fn wide() -> Number { return 720 }
+
+fn high() -> Number { return 440 }
+
+fn board(dots: Dot[], joins: Number[][], walking: Bool) -> Board {
+  return {dots: dots, joins: joins, walking: walking, picked: -1, path: [], used: [], shown: [], coloured: false, told: false}
+}
+
+fn start() -> Board {
+  return board([{x: 240, y: 220}, {x: 240, y: 60}, {x: 240, y: 380}, {x: 510, y: 220}], [[0, 1], [0, 1], [0, 2], [0, 2], [0, 3], [1, 3], [2, 3]], true)
+}
+
+fn house() -> Board {
+  return board([{x: 240, y: 380}, {x: 480, y: 380}, {x: 480, y: 190}, {x: 240, y: 190}, {x: 360, y: 60}], [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3], [2, 4], [3, 4]], true)
+}
+
+fn cube() -> Board {
+  return board([{x: 200, y: 390}, {x: 440, y: 390}, {x: 440, y: 160}, {x: 200, y: 160}, {x: 310, y: 290}, {x: 550, y: 290}, {x: 550, y: 60}, {x: 310, y: 60}], [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]], true)
+}
+
+fn graph_of(b: Board) -> DmGraph { return dm_graph(b.dots.length(), b.joins) }
+
+fn on(b: Board, event: Event) -> Board {
+  if event.name == "point" { return if b.walking { stepped(b, touched(b, event)) } else { drawn(b, event) } }
+  if event.name == "tick" { return played(b) }
+  if event.name == "draw" { return {..board(b.dots, b.joins, false), coloured: b.coloured} }
+  if event.name == "walk" { return {..board(b.dots, b.joins, true), coloured: b.coloured} }
+  if event.name == "colour" { return {..b, coloured: not b.coloured} }
+  if event.name == "show" { return {..board(b.dots, b.joins, true), coloured: b.coloured, told: true, shown: dm_walk(graph_of(b)).joins, path: dm_walk(graph_of(b)).points.take(1)} }
+  if event.name == "undo" { return undone(b) }
+  if event.name == "empty" { return board([], [], false) }
+  if event.name == "bridges" { return start() }
+  if event.name == "house" { return house() }
+  if event.name == "cube" { return cube() }
+  return b
+}
+
+// The dot nearest a press and close enough for a finger, or -1.
+fn touched(b: Board, event: Event) -> Number {
+  var nearest = -1
+  var best = 38 * 38
+  for k in 0 until b.dots.length() {
+    let x = b.dots[k].x - event.x
+    let y = b.dots[k].y - event.y
+    if x * x + y * y < best {
+      best = x * x + y * y
+      nearest = k
+    }
+  }
+  return nearest
+}
+
+// Drawing: a press on bare ground makes a point, and two points pressed one
+// after the other are joined.
+fn drawn(b: Board, event: Event) -> Board {
+  let at = touched(b, event)
+  if at < 0 and b.picked >= 0 { return {..b, picked: -1} }
+  if at < 0 {
+    if b.dots.length() >= 12 { return b }
+    return {..b, dots: b.dots.append({x: event.x.clamp(24, wide() - 24), y: event.y.clamp(24, high() - 24)})}
+  }
+  if b.picked < 0 { return {..b, picked: at} }
+  if b.picked == at or b.joins.length() >= 30 { return {..b, picked: -1} }
+  return {..b, picked: -1, joins: b.joins.append([b.picked, at])}
+}
+
+// Walking: the next point must have a join from here that is still unused.
+fn stepped(b: Board, at: Number) -> Board {
+  if at < 0 or not b.shown.is_empty() { return b }
+  if b.path.is_empty() { return {..b, path: [at]} }
+  let here = b.path[b.path.length() - 1]
+  for k in 0 until b.joins.length() {
+    if not b.used.contains(k) and b.joins[k].contains(here) and b.joins[k].contains(at) and here != at {
+      return {..b, path: b.path.append(at), used: b.used.append(k)}
+    }
+  }
+  return b
+}
+
+// Kosika's own walk, one join at each tick.
+fn played(b: Board) -> Board {
+  if b.used.length() >= b.shown.length() { return b }
+  let k = b.shown[b.used.length()]
+  let here = b.path[b.path.length() - 1]
+  return {..b, path: b.path.append(b.joins[k][0] + b.joins[k][1] - here), used: b.used.append(k)}
+}
+
+// One step back: of the walk while walking, else of the drawing.
+fn undone(b: Board) -> Board {
+  if b.walking {
+    return {..b, shown: [], path: b.path.take((b.path.length() - 1).max(0)), used: b.used.take((b.used.length() - 1).max(0))}
+  }
+  let last = b.dots.length() - 1
+  if last < 0 { return b }
+  // The newest point goes only once nothing is joined to it.
+  let busy = (for j in b.joins where j.contains(last) { 1 }).length()
+  if busy == 0 { return {..b, picked: -1, dots: b.dots.take(last)} }
+  return {..b, picked: -1, joins: b.joins.take(b.joins.length() - 1)}
+}
+
+fn look(b: Board) -> View {
+  let shown = stack([
+    heading("Points and joins"),
+    words(asked(b)),
+    picture(wide(), high(), "#07080d", scene(b)),
+    words(facts(b)),
+    row([button(if b.walking { "Walk again" } else { "Walk it" }, "walk"), button("Show the answer", "show"), button(if b.coloured { "Hide colours" } else { "Colour it" }, "colour"), button("One step back", "undo")]),
+    row([words("Your own:"), button("Draw on this one", "draw"), button("Start empty", "empty")]),
+    row([words("Ready made:"), button("Seven bridges", "bridges"), button("House", "house"), button("Cube", "cube")])
+  ])
+  return if b.used.length() < b.shown.length() { ticking(shown, 2) } else { shown }
+}
+
+fn stuck(b: Board) -> Bool {
+  let here = b.path[b.path.length() - 1]
+  for k in 0 until b.joins.length() {
+    if not b.used.contains(k) and b.joins[k].contains(here) { return false }
+  }
+  return true
+}
+
+fn asked(b: Board) -> Text {
+  if not b.walking { return "Press bare ground to make a point. Press two points, one after the other, to join them." }
+  if b.joins.is_empty() { return "There is no join to walk yet. Press \"Draw on this one\" to make some." }
+  let left = b.joins.length() - b.used.length()
+  if left == 0 { return "Done: every join walked exactly once." }
+  if not b.shown.is_empty() { return "Kosika is walking every join exactly once." }
+  if b.told and b.shown.is_empty() and b.path.is_empty() { return "There is no such walk, and here is why." }
+  if b.path.is_empty() { return "Can you walk along every join exactly once? Press a point to begin." }
+  if stuck(b) { return "Stuck, with " + counted(left, "join") + " left. Step back, or walk again." }
+  return counted(left, "join") + " left. Press the next point."
+}
+
+fn counted(count: Number, thing: Text) -> Text { return if count == 1 { "1 " + thing } else { f"{count} {thing}s" } }
+
+fn facts(b: Board) -> Text {
+  if b.dots.is_empty() { return "Nothing drawn yet." }
+  let g = graph_of(b)
+  let parts = dm_part_count(g)
+  let shape = if dm_is_tree(g) { " It is a tree: one part and no loops." } else { if parts > 1 { f" It is in {parts} separate parts." } else { "" } }
+  let walk = dm_walk(g)
+  // The answer waits until it is asked for, so there is a puzzle to solve.
+  let walked = if b.joins.is_empty() { "" } else { if not b.told { " The number on a point is how many joins meet there." } else { (if walk.ok { " A full walk exists. " } else { " No full walk exists. " }) + walk.why } }
+  let fewest = dm_colour_count(g)
+  let colours = if b.coloured { f" Fewest colours so that joined points differ: {fewest}." } else { "" }
+  return counted(b.dots.length(), "point") + ", " + counted(b.joins.length(), "join") + "." + shape + walked + colours
+}
+
+fn hues() -> Text[] { return ["#f5b942", "#8b8cff", "#3fe0c5", "#ff6fa3", "#b6f35c", "#5cc8ff", "#ff9a52", "#b48cff", "#ff5f6d", "#f4f1ea", "#9aa0b4", "#c98a55"] }
+
+fn scene(b: Board) -> Drawn[] {
+  var marks: Drawn[] = []
+  for k in 0 until b.joins.length() {
+    let j = b.joins[k]
+    // Joins between the same two points bend apart, so each can be seen.
+    let twins = for i in 0 until b.joins.length() where b.joins[i].contains(j[0]) and b.joins[i].contains(j[1]) { i }
+    let bend = (twins.index_of(k).or(0) - (twins.length() - 1) / 2) * 56
+    marks = marks.concat(bent(b.dots[j[0].min(j[1])], b.dots[j[0].max(j[1])], bend, if b.used.contains(k) { "#f5b942" } else { "#8d91a3" }))
+  }
+  let here = if b.path.is_empty() { b.picked } else { b.path[b.path.length() - 1] }
+  let degrees = dm_degrees(graph_of(b))
+  let colours = if b.coloured { dm_colours(graph_of(b)) } else { [] }
+  for k in 0 until b.dots.length() {
+    let dot = b.dots[k]
+    if k == here { marks = marks.append(disc(dot.x, dot.y, 25, "#f4f1ea")) }
+    marks = marks.append(disc(dot.x, dot.y, 20, if b.coloured { hues()[colours[k]] } else { "#f4f1ea" }))
+    if not b.coloured { marks = marks.append(disc(dot.x, dot.y, 17.5, "#07080d")) }
+    // How many joins meet here.
+    let label = degrees[k].to_text()
+    marks = marks.append(letters(dot.x - 5 * label.length(), dot.y + 1, label, 17, if b.coloured { "#07080d" } else { "#f4f1ea" }))
+  }
+  return marks
+}
+
+// A line from one dot to another, its middle pushed `bend` to one side.
+fn bent(a: Dot, z: Dot, bend: Number, color: Text) -> Drawn[] {
+  if bend == 0 { return [stroke(a.x, a.y, z.x, z.y, color)] }
+  let x = z.x - a.x
+  let y = z.y - a.y
+  let far = (x * x + y * y).sqrt().max(1)
+  let xs = for k in 0 to 12 { a.x + x * k / 12 - y / far * bend * (15 * k).sin() }
+  let ys = for k in 0 to 12 { a.y + y * k / 12 + x / far * bend * (15 * k).sin() }
+  return for k in 0 until 12 { stroke(xs[k], ys[k], xs[k + 1], ys[k + 1], color) }
+}
+
+fn pressed(b: Board, names: Text[]) -> Board {
+  var now = b
+  for name in names { now = on(now, Event(name)) }
+  return now
+}
+
+fn touch(b: Board, x: Number, y: Number) -> Board { return on(b, Event(name: "point", x: x, y: y)) }
+
+test "the bridges open ready to walk, and cannot be" {
+  expect start().joins.length() == 7
+  expect not look(start()).items[3].text.contains("walk exists")
+  expect facts(pressed(start(), ["show"])).contains("No full walk exists")
+  expect pressed(start(), ["show", "tick"]).used.is_empty()
+}
+
+test "points are made and joined by pressing" {
+  two = touch(touch(pressed(start(), ["empty"]), 100, 100), 300, 100)
+  expect two.dots.length() == 2
+  joined = touch(touch(two, 100, 105), 298, 100)
+  expect joined.joins == [[0, 1]]
+  expect joined.picked == -1
+  expect pressed(joined, ["undo"]).joins.is_empty()
+}
+
+test "a walk takes only joins that are there and unused" {
+  begun = touch(pressed(start(), ["house"]), 360, 60)
+  expect begun.path == [4]
+  // The bottom corner has no join from the roof.
+  expect touch(begun, 240, 380).path == [4]
+  one = touch(begun, 480, 190)
+  expect one.path == [4, 2]
+  // That join is used up, so there is no way straight back.
+  expect touch(one, 360, 60).path == [4, 2]
+  expect pressed(one, ["undo"]).path == [4]
+}
+
+test "Kosika walks the house, one join a tick, then rests" {
+  all = pressed(start(), ["house", "show", "tick", "tick", "tick", "tick", "tick", "tick", "tick", "tick"])
+  expect all.used.length() == 8
+  expect look(all).ticks == 0
+  expect asked(all).starts_with("Done")
+}
+
+test "a cube needs two colours" {
+  expect facts(pressed(start(), ["cube", "colour"])).contains("differ: 2.")
+}

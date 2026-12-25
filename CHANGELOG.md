@@ -3,6 +3,20 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: discrete maths
+
+`std/discrete.kos` works with graphs, which are points and the joins between
+them: a walk over every join exactly once, or why there is none; the fewest
+colours for the points; connected parts and trees. Play with it, from the seven
+bridges of Königsberg to your own: `kosika play examples/live/graph_board.kos`.
+
+## Unreleased: quantum physics
+
+`std/quantum.kos` moves a quantum particle as a wave along a line, with any
+wall in its way, and gives the exact theory beside it. Ask Designs for
+"quantum tunnelling through a wall 2.5 high and 1 thick at speed 2" to see it
+drawn, or play with it: `kosika play examples/live/quantum_wall.kos`.
+
 ## Unreleased: one style for everything
 
 `std/style.kos` describes a look once and gives it to a web page, a live app
