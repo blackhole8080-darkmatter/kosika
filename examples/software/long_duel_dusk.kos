@@ -1,6 +1,6 @@
 // "The long duel at dusk": the grey fight of long_duel.kos, dressed as a film. The motion is that
 // file's own, key for key: this one only adds what a style pass may add. Two characters, a city
-// roof, wind, dust, faces that act, twenty camera shots and the look "sandhya", golden dusk.
+// roof, wind, dust, the strength of a fighter's stance (sw_power, which adds no key), faces that act, twenty camera shots and the look "sandhya", golden dusk.
 // Written by hand; no model took part. Silent.
 //   kosika run examples/software/long_duel_dusk.kos --max-function-calls 1000000
 import "std/software.kos"
@@ -58,7 +58,7 @@ fn dress(grey: SwScene) -> SwScene {
   let kits: SwProp[] = [
     {kind: "kit: anime, young man, clean shaven, spiky hair, no jewellery, teal coat, long sash", at: [0, 0, 0], size: 1, t0: 0, t1: T},
     {kind: "kit: anime, broad warrior, topknot, black hair, full beard, heavy brow, armbands, red sash, red cloak", at: [1, 0, 0], size: 1, t0: 0, t1: T},
-    sw_city(-80, 26, 90, 3, 520, 0, T), sw_terrace(1.5, 0.3, 15, 15, 80, 0, T), sw_dressing(1.5, 0.3, 15, 15, 3, 0.6, 0, T), sw_blow(0 - 3.5, 1.8, 0, T)]
+    sw_city(-80, 26, 90, 3, 520, 0, T), sw_terrace(1.5, 0.3, 15, 15, 80, 0, T), sw_dressing(1.5, 0.3, 15, 15, 3, 0.6, 0, T), sw_blow(0 - 3.5, 1.8, 0, T), sw_power(0, 0.8, 0, T), sw_power(1, 0.8, 0, T)]
   return sw_with_look({..s, title: "The long duel at dusk", camera: filmed(T), tracks: s.tracks.concat(kiran).concat(sw_as("rival", rival)), props: (for p in s.props where p.kind != "floor" { p }).concat(kits).concat(dust()).concat(for b in sw_bowls(1.5, 0.3, 15, 15) { sw_fire(b[0], b[1], 0.95, 0, T) })}, "sandhya")
 }
 fn shot() -> DuskDuel { let s = dressed()

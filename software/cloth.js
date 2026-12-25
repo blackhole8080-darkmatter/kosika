@@ -9,10 +9,12 @@
 // out is kept: frame 90 is the same whether it is drawn after frame 89 or on its own.
 //
 //   KosikaCloth.of(words)                     the sheets the words ask for
-//   KosikaCloth.make(sheets, poseAt, start, wind, seed)   the cloth of one figure in one shot, from `start` seconds:
+//   KosikaCloth.make(sheets, poseAt, start, wind, seed, blades)   the cloth of one figure in one shot, from `start` seconds:
+//                                             (blades(t), if given, is each sword as [hand, point]: cloth rides over them)
 //     .at(t)                                  each sheet's points at time t: { sheet, rows, cols, p }
 //   KosikaCloth.clasp(chest, colour, tri)      what holds a cloak on, in the chest's own axes
-//   KosikaCloth.draw(piece, eye, colours, tri)   finer, turned to the eye, as triangles
+//   KosikaCloth.draw(piece, eye, colours, tri)   finer, turned to the eye, as triangles. tri(a, b, c, na, nb, nc, colour, tone):
+//                                           tone is how light each corner is painted, 1 being the colour itself
 (function(){
 const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
   cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>mul(a,1/(Math.hypot(...a)||1));
@@ -33,7 +35,8 @@ function of(words){const w=(words||'').toLowerCase(),out=[];if(/\b(cloak|cape)\b
 const STEP=1/120,KEEP=2; // a step of the cloth, and how many steps apart its places are kept
 // Where the held edge sits: on the body, never inside it, or the row below is pushed out and pulled long.
 function held(s,u){let p=s.top(u);for(let r=0;r<6;r++)for(const [n,a,b,R] of BODY)if(n===s.part){const e=sub(b,a),w=Math.max(0,Math.min(1,dot(sub(p,a),e)/dot(e,e))),c=add(a,mul(e,w)),d=sub(p,c),l=Math.hypot(...d);if(l<R+.014&&l>1e-6)p=add(c,mul(d,(R+.014)/l))}return p}
-function make(sheets,poseAt,start,wind,seed){
+const BLADE=.030,CUT=.09; // half a blade and the cloth's own thickness; a point that moves farther than CUT in 1/60 s is a cut, gone before cloth can answer
+function make(sheets,poseAt,start,wind,seed,blades){
   const S=sheets.map((s,k)=>{const n=s.rows*s.cols,p=new Float64Array(n*3),links=[],id=(i,j)=>i*s.cols+j,
       flat=(i,j)=>{const v=i/(s.rows-1),u=j/(s.cols-1)*2-1;return [u*s.wide(v)/2,-v*s.long]},
       link=(a,b,A,B,k)=>links.push(a,b,Math.hypot(A[0]-B[0],A[1]-B[1]),k);
@@ -41,12 +44,13 @@ function make(sheets,poseAt,start,wind,seed){
       to(i+1,j,1);to(i,j+1,1);to(i+1,j+1,.5);to(i+1,j-1,.5);to(i+2,j,.02);to(i,j+2,.004)}
     return {s,top:Array.from({length:s.cols},(_,j)=>held(s,j/(s.cols-1)*2-1)),p,q:new Float64Array(n*3),links,drop:s.long/(s.rows-1),kept:[],f:new Float64Array(n*3),k}});
   const places=new Map(),bodyAt=i=>{ // the held edges and the rods, 60 times a second and evenly between
-    if(!places.has(i)){const P=poseAt(Math.max(0,start+i*STEP*2));places.set(i,{rods:BODY.map(([n,a,b])=>[ap(P[n],a),ap(P[n],b)]),tops:S.map(c=>c.top.map(q=>ap(P[c.s.part],q)))})}
+    if(!places.has(i)){const P=poseAt(Math.max(0,start+i*STEP*2));places.set(i,{rods:BODY.map(([n,a,b])=>[ap(P[n],a),ap(P[n],b)]).concat(blades?blades(Math.max(0,start+i*STEP*2)):[]),tops:S.map(c=>c.top.map(q=>ap(P[c.s.part],q)))})}
     return places.get(i)};
   let done=-1;
   const blend=(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u];
   function step(n){ // one step; before 0 the figure holds the pose it starts in and the cloth settles
-    const x=Math.max(0,n)/2,i=Math.floor(x),u=x-i,A=bodyAt(i),B=u?bodyAt(i+1):A,rods=A.rods.map((r,k)=>[blend(r[0],B.rods[k][0],u),blend(r[1],B.rods[k][1],u)]),t=start+n*STEP;
+    const x=Math.max(0,n)/2,i=Math.floor(x),u=x-i,A=bodyAt(i),B=u?bodyAt(i+1):A,rods=A.rods.map((r,k)=>[blend(r[0],B.rods[k][0],u),blend(r[1],B.rods[k][1],u)]),t=start+n*STEP,
+      idle=rods.map((r,k)=>k>=BODY.length&&Math.hypot(...sub(A.rods[k][1],bodyAt(i+1).rods[k][1]))>CUT);
     for(const c of S){const {s,p,q,links,f}=c,cols=s.cols,rows=s.rows;
       for(let j=0;j<cols;j++){const w=blend(A.tops[c.k][j],B.tops[c.k][j],u);for(let a=0;a<3;a++){p[j*3+a]=q[j*3+a]=w[a]}}
       // the wind presses on each patch as squarely as the patch faces it, in gusts that travel along the cloth
@@ -64,7 +68,7 @@ function make(sheets,poseAt,start,wind,seed){
         // what a fast move still pulls long is taken back from the held edge down
         if(r===12)for(let i=cols;i<rows*cols;i++){const o=i*3,h=o-cols*3,dx=p[o]-p[h],dy=p[o+1]-p[h+1],dz=p[o+2]-p[h+2],l=Math.hypot(dx,dy,dz),m=c.drop*1.28;if(l>m){const k=m/l;p[o]=p[h]+dx*k;p[o+1]=p[h+1]+dy*k;p[o+2]=p[h+2]+dz*k}}
         if(r%3===1||r===13)for(let i=cols;i<rows*cols;i++){const o=i*3;
-          for(let k=0;k<rods.length;k++){const [a,b]=rods[k],R=BODY[k][3]+.014,ex=b[0]-a[0],ey=b[1]-a[1],ez=b[2]-a[2],w=Math.max(0,Math.min(1,((p[o]-a[0])*ex+(p[o+1]-a[1])*ey+(p[o+2]-a[2])*ez)/(ex*ex+ey*ey+ez*ez))),dx=p[o]-a[0]-ex*w,dy=p[o+1]-a[1]-ey*w,dz=p[o+2]-a[2]-ez*w,l=Math.hypot(dx,dy,dz);
+          for(let k=0;k<rods.length;k++){if(idle[k])continue;const [a,b]=rods[k],R=(k<BODY.length?BODY[k][3]:BLADE)+.014,ex=b[0]-a[0],ey=b[1]-a[1],ez=b[2]-a[2],w=Math.max(0,Math.min(1,((p[o]-a[0])*ex+(p[o+1]-a[1])*ey+(p[o+2]-a[2])*ez)/(ex*ex+ey*ey+ez*ez))),dx=p[o]-a[0]-ex*w,dy=p[o+1]-a[1]-ey*w,dz=p[o+2]-a[2]-ez*w,l=Math.hypot(dx,dy,dz);
             if(l<R&&l>1e-6){const m=(R-l)/l;p[o]+=dx*m;p[o+1]+=dy*m;p[o+2]+=dz*m;for(let e=0;e<3;e++)q[o+e]+=(p[o+e]-q[o+e])*.12}} // it drags a little on what it touches
           if(p[o+1]<.012){p[o+1]=.012;q[o]+=(p[o]-q[o])*.4;q[o+2]+=(p[o+2]-q[o+2])*.4}}}
       if(n>=0&&n%KEEP===0)c.kept[n/KEEP]=Float32Array.from(p)}
@@ -85,19 +89,29 @@ function finer(p,rows,cols,m){const cr=(a,b,c,d,u)=>.5*(2*b+(c-a)*u+(2*a-5*b+4*c
   return {p:out,R,C}}
 
 // colours: {out, in, trim}. tri(a, b, c, na, nb, nc, colour)
-function draw(piece,eye,colours,tri){const {p,R,C}=finer(piece.p,piece.rows,piece.cols,3),at=(i,j)=>{const o=(i*C+j)*3;return [p[o],p[o+1],p[o+2]]},N=[];
-  for(let i=0;i<R;i++)for(let j=0;j<C;j++)N.push(norm(cross(sub(at(i,Math.min(C-1,j+1)),at(i,Math.max(0,j-1))),sub(at(Math.min(R-1,i+1),j),at(Math.max(0,i-1),j)))));
-  const cloak=piece.sheet.name==='cloak',hem=cloak?3:4;
+function draw(piece,eye,colours,tri){const {p,R,C}=finer(piece.p,piece.rows,piece.cols,3),at=(i,j)=>{const o=(i*C+j)*3;return [p[o],p[o+1],p[o+2]]},N=[],F=new Float32Array(R*C).fill(1),cloak=piece.sheet.name==='cloak',
+    faces=()=>{for(let i=0;i<R;i++)for(let j=0;j<C;j++)N[i*C+j]=norm(cross(sub(at(i,Math.min(C-1,j+1)),at(i,Math.max(0,j-1))),sub(at(Math.min(R-1,i+1),j),at(Math.max(0,i-1),j))))};
+  faces();
+  // a cloak is gathered at the shoulders: its pleats start there, wander, join and open towards the hem. They only ever
+  // stand out from the back, never in, so the cloth still clears the body.
+  if(cloak){for(let i=0;i<R;i++)for(let j=0;j<C;j++){const v=i/(R-1),u=j/(C-1)*2-1,o=(i*C+j)*3,n=N[i*C+j],a=u*19+1.1*Math.sin(v*3.1+u*4)+.6*Math.sin(v*6.3-u*7),b=u*33+1.6*Math.sin(v*2.3+u*3),
+        s=(Math.pow(.5+.5*Math.sin(a),1.6)*(.35+.65*v)+Math.pow(.5+.5*Math.sin(b),2)*.45*Math.exp(-v*2.2))*Math.min(1,v*7)*Math.min(1,(1-Math.abs(u))*9)*.040;
+      const deep=.5+.5*Math.sin(a),fine=.5+.5*Math.sin(b),st=(x,y,z)=>{const w=Math.max(0,Math.min(1,(z-x)/(y-x)));return w*w*(3-2*w)}; // painted too: dark in the valleys, lit on the ridges
+      F[i*C+j]=(1-.46*(1-st(.10,.24,deep))*Math.min(1,v*4))*(1-.30*(1-st(.08,.22,fine))*Math.exp(-v*1.6))*(1+.30*st(.80,.93,deep)*Math.min(1,v*3));
+      for(let k=0;k<3;k++)p[o+k]+=n[k]*s}
+    faces()}
+  const hem=cloak?3:4;
   for(let i=0;i<R-1;i++)for(let j=0;j<C-1;j++){const q=[[i,j],[i,j+1],[i+1,j+1],[i+1,j]],P=q.map(k=>at(...k)),M=q.map(k=>N[k[0]*C+k[1]]);
     const edge=i>=R-1-hem&&i<R-1-(cloak?1:0)||cloak&&(j<2||j>C-4)&&i>1;
     for(const [a,b,c] of [[0,1,2],[0,2,3]]){const n=cross(sub(P[b],P[a]),sub(P[c],P[a])),front=dot(n,sub(eye,P[a]))>0,s=dot(n,M[a])>0===front?1:-1;
       // the outside of a cloak is the side away from the body: the triangles run so that n points out of the back
-      tri(P[a],P[b],P[c],mul(M[a],s),mul(M[b],s),mul(M[c],s),edge?colours.trim:front===piece.outward?colours.out:colours.in)}}}
+      tri(P[a],P[b],P[c],mul(M[a],s),mul(M[b],s),mul(M[c],s),edge?colours.trim:front===piece.outward?colours.out:colours.in,edge?[1,1,1]:[a,b,c].map(k=>F[q[k][0]*C+q[k][1]]))}}}
 // What holds a cloak on: a round clasp at each shoulder and a cord between them across the chest.
-function clasp(chest,colour,tri){const put=(a,b,c,n)=>{const [A,B,C]=[a,b,c].map(q=>ap(chest,q)),N=n.map(v=>norm(sub(ap(chest,v),chest.t)));tri(A,B,C,...N,colour)};
-  const path=Array.from({length:17},(_,i)=>{const u=i/8-1;return [u*.148,.445-.075*(1-u*u),.035+.098*Math.sqrt(Math.max(0,1-u*u*.93))]}),ring=(i,k)=>{const a=path[Math.max(0,i-1)],b=path[Math.min(16,i+1)],d=norm(sub(b,a)),n=norm(cross(d,[0,1,0])),m=cross(n,d),w=k/6*Math.PI*2,v=add(mul(n,Math.cos(w)),mul(m,Math.sin(w)));return [add(path[i],mul(v,.0055)),v]};
+// front(x, y) is how far forward the chest's own surface is there, so both lie on any build.
+function clasp(chest,colour,tri,front){const put=(a,b,c,n)=>{const [A,B,C]=[a,b,c].map(q=>ap(chest,q)),N=n.map(v=>norm(sub(ap(chest,v),chest.t)));tri(A,B,C,...N,colour)};
+  const path=Array.from({length:17},(_,i)=>{const u=i/8-1;const x=u*.138,y=.432-.066*(1-u*u);return [x,y,front(x,y)+.0045]}),ring=(i,k)=>{const a=path[Math.max(0,i-1)],b=path[Math.min(16,i+1)],d=norm(sub(b,a)),n=norm(cross(d,[0,1,0])),m=cross(n,d),w=k/6*Math.PI*2,v=add(mul(n,Math.cos(w)),mul(m,Math.sin(w)));return [add(path[i],mul(v,.0052)),v]};
   for(let i=0;i<16;i++)for(let k=0;k<6;k++){const [a,b,c,d]=[ring(i,k),ring(i,k+1),ring(i+1,k+1),ring(i+1,k)];put(a[0],b[0],c[0],[a[1],b[1],c[1]]);put(a[0],c[0],d[0],[a[1],c[1],d[1]])}
-  for(const x of [-1,1]){const n=norm([x*.45,.35,.82]),s=norm(cross([0,1,0],n)),t=cross(n,s),o=[x*.146,.447,.046],rim=k=>{const w=k/28*Math.PI*2;return [add(mul(s,Math.cos(w)),mul(t,Math.sin(w)))][0]},top=add(o,mul(n,.020));
+  for(const x of [-1,1]){const e=.012,X=x*.140,Y=.432,n=norm([-(front(X+e,Y)-front(X-e,Y))/(2*e),-(front(X,Y+e)-front(X,Y-e))/(2*e),1]),s=norm(cross([0,1,0],n)),t=cross(n,s),o=[X,Y,front(X,Y)],rim=k=>{const w=k/28*Math.PI*2;return [add(mul(s,Math.cos(w)),mul(t,Math.sin(w)))][0]},top=add(o,mul(n,.010));
     for(let k=0;k<28;k++){const a=rim(k),b=rim(k+1),A=add(o,mul(a,.023)),B=add(o,mul(b,.023));put(top,A,B,[n,norm(add(n,a)),norm(add(n,b))])}}}
 (typeof window!=='undefined'?window:globalThis).KosikaCloth={of,make,draw,clasp,BODY};
 })();

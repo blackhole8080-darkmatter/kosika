@@ -79,6 +79,66 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Different people, and real ears
+
+Changed: `software/figure.js`, `sculpt.js`, `styles.js`, `player.html`, `software/README.md`. New:
+`examples/software/six_faces.kos`. Eighteen kit phrases ("long face", "heart face", "wide nose", "full
+lips", "close set eyes" and so on) change the bone under a film figure's face. The head is built, drawn
+and painted once and then drawn out into that person, so the eyes, paint and beard follow, and hair
+follows the skull. Words add up. Ears are now modelled (rolled rim, inner fold, bowl, flap and lobe) and
+hair grows round them; they can be big, small or pointed. Eyes can be named in six colours.
+
+Every film figure gets the new ears. A face with none of the new words is otherwise as it was.
+
+Tests run: `tests/test_software_page.py` and `test_software_film.py` 42, one of them new: each phrase
+moves its own feature, the painter can undo every shape to a hundredth of a millimetre, the neck still
+meets the head, and both ears match. `six_faces.kos` 1 on both engines; program hashes.
+
+Untested: live playback on a laptop. Hats and headphones over the new ears were not looked at.
+
+## 2026-12-25 · Stronger fight poses
+
+Changed: `software/life.js`, `cloth.js`, `player.html`, `std/software.kos`, `long_duel_dusk.kos`. A new
+prop, `sw_power(who, amount, t0, t1)`, gives a fighter a low, wide stance with the back foot turned out
+and the hips side-on, draws the weight back before a fast cut and drives it in behind, and throws the
+free arm the other way. It is worked out as the shot is drawn, so it adds no key and `long_duel.kos` is
+unchanged. The feet are planted again after it, and it lets go in a leap or a fall. Cloth now rides over
+a sword held against it.
+
+Tests run: `tests/test_software_page.py` and `test_software_film.py` 41, two of them new;
+`std/software.kos` 26 on both engines; program hashes. Over the whole duel, 12 drawings a second, no
+blade enters a body and a planted foot moves 2 cm at most, in one landing.
+
+Untested: live playback on a laptop. A very fast cut can still pass through cloth, and the cloak
+bunches up behind the shoulders in quick moves.
+
+## 2026-12-25 · The long duel, polished
+
+Changed: `software/cloth.js`, `styles.js`, `player.html`. A cloak's clasps and cord now lie on the
+sculpted chest of whoever wears them, instead of standing off it like pins. The cloak has pleats that
+are gathered at the shoulders and open towards the hem, shaped and painted light and dark. In the two
+styles with a "beam" trail (sandhya, vira) a sword cut is a thin line of light with fine strokes behind
+it, not a white slab, and a cut that passes close to the lens fades, so it no longer whites out a shot.
+
+Tests run: `tests/test_software_page.py` 35, with a new one: pleats only stand out from the back, the
+border keeps its colour, and the clasps lie on the chest on two builds.
+
+Untested: live playback on a laptop. Swords still pass through the cloak.
+
+## 2026-12-25 · Hair in fine blades
+
+Changed: `software/figure.js`, `sculpt.js`, `styles.js`. In the six film styles each lock of hair was one
+round tube, so hair read as rope. Now every cut grows from the scalp as layered clumps of thin, tapered
+blades with a few stray hairs. Each blade has its own tone and a darker root, and swings from root to
+tip. The braid is a real three-strand plait. A figure builds about a third faster, because the hair is
+no longer worked out from distances (measured on a cloud machine: 7.8 s to 4.4 s for the spiky hero).
+
+Tests run: `tests/test_software_page.py` 34, with a new one: every cut is whole, the same each time,
+held at the root, never over the eyes, and no blade is wider than 35 mm. The comic, painted and grey
+looks draw the same pixels as before in the two frames compared.
+
+Untested: live playback on a laptop. Hair can still pass through shoulders and cloth.
+
 ## 2026-12-25 · Steps between ways of standing
 
 New: `std/software_steps.kos`. A figure goes from stance to stance on its feet: it walks, turns round

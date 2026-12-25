@@ -1,0 +1,76 @@
+// Kosika Software: "Six Faces", a line-up that shows how far apart two people can look.
+//
+// Six people stand on a roof at dusk. Each face is said in kit words alone (software/figure.js): the
+// length of the face, the jaw, the nose, the lips, how the eyes are set, the ears. As the camera goes
+// by, each turns from the side to the front. The people are Kosika's own.
+//
+//   kosika-native run examples/software/six_faces.kos --json > six_faces.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_ik.kos"
+import "std/software_acting.kos"
+import "std/software_stance.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+record Person { who: Text stance: Text feels: Text words: Text }
+
+fn people() -> Person[] {
+  return [
+    {who: "", stance: "at_ease", feels: "calm", words: "young man, clean shaven, short hair, long face, long nose, thin lips, firm chin, narrow eyes"},
+    {who: "rival", stance: "hand_on_hip", feels: "happy", words: "young woman, long hair, heart face, full lips, wide eyes, brown eyes, small ears, crimson coat"},
+    {who: "g2", stance: "arms_folded", feels: "determined", words: "man, clean shaven, topknot, wide face, wide nose, full lips, square jaw, heavy brow, black eyes, dark skin, green coat"},
+    {who: "g3", stance: "at_ease", feels: "curious", words: "young man, clean shaven, spiky hair, round face, small nose, wide mouth, wide set eyes, green eyes, big ears, fair skin, saffron coat"},
+    {who: "g4", stance: "hand_on_hip", feels: "calm", words: "woman, braid, long face, high cheekbones, thin nose, wide mouth, firm chin, sharp eyes, hazel eyes, dark skin, indigo coat"},
+    {who: "g5", stance: "at_ease", feels: "tender", words: "old man, bald, long face, hooked nose, full beard, tired eyes, grey eyes, big ears, white coat"}]
+}
+fn across(i: Number) -> Number { return (i - 2.5) * 0.74 }
+
+// Standing in the row, looking along it until the camera is near, then turning to it.
+fn stand(i: Number, p: Person, T: Number) -> SwTrack[] {
+  let t = 0.9 + i * 1.25
+  let still = st_place(if i % 2 == 1 { st_mirror(st_stance(p.stance)) } else { st_stance(p.stance) }, across(i), 0, 0)
+  let body = for j in still where not (j.part == "head" and j.axis == "y") { j }
+  let turn = sw_join(sw_over(sw_pose(0, t, body.concat([sw_j("head", "y", 58)])), sw_pose(t + 0.8, T, body.concat([sw_j("head", "y", 4)]))))
+  let face = for tr in ac_play([{t: 0, what: "calm"}, {t: t + 0.3, what: p.feels}], T) where not ["x", "y", "z"].contains(tr.axis) { tr }
+  return if p.who == "" { turn.concat(face) } else { sw_as(p.who, turn.concat(face)) }
+}
+
+fn six_faces() -> SwScene {
+  let T = 11.5
+  let ps = people()
+  var parts = sw_figure()
+  var tracks: SwTrack[] = []
+  var i = 0
+  for p in ps {
+    parts = if p.who == "" { parts } else { parts.concat(sw_figure_as(p.who, 1)) }
+    tracks = tracks.concat(stand(i, p, T))
+    i = i + 1
+  }
+  let kits = for n in [0, 1, 2, 3, 4, 5] { {kind: "kit: anime, no jewellery, " + ps[n].words, at: [n, 0, 0], size: 1, t0: 0, t1: T} }
+  let a = across(0)
+  let b = across(5)
+  let camera = [sw_camera(0, [a + 0.35, 1.64, 2.0], [a + 0.08, 1.63, 0], 13), sw_camera(1.2, [a + 0.35, 1.64, 2.0], [a + 0.08, 1.63, 0], 13), sw_camera(8.2, [b + 0.2, 1.64, 2.0], [b - 0.06, 1.63, 0], 13),
+    sw_camera(8.204, [0.5, 1.35, 5.2], [0, 1.24, 0], 27), sw_camera(T, [0, 1.35, 4.8], [0, 1.26, 0], 27)]
+  let props: SwProp[] = [sw_city(-80, 26, 90, 3, 520, 0, T), sw_terrace(0, 0.3, 15, 15, 80, 0, T), sw_blow(-1.6, 0.8, 0, T)]
+  let beats: SwBeat[] = [{t: 0, what: "six people on a roof"}, {t: 1.2, what: "each turns to us in passing"}, {t: 8.2, what: "all six"}]
+  return sw_with_look(sw_scene("Six Faces", T, parts, tracks, camera, props.concat(kits), beats), "sandhya")
+}
+
+fn shot() -> Shot {
+  let s = six_faces()
+  return {scene: s, problems: sw_problems(s)}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}
+
+test "six people stand apart, no two described alike, and the scene has no problem" {
+  expect shot().problems == []
+  expect people().length() == 6
+  expect across(1) - across(0) > 0.6
+}

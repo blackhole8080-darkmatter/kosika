@@ -2,12 +2,13 @@
 //
 // It is built for flat, hard-edged light. A cel tone shows every small lump, so the forms are few
 // and planned: a rib cage, a waist, shoulders that slope off the neck, limbs that swell and taper,
-// and hair in locks that each come to a point. The face is almost smooth, its light is taken from a
+// and hair in thin blades that each come to a point. The face is almost smooth, its light is taken from a
 // simple egg, and what a viewer reads (lids, iris, brows, mouth) is drawn on it.
 //
 //   KosikaFigure.shapes(P, look, warrior)   round cones for software/sculpt.js to blend and bind
 //   KosikaFigure.loftAt(form, x, y, z)      distance to a form cut from measured sections
 //   KosikaFigure.head(x, y, z, look)        distance and material in the head's own frame
+//   KosikaFigure.strands(look)              the hair: blades that grow from the scalp, as triangles
 //   KosikaFigure.face(dials)                the drawn features: filled strips and ink lines
 //   KosikaFigure.feelOf(smile, brow, open)  what the dials add up to: anger, grief, fear, shock, joy
 //
@@ -227,31 +228,6 @@ function ball(x,y,z,c){ // a capsule whose radius runs from one end to the other
   const px=x-c[0],py=y-c[1],pz=z-c[2],t=Math.max(0,Math.min(1,(px*c[3]+py*c[4]+pz*c[5])*c[6]));
   return Math.hypot(px-c[3]*t,py-c[4]*t,pz-c[5]*t)-(c[7]+(c[8]-c[7])*t)}
 const cap=(a,b,r1,r2)=>{const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];return [...a,...d,1/Math.max(1e-9,d[0]*d[0]+d[1]*d[1]+d[2]*d[2]),r1,r2]};
-// a lock of hair: a curve that leaves the scalp full and ends in a point
-function lock(a,m,b,r,n=8){const at=u=>a.map((v,i)=>v*(1-u)*(1-u)+2*m[i]*u*(1-u)+b[i]*u*u),w=u=>r*(.72+.9*u*(1-u))*(1-u**1.7)+.0013,o=[];
-  for(let i=0;i<n;i++)o.push(cap(at(i/n),at((i+1)/n),w(i/n),w((i+1)/n)));
-  let lo=[9,9,9],hi=[-9,-9,-9];for(const p of [a,m,b])p.forEach((v,i)=>{lo[i]=Math.min(lo[i],v-r*1.1);hi[i]=Math.max(hi[i],v+r*1.1)});return {o,lo,hi}}
-const both=(a,m,b,r)=>[lock(a,m,b,r),lock([-a[0],a[1],a[2]],[-m[0],m[1],m[2]],[-b[0],b[1],b[2]],r)];
-// a fringe is swept from its parting: a few broad locks, and thin ones that break the edge between them
-const SWEPT=[lock([.015,.247,.045],[-.040,.254,.125],[-.074,.146,.090],.022),lock([.010,.246,.050],[-.015,.242,.131],[-.046,.133,.104],.016),lock([.016,.246,.050],[.006,.246,.133],[-.018,.152,.114],.015),lock([.014,.244,.052],[.006,.226,.129],[.006,.130,.114],.009,6),
-  lock([.022,.246,.045],[.062,.250,.112],[.076,.156,.086],.021),lock([.024,.246,.050],[.038,.236,.127],[.050,.146,.102],.014),lock([-.052,.226,.030],[-.094,.206,.064],[-.083,.112,.066],.014),lock([.054,.226,.030],[.093,.206,.064],[.084,.122,.066],.013)];
-const CURTAIN=[lock([-.010,.248,.045],[-.058,.252,.118],[-.080,.108,.080],.022),lock([-.008,.246,.050],[-.030,.240,.129],[-.054,.136,.101],.014),lock([-.006,.246,.050],[.012,.248,.131],[.030,.142,.111],.014),lock([-.004,.246,.050],[.032,.252,.122],[.062,.126,.096],.017),
-  lock([.002,.248,.045],[.072,.248,.105],[.084,.100,.072],.020),lock([-.008,.244,.052],[-.012,.228,.129],[-.022,.134,.114],.008,6)];
-const HAIR={
-  spiky:[...SWEPT,...both([.074,.185,.020],[.100,.150,.040],[.080,.072,.044],.017),
-    lock([-.030,.236,.052],[-.056,.292,.040],[-.120,.262,-.050],.037),lock([-.012,.242,.056],[-.018,.304,.040],[-.062,.306,-.080],.038),lock([.010,.242,.056],[.022,.306,.036],[.034,.316,-.088],.038),lock([.032,.236,.052],[.062,.292,.036],[.122,.268,-.058],.037),
-    lock([-.020,.236,.0],[-.036,.312,-.044],[-.078,.300,-.128],.036),lock([.018,.236,.0],[.036,.316,-.050],[.074,.300,-.140],.036),
-    lock([.020,.232,-.050],[.040,.292,-.110],[.052,.268,-.176],.034),lock([-.030,.226,-.050],[-.060,.276,-.110],[-.080,.240,-.172],.033),
-    ...both([.070,.205,-.020],[.116,.236,-.050],[.138,.226,-.112],.024),...both([.060,.170,-.070],[.098,.150,-.130],[.098,.082,-.158],.029),
-    lock([0,.190,-.085],[.006,.190,-.160],[.012,.110,-.186],.032),...both([.036,.110,-.080],[.050,.060,-.120],[.046,.004,-.108],.024),lock([0,.110,-.090],[0,.050,-.128],[-.004,-.010,-.112],.024)],
-  short:[...both([.045,.232,.030],[.080,.222,.075],[.074,.165,.082],.021),...both([.018,.246,.035],[.032,.246,.112],[.030,.176,.108],.021),lock([0,.247,.035],[0,.25,.118],[-.006,.172,.112],.019),
-    ...both([.074,.180,.015],[.092,.150,.030],[.080,.100,.036],.014),...both([.04,.236,-.01],[.062,.272,-.05],[.074,.236,-.12],.030),lock([0,.246,0],[0,.292,-.05],[0,.256,-.13],.032),...both([.045,.13,-.075],[.062,.08,-.112],[.05,.03,-.1],.022)],
-  topknot:[lock([0,.246,-.040],[0,.300,-.058],[0,.292,-.062],.030),lock([0,.285,-.060],[.020,.345,-.085],[.056,.322,-.150],.024),lock([0,.285,-.062],[-.018,.350,-.100],[-.040,.300,-.176],.025),lock([0,.280,-.066],[.004,.320,-.130],[.008,.246,-.186],.026),
-    lock([.052,.222,.050],[.092,.205,.080],[.080,.118,.078],.010),lock([-.058,.218,.046],[-.096,.190,.070],[-.084,.098,.066],.012),]};
-HAIR.long=[...CURTAIN,...both([.074,.19,.02],[.108,.13,.045],[.082,-.02,.040],.021),...both([.04,.238,0],[.07,.285,-.04],[.095,.22,-.12],.034),lock([0,.246,0],[0,.305,-.05],[0,.24,-.14],.036),
-  ...both([.066,.18,-.05],[.118,.10,-.09],[.088,-.045,-.085],.032),...both([.03,.15,-.09],[.05,.05,-.15],[.04,-.05,-.12],.034),lock([0,.16,-.09],[0,.06,-.16],[0,-.05,-.13],.034)];
-HAIR.braid=HAIR.long;
-HAIR.turban=[...both([.076,.165,.012],[.088,.140,.026],[.079,.100,.034],.012),...both([.050,.120,-.076],[.060,.085,-.108],[.050,.045,-.098],.020)]; // what shows below the cloth
 const TAIL=[cap([.030,.200,-.110],[.056,.110,-.150],.020,.026),cap([.056,.110,-.150],[.064,.020,-.150],.026,.012)],LONG=[cap([0,.045,.052],[0,-.020,.066],.042,.036),cap([0,-.020,.066],[.004,-.088,.070],.036,.006)];
 const SKULL=[0,.163,-.014,.0815,.099,.100];
 // The face, as sections from the chin up: a brow, a dip at the eyes, cheekbones, lips, the dip under them, a chin.
@@ -266,11 +242,62 @@ function faceOf(look){let f=FACES.get(look);if(f)return f;const w=look.face||{},
     nose:cap([0,.127,.0860],[0,n==='hooked'?.0855:.0885+.0015*her,.1035+(n==='big'?.004:n==='small'?-.004:n==='hooked'?.002:0)-.0025*her],.0052,(n==='big'?.0088:.0072)-.0010*her),hump:n==='hooked'?cap([0,.112,.1005],[0,.102,.1050],.0055,.0065):null,
     wing:(n==='big'?.0098:.0084)-.0010*her,brow:w.brow==='heavy'||big?.0040:her?0:.0020,lip:her?1.10:1};
   FACES.set(look,f);return f}
-const EAR=cap([.0760,.124,-.014],[.0725,.095,-.004],.0118,.0066);
+
+// ---- one head, many people
+//
+// Every head is built, drawn and painted as the same one, and then drawn out into its own person: longer,
+// wider, fuller in the lip. So the eyes, the paint, the beard and the hair all go with the bone under them.
+// A shape is twelve numbers. unshape gives the place on the common head that a place on this one came from;
+// software/styles.js has the same function (unshape in SKIN_VS), and the two must agree.
+//   0 how much lower the chin, 1 how much higher the brow, 2 width, 3 jaw, 4 cheekbones, 5 temples,
+//   6 chin forward, 7 nose width, 8 nose forward, 9 eyes apart, 10 mouth width, 11 lips
+const SHAPES={'long face':[.0085,.004,-.045],'short face':[-.0055,-.002,.030],'wide face':[0,0,.065,.02,.02],'round face':[-.0045,0,.045,.05,.02],'heart face':[.0015,.002,0,-.13,.035,.045],
+  'high forehead':[0,.009],'low forehead':[0,-.007],'firm chin':[.002,0,0,.04,0,0,.0065],'soft chin':[-.001,0,0,0,0,0,-.0060],'wide nose':[0,0,0,0,0,0,0,.34],'thin nose':[0,0,0,0,0,0,0,-.22],'long nose':[0,0,0,0,0,0,0,0,.0065],
+  'wide set eyes':[0,0,0,0,0,0,0,0,0,.0032],'close set eyes':[0,0,0,0,0,0,0,0,0,-.0030],'wide mouth':[0,0,0,0,0,0,0,0,0,0,.20],'small mouth':[0,0,0,0,0,0,0,0,0,0,-.16],'full lips':[0,0,0,0,0,0,0,0,0,0,.05,.40],'thin lips':[0,0,0,0,0,0,0,0,0,0,0,-.30]};
+const PLAIN=new Array(12).fill(0),FORMS=new WeakMap();
+function shapeOf(look){let s=FORMS.get(look);if(s)return s;const said=(look.face||{}).shape||[];s=said.length?PLAIN.map((_,i)=>said.reduce((a,k)=>a+((SHAPES[k]||[])[i]||0),0)):PLAIN;FORMS.set(look,s);return s}
+const ramp=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)},hill=(v,w)=>Math.exp(-(v/w)*(v/w));
+function unshape(x,y,z,p){const ex=Math.abs(x),low=ramp(-.018,.014,y),fr=ramp(0,.05,z);
+  return [x/(1+p[2]*ramp(-.018,.030,y)+p[3]*low*(1-ramp(.040,.095,y))+p[4]*hill(y-.100,.022)*ramp(.02,.05,ex)+p[5]*hill(y-.160,.022)+fr*(p[7]*hill(y-.0865,.011)*hill(x,.016)+p[10]*hill(y-.0615,.012)*hill(x,.024)))
+      -Math.sign(x)*p[9]*hill(y-.118,.020)*hill(ex-.034,.022)*ramp(0,.02,ex)*fr,
+    y+p[0]*low*(1-ramp(.030,.112,y))-p[1]*ramp(.130,.200,y)-p[11]*(y-.0615)*hill(y-.0615,.012)*hill(x,.022)*fr,
+    z-p[6]*low*(1-ramp(.030,.060,y))*fr-p[8]*hill(y-.090,.014)*hill(x,.012)*ramp(.06,.10,z)]}
+// a point of the common head, on this one: [x, y, z] in metres from the head's joint
+// (hair goes with the skull alone: locks that hang past the jaw do not follow it in)
+function shaped(q,look,hair){let p=shapeOf(look);if(p===PLAIN)return q;if(hair)p=p.map((v,i)=>i===1||i===2||i===5?v:0);const a=q.map(v=>v/SIZE),w=[...a];
+  for(let n=0;n<30;n++){const u=unshape(w[0],w[1],w[2],p);let e=0;for(let i=0;i<3;i++){const d=a[i]-u[i];w[i]+=d;e+=Math.abs(d)}if(e<1e-7)break}
+  return w.map(v=>v*SIZE)}
+// and a normal there (w is the place on this head), turned as the bone under it was
+function shapedNormal(n,w,look){const p=shapeOf(look);if(p===PLAIN)return n;const c=w.map(v=>v/SIZE),h=5e-4,g=[0,1,2].map(i=>{const a=[...c],b=[...c];a[i]+=h;b[i]-=h;const A=unshape(...a,p),B=unshape(...b,p);return (n[0]*(A[0]-B[0])+n[1]*(A[1]-B[1])+n[2]*(A[2]-B[2]))/(2*h)}),l=Math.hypot(...g)||1;return g.map(v=>v/l)}
+
+// ---- the ear
+//
+// Too fine for the head's grid, so it is a surface of its own: rings from the middle of the ear out to its
+// rolled edge, and back behind it to the head. Across (a, forward) and up (b) in the ear's own plane.
+const EAR={at:[.0800,.1095,-.0120],out:.50,back:.17,rings:15,round:44,sizes:{big:1.20,small:.84,pointed:1.06}};
+// its outline at an angle, from the front (0) up over the top: broad above, narrow at the lobe
+function earEdge(q,point){const c=Math.cos(q),s=Math.sin(q);return [c*(c>0?.0125:.0185)*(1-.34*ramp(0,1,-s)),s*(s>0?.0305:.0290)+point*.020*Math.max(0,s)**9]}
+// how far the ear stands out of its plane there: the rolled rim, the groove, the inner fold, the bowl, the flap
+// before the hole and the lobe; and with it how light or dark the place is
+function earForm(a,b,r,q){const s=Math.sin(q),c=Math.cos(q),rim=ramp(-.62,-.25,s)*(1-.75*ramp(.55,1,c)*ramp(.35,-.1,s)),bowl=Math.exp(-((((a-.0010)/.0088)**2+((b+.0035)/.0120)**2)**1.6)),
+    fold=hill(r-.60,.13)*ramp(-.25,.45,-c)*ramp(-.80,-.30,s)*(1-.45*ramp(.55,1,s)),groove=hill(r-.785,.075)*rim,flap=hill(a-.0095,.0036)*hill(b+.0030,.0062),lobe=hill(b+.0225,.0085)*(1-ramp(.75,1,r));
+  return [.0036*hill(r-.93,.085)*rim+.0030*fold-.0012*groove-.0078*bowl+.0050*flap+.0022*lobe,.20*hill(r-.93,.07)*rim+.18*fold-.62*groove-1.05*bowl*(1-.8*flap)+.22*lobe+.25*flap]}
+function ears(look){const o={pos:[],nrm:[],paint:[],tri:[]},kind=(look.face||{}).ears,k=(EAR.sizes[kind]||1)*(look.woman?.93:1)*(look.old?1.08:1),pt=kind==='pointed'?1:0,R=EAR.rings,N=EAR.round,so=Math.sin(EAR.out),co=Math.cos(EAR.out),sb=Math.sin(EAR.back);
+  for(const side of [1,-1]){const base=o.pos.length/3,put=(a,b,h)=>{const f=a-b*sb; // it leans back as it rises, and its back edge stands off the head
+      return [side*(EAR.at[0]-f*so+h*co+pt*Math.max(0,b-.020)*.25)*SIZE,(EAR.at[1]+b)*SIZE,(EAR.at[2]+f*co+h*so)*SIZE]};
+    for(let i=0;i<=R+4;i++)for(let j=0;j<N;j++){const q=j/N*2*Math.PI,e=earEdge(q,pt),r=i<=R?(i/R)**.8:[.985,.90,.74,.52][i-R-1],a=e[0]*r,b=e[1]*r;
+      let [h,d]=earForm(a,b,Math.min(1,r),q);if(i>R){h=[-.0016,-.0046,-.0085,-.0200][i-R-1];d=-.25-.12*(i-R)}else if(i===R)h*=.55;
+      o.pos.push(...put(a*k,b*k,h*k));o.paint.push(d,.30+.25*ramp(.7,1,r))}
+    const F=[];for(let i=0;i<R+4;i++)for(let j=0;j<N;j++){const n=(j+1)%N,A=base+i*N+j,B=base+i*N+n,C=A+N,D=B+N;if(side<0)F.push(A,C,B,B,C,D);else F.push(A,B,C,B,D,C)}
+    const g=new Float64Array((R+5)*N*3),P=v=>o.pos.slice(v*3,v*3+3);
+    for(let i=0;i<F.length;i+=3){const [A,B,C]=[P(F[i]),P(F[i+1]),P(F[i+2])],u=B.map((v,m)=>v-A[m]),w=C.map((v,m)=>v-A[m]),n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];for(let c=0;c<3;c++)for(let m=0;m<3;m++)g[(F[i+c]-base)*3+m]+=n[m]}
+    for(let m=0;m<3;m++){let sum=0;for(let j=0;j<N;j++)sum+=g[j*3+m];for(let j=0;j<N;j++)g[j*3+m]=sum} // the middle is one point
+    for(let v=0;v<g.length;v+=3){const l=Math.hypot(g[v],g[v+1],g[v+2])||1;o.nrm.push(g[v]/l,g[v+1]/l,g[v+2]/l)}
+    o.tri.push(...F)}
+  return o}
+// hair grows round the ear, not over it: above 0 beside it
+const byEar=(x,y,z)=>Math.abs(x)>.045?.036*(1-Math.hypot((z+.0100)/.0270,(y-.1060)/.0400)):-1;
 const jawForm=(f,x,y,z)=>smax(loftAt(f.form,x,y,z),(f.floor+f.rise*(.072-z)-y)/Math.hypot(1,f.rise),.016);
-// Only the locks near a block of space matter to it: name the block, and the rest are skipped until the next.
-let live=null;
-function near(lo,hi,look){if(!lo){live=null;return}const g=.03;live=(HAIR[look.hair]||HAIR.short).filter(k=>[0,1,2].every(i=>k.lo[i]-g<hi[i]/SIZE&&k.hi[i]+g>lo[i]/SIZE))}
 function head(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
   const ex=Math.abs(x),f=faceOf(look);
   let d=ell(x,y-SKULL[1],z-SKULL[2],SKULL[3],SKULL[4],SKULL[5]);
@@ -280,12 +307,11 @@ function head(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
   d=smax(d,-ell(ex-.0355,y-.1205,z-.110,.0225,.0125,.0205),.012);     // the eye sits back under it
   d=smin(d,ball(x,y,z,f.nose),.011);if(f.hump)d=smin(d,ball(x,y,z,f.hump),.008);d=smin(d,ell(ex-.0072,y-.0850,z-.0965,f.wing*.62,.0062,.0085),.005); // the bridge, the tip and the wings of the nose
   d=smin(d,ell(x,y-.0655,z-.0855,.0170,.0036*f.lip,.0072),.007);d=smin(d,ell(x,y-.0560,z-.0845,.0135,.0044*f.lip,.0078),.007); // two lips
-  d=smin(d,ball(ex,y,z,EAR),.005);d=smax(d,-ell(ex-.0885,y-.112,z+.006,.0065,.0125,.0075),.004);
+  d=smax(d,-ell(ex-.0800,y-.1065,z+.0110,.0150,.0125,.0100),.003); // room behind the ear's bowl
   let h=1e9;
   if(look.hair!=='none'){
-    h=smax(ell(x,y-SKULL[1]-.002,z-SKULL[2],.092,.107,.110),(.124+.80*z-y+(look.hair==='topknot'?0:.0050*Math.sin(x*95+.9)+.0028*Math.sin(x*230)-1.6*x*x))/1.32,.008);   // the scalp, cut to a hairline that is never a ruled one
-    if(look.hair==='topknot'){h+=.0010*Math.cos(Math.atan2(x,.262-y)*26)*Math.min(1,Math.max(0,(y-.13)/.05))}   // combed back in strands
-    for(const k of live||HAIR[look.hair]||HAIR.short){if(x<k.lo[0]-.02||x>k.hi[0]+.02||y<k.lo[1]-.02||y>k.hi[1]+.02||z<k.lo[2]-.02||z>k.hi[2]+.02)continue;let q=1e9;for(const c of k.o)q=Math.min(q,ball(x,y,z,c));h=smin(h,q,.007)}}
+    h=smax(ell(x,y-SKULL[1]-.002,z-SKULL[2],.092,.107,.110),(.124+.80*z-y+(look.hair==='topknot'?0:.0050*Math.sin(x*95+.9)+.0028*Math.sin(x*230)-1.6*x*x))/1.32,.008);h=smax(h,byEar(x,y,z),.004);   // the scalp, cut to a hairline that is never a ruled one
+    if(look.hair==='topknot'){h+=.0010*Math.cos(Math.atan2(x,.262-y)*26)*Math.min(1,Math.max(0,(y-.13)/.05))}}   // combed back in strands
   const fh=look.facial_hair;
   if(fh==='full_beard'||fh==='short_beard'||fh==='goatee'){ // a beard is the jaw grown outward: from the ear down the cheek, and clear of the lips
     const g=fh==='full_beard'?.0095:.0045;let b=jaw-g;const line=Math.max(.0480+.78*Math.max(0,.060-z),.0735-2.4*Math.max(0,ex-.0235));
@@ -389,6 +415,78 @@ function face(d){
 const step01=(a,b,v)=>{const t=unit((v-a)/(b-a));return t*t*(3-2*t)};
 const looseJaw=(x,y,z)=>[3,step01(.066,.040,y/SIZE)*step01(.004,.040,z/SIZE)*step01(.075,.040,Math.abs(x)/SIZE)];
 
+// ---- hair
+//
+// The scalp is a thin dark cap on the skull. The hair on it is blades: long flat shapes that leave the
+// scalp full and end in a point. A clump is a few blades that start side by side, lean together and stop
+// at different lengths, and now and then one hair strays. Clumps lie over each other in layers, from
+// the nape up to the crown, as a haircut does. All in the head's own metres, before SIZE.
+const ROUND=6,LONG_=9; // points round a blade, and pieces along it
+const some=n=>{const s=Math.sin(n*127.1+11.7)*43758.5453;return s-Math.floor(s)}; // the same head always grows the same hair
+const CAP=[0,.165,-.014,.0935,.1085,.1115];
+// a smooth path through points
+const through=Q=>u=>{const n=Q.length-1,f=Math.min(n-1e-6,Math.max(0,u*n)),i=Math.floor(f),t=f-i,p1=Q[i],p2=Q[i+1],p0=Q[i-1]||p1.map((v,k)=>2*v-p2[k]),p3=Q[i+2]||p2.map((v,k)=>2*v-p1[k]);
+  return p1.map((v,k)=>.5*(2*v+(p2[k]-p0[k])*t+(2*p0[k]-5*v+4*p2[k]-p3[k])*t*t+(3*v-p0[k]-3*p2[k]+p3[k])*t*t*t))};
+const bend=(a,m,b)=>u=>a.map((v,i)=>v*(1-u)*(1-u)+2*m[i]*u*(1-u)+b[i]*u*u);
+// a place on the scalp: round from the front (0) over the figure's left, and down from the crown, in degrees; off it by `up`
+const TILT=.34; // the crown lies behind the top of the head
+function scalp(round,down,up=0){const a=round*Math.PI/180,d=down*Math.PI/180,x=Math.sin(d)*Math.sin(a),z0=Math.sin(d)*Math.cos(a),y0=Math.cos(d),y=y0*Math.cos(TILT)+z0*Math.sin(TILT),z=z0*Math.cos(TILT)-y0*Math.sin(TILT);
+  const l=1/Math.hypot(x/CAP[3],y/CAP[4],z/CAP[5])+up;return [CAP[0]+x*l,CAP[1]+y*l,CAP[2]+z*l]}
+const hairline=p=>Math.max(.121+.80*p[2]-p[1],byEar(...p)); // above 0, the point is below where hair grows
+const edgeOf=round=>{let d=20;while(d<150&&hairline(scalp(round,d))<0)d+=1;return d};
+// clump: {at: its path, r: half its width, n: blades, flat: how flat it lies, stray, tight: how far it closes to a point}
+const clump=(at,r,o={})=>({at,r,n:o.n||Math.max(2,Math.round(r/.0052)),flat:o.flat===undefined?.45:o.flat,stray:o.stray===undefined?1:o.stray,tight:o.tight===undefined?.72:o.tight,even:o.even||0,fine:o.fine||0,close:o.close||0,steps:o.steps||LONG_});
+const pair=(a,m,b,r,o)=>[clump(bend(a,m,b),r,o),clump(bend([-a[0],a[1],a[2]],[-m[0],m[1],m[2]],[-b[0],b[1],b[2]]),r,o)];
+// layers combed down from the crown. Each stops at the hairline or short of it, its ends lifting a little.
+function layers(rows,open=0){const o=[];rows.forEach(([from,to,count,r,lift],j)=>{for(let i=0;i<count;i++){const w=some(j*41+i*7.3),round=(i+(j%2)*.5+.35*(w-.5))*360/count,face=Math.min(round,360-round);
+    if(face<open)continue;const end=Math.min(edgeOf(round)+3,to*(.93+.14*some(j*17+i*3.1)));if(end<from+14)continue;const side=round+9*(some(j*5+i)-.5);
+    o.push(clump(through([0,.25,.5,.75,1].map(u=>scalp(round+(side-round)*u,from+(end-from)*u,.002+.0035*j+lift*u**3))),r,{flat:.22,stray:j>0?1:0,tight:.4}))}});return o}
+// long hair that leaves the skull and falls: round, from, how low it ends, how far out, r
+const fall=(round,from,low,out,r,o)=>{const a=scalp(round,from,.006),b=scalp(round,Math.max(from+20,70),.012),c=scalp(round,96,.013+out*.3),s=Math.sin(round*Math.PI/180),k=Math.cos(round*Math.PI/180);
+  return clump(through([a,b,c,[c[0]*.92+s*out*.8,(c[1]+low)/2+.01,c[2]*.97+k*out],[c[0]*.74+s*out,low,c[2]*.93+k*out*1.3]]),r,o)};
+const swept=[clump(bend([.018,.252,.050],[-.036,.258,.128],[-.076,.142,.092]),.019),clump(bend([.012,.253,.055],[-.016,.250,.136],[-.047,.131,.107]),.014),clump(bend([.016,.253,.055],[.006,.252,.138],[-.018,.148,.118]),.013),clump(bend([.014,.252,.056],[.008,.230,.133],[.008,.130,.117]),.007),
+  clump(bend([.022,.252,.050],[.064,.256,.115],[.079,.150,.088]),.018),clump(bend([.024,.252,.054],[.040,.242,.132],[.051,.142,.105]),.013),clump(bend([-.052,.230,.036],[-.098,.212,.068],[-.086,.104,.066]),.013),clump(bend([.054,.230,.036],[.097,.212,.068],[.087,.112,.066]),.012)];
+const parted=[clump(bend([-.004,.254,.046],[-.060,.260,.120],[-.083,.104,.080]),.019),clump(bend([-.004,.254,.052],[-.034,.248,.134],[-.056,.132,.104]),.013),clump(bend([.000,.254,.052],[.012,.254,.136],[.030,.140,.114]),.011),clump(bend([.002,.254,.052],[.034,.258,.126],[.063,.122,.098]),.014),
+  clump(bend([.006,.254,.046],[.074,.256,.106],[.087,.094,.072]),.018),clump(bend([-.004,.252,.056],[-.012,.234,.134],[-.022,.134,.117]),.006)];
+const NAPE=[[-40,.040],[-24,.020],[-8,.012],[8,.016],[24,.022],[40,.038]].map(([r,low],i)=>{const a=180+r,p=scalp(a,88,.002),q=scalp(a,104,.005);return clump(through([p,q,[q[0]*.86,(q[1]+low)/2,q[2]*.96],[q[0]*.74,low-.012,q[2]*.92-.004]]),.0155,{tight:.8})});
+const HAIR={
+  short:()=>[...layers([[62,140,20,.0165,.004],[34,96,17,.0165,.008],[3,60,11,.0165,.006]]),...NAPE,...pair([.074,.186,.022],[.096,.156,.036],[.082,.100,.038],.011),
+    clump(bend([.040,.250,.040],[.084,.240,.092],[.080,.142,.090]),.0165),clump(bend([-.040,.250,.040],[-.080,.240,.096],[-.074,.148,.094]),.0165),clump(bend([.022,.258,.044],[.046,.258,.126],[.046,.146,.110]),.0150),clump(bend([-.018,.258,.044],[-.030,.260,.130],[-.043,.154,.113]),.0150),clump(bend([.006,.259,.044],[.014,.262,.136],[.012,.142,.121]),.0135),clump(bend([-.004,.259,.044],[-.008,.258,.138],[-.018,.156,.121]),.0110)],
+  spiky:()=>[...swept,...layers([[62,140,18,.0170,.008],[34,92,15,.0165,.016]]),...NAPE,
+    // each spike runs along the scalp first, then peels away to one point: up and back over the crown, out and down at the nape
+    ...[[-40,8,54,.050],[-18,4,40,.062],[6,2,36,.066],[30,4,44,.060],[54,10,58,.048],[-78,16,62,.056],[80,16,64,.054],[-108,14,56,.066],[110,14,58,.064],[-140,8,50,.074],[142,8,52,.072],[176,6,48,.078],
+      [-92,42,88,.044],[94,42,90,.042],[-122,40,84,.060],[124,40,86,.058],[-152,38,82,.070],[154,38,84,.068],[182,36,80,.074],[-136,70,108,.040],[138,70,110,.040],[-166,68,108,.046],[168,68,110,.044]]
+      .map(([round,a,b,out],i)=>{const p=scalp(round,a,.001),q=scalp(round,(a+b)/2,.008),r_=scalp(round,b-4,.020+out*.18),back=[0,b<70?.012:-.006,b<70?-.030:-.014],e=scalp(round+8*(some(i+2)-.5),b+16,out*1.15).map((v,k)=>v+back[k]);return clump(through([p,q,r_,e]),.0235+.004*some(i),{n:8,flat:.34,tight:.93,stray:i%2,close:1})})],
+  long:()=>[...parted,...layers([[60,140,20,.0160,.002],[3,74,13,.0170,.004]]),
+    ...[62,84,106,128,150,170,-170,-150,-128,-106,-84,-62].map((r,i)=>fall(r,46,(Math.abs(r)>120?-.086:-.030)-.022*some(i+3),.012,.0190)),
+    ...[74,98,122,146,168,190,214,238,262,286].map((r,i)=>fall(r,24,(Math.abs(r-180)<60?-.100:-.040)-.026*some(i+9),.022,.0165,{tight:.7})),...[136,158,180,202,224].map((r,i)=>fall(r,66,-.074-.02*some(i+20),-.004,.0200)),...pair([.070,.205,.032],[.112,.140,.054],[.086,-.012,.050],.013,{tight:.72})],
+  topknot:()=>[...Array.from({length:30},(_,i)=>{const round=(i+.5)*12,e=edgeOf(round);return clump(u=>{const p=scalp(round*(1-u*.1)+(u*.1)*180,e*(1-u)+2*u,.0008+.004*u),k=[0,.268,-.058],w=Math.max(0,(u-.72)/.28);return p.map((v,j)=>v+(k[j]-v)*w*w)},.0092,{n:3,flat:.16,stray:0,tight:.35,even:1,fine:1})}), // combed up from the hairline
+    ...[[.052,.330,-.146],[-.042,.320,-.170],[.008,.268,-.196],[-.012,.346,-.128],[.034,.292,-.184]].map((e,i)=>clump(bend([(some(i)-.5)*.012,.280,-.060],[e[0]*.35,.352+.01*some(i+4),-.092],e),.0145,{flat:.7,tight:.85})),
+    clump(bend([.056,.224,.054],[.096,.206,.084],[.083,.112,.080]),.0065,{tight:.75}),clump(bend([-.062,.218,.050],[-.100,.190,.074],[-.086,.092,.068]),.0075,{tight:.75})],
+  turban:()=>[...pair([.080,.168,.014],[.094,.140,.028],[.083,.092,.036],.010),...[120,144,168,-168,-144,-120].map((r,i)=>clump(through([scalp(r,58,-.004),scalp(r,84,.004),scalp(r,100,.007),[Math.sin(r*Math.PI/180)*.066,.022-.016*some(i),-.030+.092*Math.cos(r*Math.PI/180)]]),.0185))], // what shows below the cloth
+  braid:()=>[...parted,...layers([[60,140,20,.0160,.001],[3,74,13,.0170,.002]]),...[70,94,118,142,166,-166,-142,-118,-94,-70].map(r=>clump(through([scalp(r,44,.006),scalp(r,78,.008),scalp(r+(r>0?1:-1)*(180-Math.abs(r))*.45,104,.007),[r*.00006,.058,-.124]]),.0165,{flat:.25,stray:0,tight:.45})),
+    ...[0,1,2].map(j=>clump(u=>{const t=(u*3.2+j/3)*2*Math.PI,s=1-.35*u;return [Math.sin(t)*.0145*s,.066-.225*u,-.130-.030*Math.sin(u*2.6)+Math.sin(2*t)*.0065*s]},.0125,{n:4,flat:.75,stray:0,tight:.12,even:1,steps:30})),
+    ...[-1,0,1].map(j=>clump(bend([j*.004,-.150,-.142],[j*.012,-.180,-.146],[j*.013,-.215,-.136]),.0085,{tight:.7}))]};
+// The blades of a haircut as triangles: positions in metres from the head's joint, a normal, how open each
+// point is to the light, how freely it swings, and what the painter needs: [1 + the blade's tone, along].
+function strands(look){const o={pos:[],nrm:[],ao:[],loose:[],along:[],tri:[]};if(look.hair==='none'||look.turban&&look.hair!=='turban')return o;
+  const add=(a,b,k)=>a.map((v,i)=>v+b[i]*k),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)},cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  (HAIR[look.hair]||HAIR.short)().forEach((c,ci)=>{
+    // the clump's own frame along its path: ahead, away from the head, and across
+    const S=c.steps,N=S*2,F=[];for(let i=0;i<=N;i++){const u=i/N,p=c.at(u),d=unit(add(c.at(Math.min(1,u+.3/N)),c.at(Math.max(0,u-.3/N)),-1));let out=add(p,[0,Math.min(CAP[1]+.02,Math.max(.03,p[1])),CAP[2]],-1);out=unit(add(out,d,-dot(out,d)));if(i){const w=F[i-1].out;out=unit(add(out.map(v=>v*.35),w,.65));out=unit(add(out,d,-dot(out,d)))}F.push({p,d,out,side:cross(d,out)})}
+    const reach=Math.min(1,Math.hypot(...add(F[N].p,F[0].p,-1))/.17),total=c.n+c.stray;
+    for(let b=0;b<total;b++){const s0=some(ci*13.7+b*3.3),s1=some(ci*5.1+b*9.7),stray=b>=c.n,s=stray?(s0>.5?1:-1)*(.9+.5*s1):c.n>1?(b/(c.n-1)*2-1):0;
+      const stop=stray?.80+.18*s1:c.even?1:1-(c.close?.34*Math.abs(s)*(.6+.4*s0):.30*s0*Math.abs(s)+.10*s1),wide=stray?.0011:c.r*(c.even&&c.n>2?.96/Math.sqrt(c.n):c.n>2?1.42/Math.sqrt(c.n):.85)*(.84+.32*s1),base=o.pos.length/3,tone=stray?.9:s1;
+      for(let i=0;i<=S;i++){const u=i/S,g=u*stop*N,j=Math.min(N-1,Math.floor(g)),t=g-j,A=F[j],B=F[j+1],mixed=k=>A[k].map((v,q)=>v+(B[k][q]-v)*t),out=unit(mixed('out')),side=unit(mixed('side')),q=u*stop;
+        const gather=(1-c.tight*q**1.4)*(stray?1+.5*q:1),across=s*c.r*.82*gather+(s0-.5)*c.r*.42*q*(1-c.even),dome=Math.sqrt(Math.max(0,1-Math.min(1,s*s)))*c.r*c.flat*gather+(b%2)*.0012;
+        const p=add(add(mixed('p'),side,across),out,dome),w=wide*(stray?1:c.fine?Math.min(1,.03+3.4*u):Math.min(1,.38+4.2*u))*(1-u**(c.even?6:2.1))**.85+.0003;
+        for(let k=0;k<ROUND;k++){const a=k/ROUND*2*Math.PI,x=Math.cos(a),y=Math.sin(a);const v=add(add(p,side,x*w),out,y*w*(stray?1:.42));o.pos.push(...v.map(e=>e*SIZE));
+          // it is lit as part of its clump, with its own round edge
+          const n=unit(add(add(out.map(e=>e*.55),side,x*.75+s*.30),out,y*.75));o.nrm.push(...n);
+          o.ao.push(Math.min(1,.62+.38*Math.min(1,q*2.2))*(y<-.2?.75:1));o.loose.push(0,reach*Math.max(0,(q-.2)/.8)**1.6*Math.min(1,Math.max(.22,(.075-p[2])/.07)));o.along.push(1+.98*tone,q)}
+        if(i)for(let k=0;k<ROUND;k++){const e=base+(i-1)*ROUND,k2=(k+1)%ROUND;o.tri.push(e+k,e+k2,e+ROUND+k,e+k2,e+ROUND+k2,e+ROUND+k)}}}});
+  return o}
+
 // ---- what hangs loose: hair, the sash's tails, the coat's skirt
 //
 // Each hangs on a damped spring from the part that carries it, so it is late when that part starts,
@@ -397,15 +495,6 @@ const looseJaw=(x,y,z)=>[3,step01(.066,.040,y/SIZE)*step01(.004,.040,z/SIZE)*ste
 //
 // how freely a vertex swings: [which, 0 at the root to 1 at the tip]. (x, y, z) is in the rest pose,
 // from the root joint for cloth and from the head joint for hair.
-function looseHair(x,y,z,look){x/=SIZE;y/=SIZE;z/=SIZE;
-  // every piece of every lock near the point has a say, by how close it is, so the swing changes smoothly
-  let s=0,w=1e-6;for(const k of HAIR[look.hair]||HAIR.short){const n=k.o.length,a=k.o[0],b=k.o[n-1];
-    if(x<k.lo[0]-.03||x>k.hi[0]+.03||y<k.lo[1]-.03||y>k.hi[1]+.03||z<k.lo[2]-.03||z>k.hi[2]+.03)continue;
-    const reach=Math.min(1,Math.hypot(b[0]+b[3]-a[0],b[1]+b[4]-a[1],b[2]+b[5]-a[2])/.17);
-    k.o.forEach((c,i)=>{const t=Math.max(0,Math.min(1,((x-c[0])*c[3]+(y-c[1])*c[4]+(z-c[2])*c[5])*c[6])),e=Math.exp(-Math.max(0,ball(x,y,z,c)+.004)/.006);
-      s+=e*reach*Math.max(0,((i+t)/n-.2)/.8)**1.6;w+=e})}
-  // the fringe is short and lies on the brow: it only stirs
-  return [0,s/w*Math.min(1,Math.max(.22,(.075-z)/.07))]}
 const looseCloth=(which,y)=>which===1?[1,Math.max(0,Math.min(1,(.040-y)/.26))]:[2,Math.max(0,Math.min(1,-y/.20))**1.3];
 // what each hangs from (a part and a point on it), the way it hangs there, how long it is, how stiff and
 // how damped its middle and its tip are, how far gravity turns it, and how much the wind does
@@ -440,5 +529,5 @@ function measure(look){const B=build(look),f=faceOf(look),at=(L,y)=>[...section(
   return {heads:(1.55+crown*SIZE)/((crown-f.floor)*SIZE),shoulders:2*(.235+arm[0]+arm[2]),waist:2*w[2],hips:2*s[2],chest:c[3]+c[4],middle:w[3]+w[4],seat:s[4]-s[1],small:w[4]-w[1],calf:calf[3]+calf[4],ankle:ankle[3]+ankle[4],
     nose:f.nose[2]+f.nose[5]+f.nose[8]-at(f.form,.062)[3],chin:at(f.form,.030)[3]-at(f.form,.046)[3],jaw:at(f.form,.050)[2]/at(f.form,.115)[2]}}
 
-window.KosikaFigure={measure,loftAt,build,section,jawOf,feelOf,looseJaw,looseHair,looseCloth,sway,clothAt,hands,handOf,handSkin,HANDS,shapes,head,near,face,smoothNormal,SIZE};
+window.KosikaFigure={SHAPES,shapeOf,unshape,shaped,shapedNormal,ears,measure,loftAt,build,section,jawOf,feelOf,looseJaw,strands,looseCloth,sway,clothAt,hands,handOf,handSkin,HANDS,shapes,head,face,smoothNormal,SIZE};
 })();
