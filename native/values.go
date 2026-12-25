@@ -44,8 +44,65 @@ func (r *Record) copy() *Record {
 // A Closure is a function with the values it could see where it was made.
 type Closure struct {
 	Decl     *FuncDecl
-	Captured map[string]Value
-	Funcs    map[string]*FuncDecl
+	Captured *Scope
+	Funcs    *localFuncs
+}
+
+// A localFunc is a function declared inside another, with the scope and the
+// functions around it in the call it was declared in: what it sees is what
+// stands around it, whatever the names of the code that calls it.
+type localFunc struct {
+	Decl  *FuncDecl
+	Home  *Scope
+	Funcs *localFuncs
+}
+
+// localFuncs are the nested functions one call can use, by name.
+type localFuncs struct{ named map[string]localFunc }
+
+func (f *localFuncs) find(name string) (localFunc, bool) {
+	if f == nil {
+		return localFunc{}, false
+	}
+	found, has := f.named[name]
+	return found, has
+}
+
+// closureOver keeps a function with the values it sees now. The functions it
+// may call keep theirs from the same moment.
+func closureOver(decl *FuncDecl, home *Scope, funcs *localFuncs) *Closure {
+	scopes := map[*Scope]*Scope{}
+	var scopeNow func(*Scope) *Scope
+	scopeNow = func(scope *Scope) *Scope {
+		if scope == nil {
+			return nil
+		}
+		if scopes[scope] == nil {
+			kept := newScope(scopeNow(scope.parent))
+			for name, value := range scope.vars {
+				kept.vars[name] = value
+			}
+			kept.more = scope.more
+			scopes[scope] = kept
+		}
+		return scopes[scope]
+	}
+	known := map[*localFuncs]*localFuncs{}
+	var funcsNow func(*localFuncs) *localFuncs
+	funcsNow = func(funcs *localFuncs) *localFuncs {
+		if funcs == nil {
+			return nil
+		}
+		if known[funcs] == nil {
+			kept := &localFuncs{map[string]localFunc{}}
+			known[funcs] = kept
+			for name, local := range funcs.named {
+				kept.named[name] = localFunc{local.Decl, scopeNow(local.Home), funcsNow(local.Funcs)}
+			}
+		}
+		return known[funcs]
+	}
+	return &Closure{decl, scopeNow(home), funcsNow(funcs)}
 }
 
 // A RunError is a failure of the program being run, not of the engine.

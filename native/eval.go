@@ -44,9 +44,12 @@ func pastRunEnd() {
 type Scope struct {
 	vars   map[string]Value
 	parent *Scope
+	// more marks the rest of a function's body from a `let` that takes a
+	// name of a function around it: those above still see the first one.
+	more bool
 }
 
-func newScope(parent *Scope) *Scope { return &Scope{map[string]Value{}, parent} }
+func newScope(parent *Scope) *Scope { return &Scope{vars: map[string]Value{}, parent: parent} }
 
 func (s *Scope) lookup(name string) (Value, bool) {
 	for scope := s; scope != nil; scope = scope.parent {
@@ -68,17 +71,23 @@ func (s *Scope) assign(name string, value Value) {
 	}
 }
 
-// flat gives every name this scope can see, nearest first.
-func (s *Scope) flat() map[string]Value {
-	out := map[string]Value{}
-	for scope := s; scope != nil; scope = scope.parent {
-		for name, value := range scope.vars {
-			if _, has := out[name]; !has {
-				out[name] = value
-			}
+// seen is the value of a name a function captures. A name used at several
+// levels is a different value at each, so the levels are counted: the scopes
+// from this one out are the functions around, nearest first, and the nearest
+// is at `level`.
+func (s *Scope) seen(wanted capture, level int) Value {
+	scope := s
+	for ; level > wanted.Level; level-- {
+		for scope.more {
+			scope = scope.parent
 		}
+		if scope.parent == nil {
+			break
+		}
+		scope = scope.parent
 	}
-	return out
+	value, _ := scope.lookup(wanted.Name)
+	return value
 }
 
 type breakSignal struct{}
@@ -110,7 +119,7 @@ type Machine struct {
 	records    []*RecordDecl
 	enums      map[string]bool // the program's enums, by name
 	cases      map[string]*ChoiceAlternative
-	active     []string
+	active     []*FuncDecl
 	calls      int
 	loops      int
 }
@@ -135,7 +144,7 @@ func newMachine(program *Program) *Machine {
 // see, and the functions declared around it.
 type frame struct {
 	scope *Scope
-	funcs map[string]*FuncDecl
+	funcs *localFuncs
 	depth int
 }
 
@@ -297,17 +306,17 @@ func (m *Machine) eval(expression Expr, at frame) Value {
 	case *ReturnExpr:
 		panic(returnSignal{m.eval(e.Value, at)})
 	case *FuncRefExpr:
-		decl := at.funcs[e.Name]
-		if decl == nil {
-			decl = m.functions[e.Name]
+		if local, has := at.funcs.find(e.Name); has {
+			return closureOver(local.Decl, local.Home, local.Funcs)
 		}
+		decl := m.functions[e.Name]
 		if decl == nil {
 			runFail(fmt.Sprintf("Unknown function %s", quoted(e.Name)))
 		}
-		return &Closure{decl, at.scope.flat(), at.funcs}
+		return &Closure{Decl: decl}
 	case *FuncExpr:
 		decl := &FuncDecl{Name: "$anonymous", Params: e.Params, Out: e.Out, Return: e.Body, Recurse: 0}
-		return &Closure{decl, at.scope.flat(), at.funcs}
+		return closureOver(decl, at.scope, at.funcs)
 	case *CallExpr:
 		return m.call(e, at)
 	}
@@ -462,10 +471,13 @@ func (m *Machine) forLoop(e *ForExpr, at frame) Value {
 	}
 	collected := []Value{}
 	inner := frame{nil, at.funcs, at.depth + 1}
-	for _, element := range sequence {
+	for place, element := range sequence {
 		m.loopPass()
 		inner.scope = newScope(at.scope)
 		inner.scope.vars[e.Item] = element
+		if e.Index != "" {
+			inner.scope.vars[e.Index] = big.NewInt(int64(place))
+		}
 		if e.Where != nil && !truthy(m.eval(e.Where, inner)) {
 			continue
 		}
@@ -596,6 +608,30 @@ func resolveUnnamed(arguments []Arg, parameters []string) []Arg {
 	return arguments
 }
 
+// resolveForValue names the arguments of a call of a function held in a
+// variable. As the reference has it, a name read off a value,
+// `f(total: total)` for `f(total)`, gives way to the parameter in its place
+// when the function has no such parameters.
+func resolveForValue(arguments []Arg, parameters []string) []Arg {
+	named := resolveUnnamed(arguments, parameters)
+	if len(named) != len(parameters) {
+		return named
+	}
+	guessed, fits := true, true
+	for _, argument := range named {
+		guessed = guessed && argument.Name != "" && inferredName(argument.Value) == argument.Name
+		fits = fits && hasName(parameters, argument.Name)
+	}
+	if fits || !guessed {
+		return named
+	}
+	out := make([]Arg, len(named))
+	for i, argument := range named {
+		out[i] = Arg{parameters[i], argument.Value}
+	}
+	return out
+}
+
 func paramNames(decl *FuncDecl) []string {
 	names := make([]string, len(decl.Params))
 	for i, param := range decl.Params {
@@ -606,9 +642,10 @@ func paramNames(decl *FuncDecl) []string {
 
 func (m *Machine) call(e *CallExpr, at frame) Value {
 	var decl *FuncDecl
-	captured := map[string]Value{}
+	var captured *Scope
 	funcs := at.funcs
-	if value, has := at.scope.lookup(e.Name); has {
+	value, held := at.scope.lookup(e.Name)
+	if held {
 		closure, ok := value.(*Closure)
 		if !ok {
 			runFail("Invalid function value")
@@ -621,31 +658,34 @@ func (m *Machine) call(e *CallExpr, at frame) Value {
 			record.set(argument.Name, m.eval(argument.Value, at))
 		}
 		return record
-	} else if nested := at.funcs[e.Name]; nested != nil {
-		// A function declared inside the one running sees what it sees now.
-		decl, captured = nested, at.scope.flat()
+	} else if nested, has := at.funcs.find(e.Name); has {
+		decl, captured, funcs = nested.Decl, nested.Home, nested.Funcs
 	} else if top := m.functions[e.Name]; top != nil {
 		decl, funcs = top, nil
 	} else {
 		runFail(fmt.Sprintf("Unknown function %s", quoted(e.Name)))
 	}
+	written := resolveUnnamed(e.Args, paramNames(decl))
+	if held {
+		written = resolveForValue(e.Args, paramNames(decl))
+	}
 	arguments := map[string]Value{}
 	argumentEvents := m.collect(func() {
-		for _, argument := range resolveUnnamed(e.Args, paramNames(decl)) {
+		for _, argument := range written {
 			arguments[argument.Name] = m.eval(argument.Value, at)
 		}
 	})
 	return m.callTraced(decl, arguments, captured, funcs, at.depth+1, argumentEvents)
 }
 
-func (m *Machine) invoke(decl *FuncDecl, arguments, captured map[string]Value, funcs map[string]*FuncDecl, depth int) (result Value) {
+func (m *Machine) invoke(decl *FuncDecl, arguments map[string]Value, captured *Scope, funcs *localFuncs, depth int) (result Value) {
 	limit := decl.Recurse
 	if limit == 0 {
 		limit = 1
 	}
 	running := 0
-	for _, name := range m.active {
-		if name == decl.Name {
+	for _, one := range m.active {
+		if one == decl {
 			running++
 		}
 	}
@@ -670,17 +710,18 @@ func (m *Machine) invoke(decl *FuncDecl, arguments, captured map[string]Value, f
 	if len(arguments) != len(decl.Params) {
 		runFail(fmt.Sprintf("Function %s was given an argument it does not take", quoted(decl.Name)))
 	}
-	m.active = append(m.active, decl.Name)
+	m.active = append(m.active, decl)
 	defer func() { m.active = m.active[:len(m.active)-1] }()
 
-	outer := &Scope{captured, nil}
-	local := &Scope{arguments, outer}
-	visible := map[string]*FuncDecl{}
-	for name, function := range funcs {
-		visible[name] = function
-	}
-	for _, nested := range decl.Nested {
-		visible[nested.Name] = nested
+	local := &Scope{vars: arguments, parent: captured}
+	visible := funcs
+	if len(decl.Nested) > 0 {
+		visible = &localFuncs{map[string]localFunc{}}
+		if funcs != nil {
+			for name, function := range funcs.named {
+				visible.named[name] = function
+			}
+		}
 	}
 	at := frame{local, visible, depth}
 	// The body runs in a closure so an early `return` supplies the result to
@@ -696,14 +737,29 @@ func (m *Machine) invoke(decl *FuncDecl, arguments, captured map[string]Value, f
 				panic(caught)
 			}
 		}()
-		for _, statement := range decl.Body {
+		declare := func(place int) {
+			for i, nested := range decl.Nested {
+				if decl.After[i] == place {
+					visible.named[nested.Name] = localFunc{nested, at.scope, visible}
+				}
+			}
+		}
+		declare(0)
+		for place, statement := range decl.Body {
+			if binding, ok := statement.(*Binding); ok && len(decl.Nested) > 0 {
+				if _, around := captured.lookup(binding.Name); around {
+					at.scope = newScope(at.scope)
+					at.scope.more = true
+				}
+			}
 			m.eval(statement, at)
+			declare(place + 1)
 		}
 		result = m.eval(decl.Return, at)
 	}()
 	if decl.Ensures != nil {
 		// A postcondition that is not checked on every call is a comment.
-		local.vars["result"] = result
+		at.scope.vars["result"] = result
 		if !truthy(m.eval(decl.Ensures, at)) {
 			runFail("ensures failed: " + decl.EnsuresText)
 		}

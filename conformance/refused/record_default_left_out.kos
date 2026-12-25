@@ -1,0 +1,2 @@
+record Job { text: Text  done: Bool = false }
+fn one() -> Job { return {text: "Sweep"} }

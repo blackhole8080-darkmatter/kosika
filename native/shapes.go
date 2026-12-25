@@ -142,3 +142,33 @@ func (c *checker) shapeCall(shape *ShapeDecl, e *MethodExpr, env *Env, step stri
 	c.checkArguments(args, append([]Param{{"self", shape.Name}}, method.Params...), env, step)
 	return method.Out
 }
+
+// recordOfShape is the record a literal is where a value of a shape is
+// expected: the one record of that shape with exactly the literal's fields.
+func (c *checker) recordOfShape(shape *ShapeDecl, names []string, step string) string {
+	members := c.shapeMembers(shape)
+	if len(members) == 0 {
+		checkFail("Step %s gives a record literal for the shape %s, but no record has the functions of that shape", pyRepr(step), pyRepr(shape.Name))
+	}
+	written := uniqueNames(names)
+	var fits []string
+	for _, member := range members {
+		fields := uniqueNames(fieldNames(c.recordFields(member)))
+		same := len(fields) == len(written)
+		for _, field := range fields {
+			same = same && hasName(written, field)
+		}
+		if same {
+			fits = append(fits, member)
+		}
+	}
+	if len(fits) == 1 {
+		return fits[0]
+	}
+	count, example := "no record", members[0]
+	if len(fits) > 0 {
+		count, example = "more than one record", fits[0]
+	}
+	checkFail("Step %s gives a record literal for the shape %s, but %s of that shape has exactly those fields; name the one you mean, as `%s(...)`", pyRepr(step), pyRepr(shape.Name), count, example)
+	return ""
+}

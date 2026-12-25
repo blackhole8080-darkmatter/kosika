@@ -1,0 +1,8 @@
+fn a(k: Number) -> Number {
+  var c = 0
+  fn g(x: Number) -> Number {
+    c = c + 1
+    return x
+  }
+  return g(k)
+}

@@ -1,0 +1,64 @@
+// The shorter ways to write everyday code.
+
+record Line { text: Text  count: Number = 1 }
+record Total { value: Number }
+
+shape Actor { fn act(self) -> Text }
+record Cat { name: Text
+  fn act(self) -> Text { return f"{self.name} naps" }
+}
+record Dog { name: Text  age: Number
+  fn act(self) -> Text { return f"{self.name} barks" }
+}
+
+fn numbered(items: Text[]) -> Text[] {
+  return for at, item in items { f"{at + 1}. {item}" }
+}
+
+fn later(items: Text[]) -> Text[] {
+  return for at, item in items where at > 0 { item }
+}
+
+fn loud(items: Text[]) -> Text[] {
+  return for x in items { f"{if x == \"b\" { \"B\" } else { x }}{{}}" }
+}
+
+fn cast() -> Actor[] {
+  return [
+    {name: "Tom"},
+    {name: "Rex", age: 3},
+  ]
+}
+
+fn acts() -> Text[] { return for one in cast() { one.act() } }
+
+fn places(n: Number) -> Number {
+  var sum = 0
+  for at, x in 1 to n { sum += at * x }
+  return sum
+}
+
+fn add(a: Number, b: Number) -> Total { return {value: a + b,} }
+
+workflow main(line: Line) -> Total {
+  step total { return add(line.count, 2,) }
+}
+
+test "a loop may count its items, from 0" {
+  expect numbered(["a", "b"]) == ["1. a", "2. b"]
+  expect later(["a", "b", "c"]) == ["b", "c"]
+  expect places(4) == 0 + 2 + 6 + 12
+}
+
+test "a text may hold any value" {
+  expect loud(["a", "b"]) == ["a{}", "B{}"]
+}
+
+test "a record is told apart by its fields where a shape is expected" {
+  expect acts() == ["Tom naps", "Rex barks"]
+}
+
+test "a step may return its call" {
+  total = main({text: "pens", count: 3})
+  expect total.value == 5
+}

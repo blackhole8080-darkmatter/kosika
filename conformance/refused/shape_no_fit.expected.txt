@@ -1,0 +1,1 @@
+Check failed: Step 'function one' gives a record literal for the shape 'Actor', but no record of that shape has exactly those fields; name the one you mean, as `Cat(...)`

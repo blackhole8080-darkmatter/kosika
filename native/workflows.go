@@ -481,7 +481,7 @@ func (r *run) judge(answer Value) (string, []Value) {
 			arguments[arg.Name] = r.machine.eval(arg.Value, check.at)
 		}
 	})
-	decl, captured, funcs := r.machine.functions[check.call.Name], map[string]Value(nil), map[string]*FuncDecl(nil)
+	decl, captured, funcs := r.machine.functions[check.call.Name], (*Scope)(nil), (*localFuncs)(nil)
 	if value, bound := check.environment.lookup(check.call.Name); bound {
 		if closure, ok := value.(*Closure); ok {
 			decl, captured, funcs = closure.Decl, closure.Captured, closure.Funcs
@@ -549,7 +549,7 @@ func (r *run) call(call *StepCall, environment *Scope, at frame, depth, retries 
 	}
 	switch call.Kind {
 	case "function":
-		decl, captured, funcs := r.machine.functions[call.Name], map[string]Value(nil), map[string]*FuncDecl(nil)
+		decl, captured, funcs := r.machine.functions[call.Name], (*Scope)(nil), (*localFuncs)(nil)
 		if value, bound := environment.lookup(call.Name); bound {
 			closure, ok := value.(*Closure)
 			if !ok {

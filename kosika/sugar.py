@@ -60,6 +60,10 @@ def inferred_name(expression: Any) -> str | None:
     """The name a bare variable or field path supplies for itself."""
 
     if isinstance(expression, VariableExpr):
+        # A name captured from the function around it is still the name that
+        # was written: `$capture:total/rate` is `rate`.
+        if expression.name.startswith("$capture:"):
+            return expression.name.rsplit("/", 1)[-1]
         return expression.name
     if isinstance(expression, FieldExpr):
         return expression.field_name
@@ -102,6 +106,27 @@ def resolve_unnamed(
     # The count is wrong. Names read off the expressions let the checker say
     # which argument is unknown or missing.
     return by_name or arguments
+
+
+def resolve_for_value(
+    arguments: tuple[tuple[str, Any], ...], parameters: list[str]
+) -> tuple[tuple[str, Any], ...]:
+    """Name the unnamed arguments of a call of a function held in a variable.
+
+    Which function that is, is known only from the variable's type, after
+    `resolve_unnamed` has had to guess the names from the values: `f(total)`
+    reads `f(total: total)`. When those are not the function's parameters,
+    they go by position.
+    """
+
+    named = resolve_unnamed(arguments, parameters)
+    if (
+        len(named) == len(parameters)
+        and {name for name, _ in named} != set(parameters)
+        and all(inferred_name(value) == name for name, value in named)
+    ):
+        return tuple((name, value) for name, (_, value) in zip(parameters, named))
+    return named
 
 
 def _uses_unnamed(value: Any) -> bool:
@@ -177,7 +202,15 @@ def name_sole_arguments(program: Program) -> Program:
             parameters = workflows.get(node.workflow_name)
         else:
             return node
-        arguments = resolve_unnamed(node.arguments, parameters)
+        # What a nested function captures is passed beside what was written.
+        written = tuple(
+            item for item in node.arguments if not item[0].startswith("$capture:")
+        )
+        passed = node.arguments[len(written) :]
+        arguments = resolve_unnamed(written, parameters)
+        if arguments is written:
+            return node
+        arguments += passed
         return (
             node if arguments is node.arguments else replace(node, arguments=arguments)
         )
@@ -579,8 +612,14 @@ def lower_enums(program: Program) -> Program:
 
 
 def lower_sugar(program: Program) -> Program:
+    from .lexical import fill_captured_types
+
     return add_main_workflow(
-        fill_defaults(
-            name_sole_arguments(lower_values(name_sole_arguments(lower_enums(program))))
+        fill_captured_types(
+            fill_defaults(
+                name_sole_arguments(
+                    lower_values(name_sole_arguments(lower_enums(program)))
+                )
+            )
         )
     )

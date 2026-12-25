@@ -126,6 +126,9 @@ fn total(numbers: Numbers) -> Total {
   `item.price()`, and use another record's: `borrow price from Item`. Kosika
   has no classes and no inheritance.
 
+  A function may hold smaller functions among its lines. They see the names
+  above them, and are used below the line that declares them.
+
   `{..task, done: true}` is a copy of the record `task` with one field changed.
 
   Arrays are never changed in place. `append` returns a new array, so write
@@ -150,6 +153,9 @@ let reply: Text = match name {
 // for as an expression builds a new array. `where` keeps only some elements.
 let doubled: Number[] = for value in numbers.values { value * 2 }
 let big: Number[] = for value in numbers.values where value > 10 { value }
+
+// Two names also give the place of each item, counted from 0.
+let lines: Text[] = for at, name in names { f"{at + 1}. {name}" }
 
 // Count with a range: `to` includes the end, `until` stops before it.
 for i in 1 to 10 { total += i }

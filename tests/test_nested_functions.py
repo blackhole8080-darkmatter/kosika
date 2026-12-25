@@ -89,11 +89,37 @@ class NestedFunctionTests(unittest.TestCase):
         for source in (
             "fn outer(text: Text) -> Number { fn inner() -> Number { return text } return inner() }",
             "fn outer() -> Text { fn inner() -> Text { return missing } return inner() }",
-            "fn outer() -> Text { let value: Text = inner() "
-            'fn inner() -> Text { return "ok" } return value }',
         ):
             with self.subTest(source=source), self.assertRaises(CheckError):
                 check(parse(source))
+
+    def test_one_is_used_below_the_line_that_declares_it(self) -> None:
+        with self.assertRaisesRegex(ParseError, "used above the line that declares"):
+            parse(
+                "fn outer() -> Text { let value: Text = inner() "
+                'fn inner() -> Text { return "ok" } return value }'
+            )
+
+    def test_two_files_may_each_have_the_same_ones(self) -> None:
+        # Each captures a `let` with no written type, of another type in each.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, value, use in (("left", "x + 1", "n"), ("right", 'f"{x}ab"', "n.length()")):
+                (root / f"{name}.kos").write_text(
+                    f"export [{name}]\n"
+                    f"fn clip(x: Number) -> Number {{ let n = {value} "
+                    f"fn inner(y: Number) -> Number {{ return y + {use} }} return inner(1) }}\n"
+                    f"fn {name}(x: Number) -> Number {{ return clip(x) }}\n",
+                    encoding="utf-8",
+                )
+            entry = root / "main.kos"
+            entry.write_text(
+                'import "left.kos"\nimport "right.kos"\nrecord R { a: Number b: Number }\n'
+                "fn both() -> R { return {a: left(10), b: right(10)} }\n"
+                "workflow main() -> R { step s { return both() } }\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(run(load_program(entry), "main", None), {"a": 12, "b": 5})
 
     def test_module_exports_keep_nested_functions_private(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

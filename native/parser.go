@@ -409,7 +409,14 @@ func (p *Parser) expression() Expr {
 		return &CondExpr{condition, whenTrue, whenFalse}
 	}
 	if p.accept("for") {
-		item := p.identifier()
+		index, item := "", p.identifier()
+		if p.accept(",") {
+			// `for at, x in xs`: the place comes first, from 0.
+			index, item = item, p.identifier()
+			if index == item {
+				parseFail("A for loop cannot call both the place and the item %s", pyRepr(item))
+			}
+		}
 		p.expect("in")
 		sequence := p.expression()
 		for _, word := range []string{"to", "until"} {
@@ -430,7 +437,7 @@ func (p *Parser) expression() Expr {
 			}
 			capped = true
 		}
-		return &ForExpr{item, sequence, p.parseBlock(), limit, where, capped}
+		return &ForExpr{item, sequence, p.parseBlock(), limit, where, capped, index}
 	}
 	return p.parseOr()
 }
@@ -593,13 +600,7 @@ func (p *Parser) parseTemplate(token Token) Expr {
 			literal.WriteRune(char)
 			index += 2
 		case char == '{':
-			end := -1
-			for at := index; at < len(text); at++ {
-				if text[at] == '}' {
-					end = at
-					break
-				}
-			}
+			end := holeEnd(text, index)
 			if end < 0 {
 				parseFail("Expected '}' at %d:%d, got 'the end of the text'", token.Line, token.Column)
 			}
@@ -712,6 +713,11 @@ func (p *Parser) parseArray() Expr {
 			return &ArrayExpr{items}
 		}
 		p.expect(",")
+		// A comma may follow the last item too, as after the last of many
+		// lines.
+		if p.accept("]") {
+			return &ArrayExpr{items}
+		}
 	}
 }
 
@@ -748,6 +754,9 @@ func (p *Parser) parseRecordExpression() Expr {
 			continue
 		}
 		p.expect(",")
+		if p.accept("}") {
+			return record
+		}
 	}
 }
 
@@ -784,6 +793,9 @@ func (p *Parser) parseArguments() []Arg {
 			break
 		}
 		p.expect(",")
+		if p.accept(")") {
+			break
+		}
 	}
 	if len(arguments) == 1 || unnamed == len(arguments) {
 		return arguments
@@ -956,15 +968,15 @@ func (p *Parser) parseFunction(depth int, owner string) *FuncDecl {
 		function.EnsuresText = p.written(start, p.index)
 	}
 	p.expect("{")
-	for !(p.check("return") || p.check("}") || p.check("fn")) {
-		if p.atStatement() {
+	for !(p.check("return") || p.check("}")) {
+		if p.check("fn") && p.peek().Kind == "IDENT" {
+			function.Nested = append(function.Nested, p.parseFunction(depth+1, ""))
+			function.After = append(function.After, len(function.Body))
+		} else if p.atStatement() {
 			function.Body = append(function.Body, p.parseStatement())
 		} else {
 			function.Body = append(function.Body, p.expression())
 		}
-	}
-	for p.check("fn") {
-		function.Nested = append(function.Nested, p.parseFunction(depth+1, ""))
 	}
 	p.expect("return")
 	function.Return = p.expression()
@@ -1123,7 +1135,31 @@ func Parse(source string) (program *Program, err error) {
 		}
 	}()
 	parser := &Parser{tokens: tokens}
-	return parser.parseProgram(), nil
+	program = parser.parseProgram()
+	checkNesting(program)
+	return program, nil
+}
+
+// holeEnd is where the `{` of a template closes: past any braces its
+// expression has of its own, and past any text in it. -1 when it never does.
+func holeEnd(text []rune, start int) int {
+	depth, quoted := 0, false
+	for at := start; at < len(text); at++ {
+		switch char := text[at]; {
+		case quoted && char == '\\':
+			at++
+		case char == '"':
+			quoted = !quoted
+		case !quoted && char == '{':
+			depth++
+		case !quoted && char == '}':
+			depth--
+			if depth == 0 {
+				return at
+			}
+		}
+	}
+	return -1
 }
 
 // plusJustBefore reports whether the token right before this one is a + touching it, as in ++.

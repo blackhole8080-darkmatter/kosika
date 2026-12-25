@@ -283,3 +283,14 @@ func visitAll(program *Program, expression func(*CallExpr), step func(*StepCall)
 		}
 	}
 }
+
+// defaultsHint is said when every field a literal leaves out has a default:
+// written like a call, the record fills them in.
+func (c *checker) defaultsHint(name string, missing []string) string {
+	for _, field := range missing {
+		if _, has := c.records[name].Defaults[field]; !has {
+			return ""
+		}
+	}
+	return fmt.Sprintf("; write `%s(...)` to have their defaults filled in", name)
+}

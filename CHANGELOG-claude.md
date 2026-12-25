@@ -1060,6 +1060,22 @@ Checked: on functions not looked at while building it, Go 152 of 673. Python was
 gaps are left, so most functions are still refused. The original is run on your computer, so read a file
 only if you would run it. Numbers and limits: `benchmarks/reading/README.md`.
 
+## 2026-12-25 · Shorter everyday code, and functions inside functions
+
+- Fault in the Go engine: a function inside another took its caller's variable
+  when both had one of the same name, so it could answer 10 where 6 was right,
+  with no error. It now keeps the place it was declared in. Function values
+  keep it too.
+- Faults in both engines: a `let` with no written type could not be seen by a
+  function inside; such functions could not be used in loops or blocks (Python
+  engine); a record literal in a list of a shape was an "Unknown record type".
+- New forms: nested functions among the lines, `for at, x in xs`, `step s {
+  return f() }`, a last comma, braces and quoted text inside `f"..."`.
+- Checked with 5,100 random programs of functions inside functions: both
+  engines gave the same answer or the same refusal in all of them.
+- Not done: defaults are not filled inside `{...}`, only by `Job(...)`; there
+  are no functions over "any type" (`fn keep<T>`) yet.
+
 ## 2026-12-25 · One style for a website, a poster, a live app and an anime scene
 
 - `std/style.kos`: a `Style` is colours by what they are for, letters, shape and

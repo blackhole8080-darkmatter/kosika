@@ -1,0 +1,5 @@
+fn a() -> Number {
+  fn b() -> Number { return 1 }
+  fn b() -> Number { return 2 }
+  return b()
+}

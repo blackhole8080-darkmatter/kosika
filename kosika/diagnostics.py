@@ -135,6 +135,8 @@ CODES: Mapping[str, str] = {
     "check/captured-variable": "A function written as a value names a local from around it, which it cannot see.",
     "check/finish": "A `finish` branch is written where it cannot end the workflow, or gives the wrong type.",
     "parse/if-step-else": "An `if` step that makes a call has no `else`.",
+    "parse/nested-function": "A function inside a function is used, or uses a name, in a way it cannot.",
+    "parse/for-names": "A `for` loop gives the place and the item one name.",
     # -- Types -----------------------------------------------------------
     "check/type-mismatch": "A value's type does not match the required type.",
     "check/condition-type": "A condition did not produce a Bool.",
@@ -431,7 +433,7 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "check/shape",
         re.compile(
-            r"^Shape '|shape '[^']+' has no function |of shape '[^']+'; a shape"
+            r"^Shape '|shape '[^']+' has no function |of shape '[^']+'; a shape|for the shape '[^']+', but "
         ),
     ),
     (
@@ -620,6 +622,15 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("check/captured-variable", re.compile(r"a function written as a value sees only its parameters")),
     ("check/finish", re.compile(r"^Step '[^']*' (?:cannot )?finish(?:es)? workflow")),
     ("parse/if-step-else", re.compile(r"^Step '[^']*' needs an `else`")),
+    (
+        "parse/nested-function",
+        re.compile(
+            r"^(?:Function '[^']*' is used above the line that declares it"
+            r"|'[^']*' is given a second meaning around the use of"
+            r"|A nested function cannot change|Duplicate nested function)"
+        ),
+    ),
+    ("parse/for-names", re.compile(r"^A for loop cannot call both")),
 )
 
 _UNKNOWN_VARIABLE_TAIL = re.compile(r"references unknown variable '([^']+)'")
@@ -1114,6 +1125,7 @@ _ANALYSING_MODULES: tuple[str, ...] = (
     "checker.py",
     "diagnostics.py",
     "lexer.py",
+    "lexical.py",
     "modules.py",
     "parser.py",
     "sugar.py",

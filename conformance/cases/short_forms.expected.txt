@@ -1,0 +1,5 @@
+PASS  a loop may count its items, from 0
+PASS  a text may hold any value
+PASS  a record is told apart by its fields where a shape is expected
+PASS  a step may return its call
+4 passed, 0 failed

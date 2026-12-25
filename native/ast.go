@@ -61,6 +61,9 @@ type ForExpr struct {
 	Limit  int
 	Where  Expr
 	Capped bool
+	// Index is the name of the item's place, from 0, in
+	// `for at, x in xs`; "" when the loop does not count.
+	Index string
 }
 type RepeatExpr struct{ Count, Body Expr }
 type BlockExpr struct {
@@ -112,6 +115,7 @@ type FuncDecl struct {
 	Out     string
 	Body    []Expr // in the order written
 	Nested  []*FuncDecl
+	After   []int // how many lines of Body stand above each nested function
 	Return  Expr
 	Recurse int // 0 when no depth was stated
 	// Ensures is the postcondition, `ensures <Bool>`, checked on every call

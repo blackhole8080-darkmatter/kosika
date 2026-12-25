@@ -43,6 +43,10 @@
   "bf61d30286995a784009c686cbf626c26449688f1abaefed34288684d1f76138",
   "fa7f71755dcb4e9d6809203a3886cbb5e81c11de3d677b534f0dcf37e3a6c4de"
  ],
+ "conformance/cases/functions_inside.kos": [
+  "afa86c8a7867000e64ad7cbde9f304e11256a5053cee8c99f7094261876a44f5",
+  "cbd9aa1b15eb27c0399318a22bfe494d041293cad9e877530d2fff650bf1ab07"
+ ],
  "conformance/cases/instructions.kos": [
   "25397bddd334a1d441e704ed1da5f1c0909a6e7082cac7bbc5ed93f41cd72a76",
   "3c3ca602f005b902dfdbfa91a82d0eee699a30a79553c19418be9a5948d922f7"
@@ -138,6 +142,10 @@
  "conformance/cases/shapes.kos": [
   "ab79d3c7cacec84f077cb6cd3f828860f5bc7f1f83e7a801452da7f0416da0b8",
   "14b0eae731e43781f1ffa4a707b92fb598e9dd50cc3edb9a1503b9e8af840948"
+ ],
+ "conformance/cases/short_forms.kos": [
+  "00b600ec3d65b5fdd1ba7cad888750a75ee2177f56007ef8baba7845f17a1e9b",
+  "f9c15214b5a609c87f5de9cae0fd86616bb3b1aab62dc09047753d1552314bea"
  ],
  "conformance/cases/std.kos": [
   "97898eb184d2f5548a7613052725c2fa32b98a525bae31d9f3c20e69344f47ae",
@@ -914,6 +922,10 @@
  "examples/research_assistant.kos": [
   "d31f6d82e5fd68d9d73249290b107d3e2cf4b7e203908a7a542cd5034e2f9837",
   "0131e6aa90a3398814140e11a5a7c54e7aa1f9bffe3fecfeeff42ed679f6cff0"
+ ],
+ "examples/shorter_code.kos": [
+  "38716356f161ab5e72f9f28a080715d3859fe0da6898575aa1bc6e7578ce6ac9",
+  "fb075b8ff723db3b53ae50a90eaefd67a462bc3a15acf1c6d981f21117537c5d"
  ],
  "examples/software/bind_person.kos": [
   "7a07bcc84c4bad0a2b24eef0201089da951b2d9b6c2fd16334edf15cb3c3736c",

@@ -67,7 +67,7 @@ from .function_types import (
     unify,
 )
 from .schema import implements
-from .sugar import VALUE_CALL, resolve_unnamed
+from .sugar import VALUE_CALL, resolve_for_value, resolve_unnamed
 from .sugar import call_output as _call_output
 from .system_tools import declaration_problem
 
@@ -161,6 +161,50 @@ def _record_fields(program: Program, record_name: str) -> dict[str, str]:
     if fields is None:
         raise CheckError(f"Unknown record type {record_name!r}")
     return dict(fields)
+
+
+def _record_of_shape(
+    program: Program, shape: str, names: list[str], *, step_name: str
+) -> str:
+    """The record a literal is, where a value of a shape is expected: the one
+    record of that shape with exactly the literal's fields."""
+
+    members = SHAPES.get().get(shape, frozenset())
+    records = [record for record in program.records if record.name in members]
+    fits = [
+        record.name
+        for record in records
+        if {field.name for field in record.fields} == set(names)
+    ]
+    if len(fits) == 1:
+        return fits[0]
+    if not records:
+        raise CheckError(
+            f"Step {step_name!r} gives a record literal for the shape {shape!r}, "
+            "but no record has the functions of that shape"
+        )
+    count = "more than one record" if fits else "no record"
+    raise CheckError(
+        f"Step {step_name!r} gives a record literal for the shape {shape!r}, but "
+        f"{count} of that shape has exactly those fields; name the one you mean, "
+        f"as `{(fits or [records[0].name])[0]}(...)`"
+    )
+
+
+def _defaults_hint(program: Program, record_name: str, missing: set[str]) -> str:
+    """Said when every field a literal leaves out has a default: written like
+    a call, the record fills them in."""
+
+    given = {
+        field.name
+        for record in program.records
+        if record.name == record_name
+        for field in record.fields
+        if field.default_value is not None
+    }
+    if not missing <= given:
+        return ""
+    return f"; write `{record_name}(...)` to have their defaults filled in"
 
 
 def _one_name_off(program: Program, written: set[str]) -> tuple[str, str] | None:
@@ -400,6 +444,38 @@ def _enum_values(program: Program, type_name: str) -> tuple[str, ...] | None:
     return None if enum is None else enum.values
 
 
+def inferred_locals(program: Program, function: FunctionDecl) -> dict[str, str]:
+    """The types of a function's `let`s, as far down as they can be told."""
+
+    _note_shapes(program)
+    bindings = _Env()
+    bindings.returns = function.output_type
+    if "$" in function.name:
+        bindings[_SELF_RECORD] = function.name.split("$", 1)[0]
+    for parameter in function.parameters:
+        bindings[parameter.name] = parameter.type_name
+    found: dict[str, str] = {}
+    try:
+        for line in function_body(function):
+            if isinstance(line, LocalBinding):
+                found[line.name] = bindings[line.name] = (
+                    line.type_name
+                    or _expression_type(
+                        line.value,
+                        bindings,
+                        program,
+                        step_name=f"function {function.name}",
+                    )
+                )
+                if line.mutable:
+                    bindings.mutable.add(line.name)
+            else:
+                bindings.prove_present(_present_after(line, bindings))
+    except CheckError:
+        pass  # `check` comes to this function too, and says what is wrong.
+    return found
+
+
 def _check_shapes(program: Program) -> None:
     taken = (
         {record.name for record in program.records}
@@ -424,6 +500,10 @@ def _check_shapes(program: Program) -> None:
             for parameter in method.parameters:
                 _validate_type_name(program, parameter.type_name)
             _validate_type_name(program, method.output_type)
+    _note_shapes(program)
+
+
+def _note_shapes(program: Program) -> None:
     SHAPES.set(
         {
             shape.name: frozenset(
@@ -982,6 +1062,8 @@ def _expression_type(
         # widen or shadow the enclosing one.
         item_bindings = bindings.child()
         item_bindings[expression.item_name] = sequence_type[:-2]
+        if expression.index_name is not None:
+            item_bindings[expression.index_name] = "Number"
         if expression.condition is not None:
             condition_type = _expression_type(
                 expression.condition, item_bindings, program, step_name=step_name
@@ -1399,8 +1481,12 @@ def _expression_type(
             raise CheckError(
                 f"Step {step_name!r} record literal requires a record-typed field"
             )
-        fields = _record_fields(program, expected_type)
         names = [name for name, _ in expression.fields]
+        if any(shape.name == expected_type for shape in program.shapes):
+            expected_type = _record_of_shape(
+                program, expected_type, names, step_name=step_name
+            )
+        fields = _record_fields(program, expected_type)
         if len(names) != len(set(names)):
             raise CheckError(f"Step {step_name!r} has duplicate record literal fields")
         unknown = set(names) - set(fields)
@@ -1413,6 +1499,7 @@ def _expression_type(
         if missing:
             raise CheckError(
                 f"Step {step_name!r} is missing record fields {sorted(missing)!r}"
+                f"{_defaults_hint(program, expected_type, missing)}"
             )
         for name, value in expression.fields:
             actual_type = _expression_type(
@@ -1554,7 +1641,7 @@ def _expression_type(
             _check_arguments(
                 program,
                 None,
-                expression.arguments,
+                resolve_for_value(expression.arguments, [p.name for p in parameters]),
                 bindings,
                 step_name=step_name,
                 expected_fields={p.name: p.type_name for p in parameters},
