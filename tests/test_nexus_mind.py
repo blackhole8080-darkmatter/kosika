@@ -455,7 +455,7 @@ def test_what_is_right_already_is_left_alone(line):
 
 @pytest.mark.parametrize("line, hint", [
     ("let a = xs.get(1)", "xs[i]"), ("let a = t[0]", "text.chars()[i]"), ('let a = t.append("b")', "+"), ("let a = n ** 2", "x.power(2)"),
-    ("let a = n ^ 2", "n % 2"), ("let a = n.xor(2)", "n % 2"), ("let a = n.to_text(2)", "takes nothing"), ('let a = t >= "a"', "no order"), ("n = n + 1", "copy it"),
+    ("let a = n ^ 2", "n % 2"), ("let a = n.xor(2)", "n % 2"), ("let a = (n > 1 ? 1 : 2)", "if a { b }"), ("let a = f(n - 1, t, xs)", "while loop"), ("let a = n.to_text(2)", "takes nothing"), ('let a = t >= "a"', "no order"), ("n = n + 1", "copy it"),
     ("let a = t.is_digit()", "0123456789")])
 def test_a_hint_says_what_to_write_instead(line, hint):
     program = f"fn f(n: Number, t: Text, xs: Number[]) -> Number {{\n  {line}\n  return n\n}}\n"

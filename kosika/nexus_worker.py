@@ -216,6 +216,8 @@ HINTS = (
      BITS),
     (r"has no method '(?:xor|bit_\w+|and|shift\w*)'", BITS),
     (r"left is -?\d+\.\d*[1-9]\d*, right is -?\d+\)", "Your answer has a fraction and the right one is whole: put .floor() after each division, as in (n / 256).floor()."),
+    (r"got '\?'", "There is no a ? b : c. Write if a { b } else { c }."),
+    (r"requires recurse limits", "Do not let the function call itself: use a while loop."),
     (r"cannot assign to '\w+'", "A parameter never changes: copy it into a var first."),
     (r"cannot infer the type of a record literal", "Kosika has no dictionaries. Use two lists, or count with xs.count(x)."),
     (r"cannot infer the type of an array literal", "Give an empty list its type: var out: Text[] = []."),
