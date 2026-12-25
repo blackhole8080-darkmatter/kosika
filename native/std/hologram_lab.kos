@@ -38,7 +38,7 @@ export [HlPart, HlView, HlRow, HlShare, HlScene, HlStage, hl_part, hl_orbit, hl_
 // level             0 to 1 lights that much of it; -1 lights all of it
 // v                 numbers only its kind understands
 record HlPart { kind: Text name: Text hue: Text hue2: Text at: Number r: Number inner: Number depth: Number n: Number deg: Number rpm: Number orbit: Number orbit_deg: Number orbit_rpm: Number flow: Number level: Number glow: Number v: Number[] }
-record HlView { far: Number zoom: Number yaw: Number pitch: Number roll: Number sway: Number shift: Number fit: Number dot: Number }
+record HlView { far: Number zoom: Number yaw: Number pitch: Number roll: Number sway: Number shift: Number rise: Number fit: Number dot: Number }
 record HlRow { label: Text value: Text }
 record HlShare { label: Text share: Number value: Text }
 // slow: how many times slower than life the picture runs.
@@ -61,8 +61,8 @@ fn hl_named(p: HlPart, name: Text, level: Number) -> HlPart {
 }
 fn hl_kinds() -> Text[] { return ["ring", "gear", "coil", "dust", "plasma", "field", "magnet", "loop", "arc", "ticks", "shaft"] }
 
-fn hl_view(far: Number, zoom: Number, yaw: Number, pitch: Number, roll: Number, sway: Number, shift: Number) -> HlView {
-  return {far: far, zoom: zoom, yaw: yaw, pitch: pitch, roll: roll, sway: sway, shift: shift, fit: 1.6, dot: 22}
+fn hl_view(far: Number, zoom: Number, yaw: Number, pitch: Number, roll: Number, sway: Number, shift: Number, rise: Number) -> HlView {
+  return {far: far, zoom: zoom, yaw: yaw, pitch: pitch, roll: roll, sway: sway, shift: shift, rise: rise, fit: 1.6, dot: 22}
 }
 fn hl_row(label: Text, value: Text) -> HlRow { return {label: label, value: value} }
 fn hl_share(label: Text, share: Number, value: Text) -> HlShare { return {label: label, share: share, value: value} }
@@ -131,21 +131,21 @@ fn hl_gearbox() -> HlScene {
   let torque = watts / (2 * hl_pi() * first.fast / 60)
   let out = torque * ratio * kept
   let motor = [
-    hl_part("coil", "orange", "white", 0 - 4.5, 0.74, 0.2, 0.95, 54, 0, []),
-    hl_part("coil", "orange", "cyan", 0 - 4.5, 0.46, 0.09, 0.8, 36, 3000, []),
-    hl_part("ring", "cyan", "blue", 0 - 5.2, 1.08, 0.72, 0.16, 300, 0, []),
-    hl_part("ring", "cyan", "white", 0 - 3.8, 1.08, 0.8, 0.16, 300, 0, []),
-    hl_glow(hl_part("dust", "orange", "white", 0 - 4.5, 0.42, 0.1, 1.2, 3000, 3000, []), 0.7)
+    hl_part("coil", "orange", "white", 0 - 7.2, 0.74, 0.2, 0.95, 54, 0, []),
+    hl_part("coil", "orange", "cyan", 0 - 7.2, 0.46, 0.09, 0.8, 36, 3000, []),
+    hl_part("ring", "cyan", "blue", 0 - 8.1, 1.08, 0.72, 0.16, 300, 0, []),
+    hl_part("ring", "cyan", "white", 0 - 6.3, 1.08, 0.8, 0.16, 300, 0, []),
+    hl_glow(hl_part("dust", "orange", "white", 0 - 7.2, 0.42, 0.1, 1.2, 3000, 3000, []), 0.7)
   ]
   let shafts = [
-    hl_part("shaft", "blue", "white", 0 - 3.1, 0.1, 0, 1.5, 90, 3000, []),
-    hl_part("shaft", "blue", "white", 0 - 1.15, 0.14, 0, 1.2, 80, first.slow, []),
-    hl_part("shaft", "blue", "white", 1.2, 0.2, 0, 1.4, 90, second.slow, []),
-    hl_part("shaft", "blue", "white", 4.3, 0.34, 0, 1.6, 110, third.slow, []),
-    hl_part("ring", "cyan", "orange", 5.2, 1.3, 0.4, 0.3, 380, third.slow, []),
-    hl_part("ticks", "teal", "white", 5.7, 1.75, 1.55, 0, 120, 0, [])
+    hl_part("shaft", "blue", "white", 0 - 5, 0.1, 0, 2.4, 140, 3000, []),
+    hl_part("shaft", "blue", "white", 0 - 1.75, 0.14, 0, 2.2, 140, first.slow, []),
+    hl_part("shaft", "blue", "white", 1.75, 0.2, 0, 2.6, 150, second.slow, []),
+    hl_part("shaft", "blue", "white", 6.1, 0.34, 0, 2.6, 170, third.slow, []),
+    hl_part("ring", "cyan", "orange", 7.5, 1.3, 0.4, 0.3, 380, third.slow, []),
+    hl_part("ticks", "teal", "white", 8.1, 1.75, 1.55, 0, 120, 0, [])
   ]
-  let parts = motor.concat(shafts).concat(hl_stage_parts(first, 0 - 2.2, 0.02)).concat(hl_stage_parts(second, 0 - 0.3, 0.02)).concat(hl_stage_parts(third, 2.3, 0.02))
+  let parts = motor.concat(shafts).concat(hl_stage_parts(first, 0 - 3.5, 0.026)).concat(hl_stage_parts(second, 0 - 0.3, 0.026)).concat(hl_stage_parts(third, 3.9, 0.026))
   let wave = for i in 0 until 180 {
     let t = i / 180 * 0.05 * 360
     0.3 * (first.mesh * t).sin() + (second.mesh * t).sin() * 0.35 + (third.mesh * t).sin() * 0.35
@@ -153,7 +153,7 @@ fn hl_gearbox() -> HlScene {
   return {
     key: "gearbox", title: "GEAR REDUCTION", sub: "MOTOR AND THREE PLANET STAGES, PULLED APART", core: "OUTPUT SHAFT",
     about: "A motor at 3000 turns a minute drives three planet gear stages. Every gear turns at the speed its teeth give it.",
-    parts: parts, view: hl_view(13, 2.55, 38, 12, 24, 7, 0.13), slow: 100, lap: 24,
+    parts: parts, view: hl_view(25, 4.1, 0 - 48, 5, 32, 6, 0 - 0.03, 0.04), slow: 100, lap: 24,
     rows: [
       hl_row("SPEED IN", first.fast.to_text() + " RPM"),
       hl_row("SPEED OUT", third.slow.to_fixed(1) + " RPM"),
@@ -217,20 +217,25 @@ fn hl_reactor() -> HlScene {
   let a = small * s
   let v = [1.7, 0.33]
   let parts = [
-    hl_flow(hl_glow(hl_part("plasma", "orange", "cyan", 0, r, a * 0.94, 0, 34000, 2, v), 1.5), 0),
+    hl_flow(hl_glow(hl_part("plasma", "orange", "cyan", 0, r, a * 0.94, 0, 34000, 5, v), 1.6), 0),
     hl_flow(hl_glow(hl_part("field", "blue", "cyan", 0, r, a, 0, 14, 0, [1.7, 0.33, q, 900]), 0.75), 0.09),
-    hl_part("magnet", "cyan", "white", 0, r * 1.03, a * 1.75, 0.2, 18, 0, [1.55, 0.3, 260]),
-    hl_part("coil", "orange", "white", 0 - 3.3, 0.42, 0.13, 0.7, 40, 0, []),
-    hl_part("coil", "orange", "white", 0 - 4.1, 0.42, 0.13, 0.7, 40, 0, []),
-    hl_part("coil", "orange", "white", 0 - 4.9, 0.42, 0.13, 0.7, 40, 0, []),
-    hl_part("shaft", "blue", "white", 0 - 3.2, 0.16, 0, 5, 260, 0, []),
-    hl_part("ring", "cyan", "orange", 0 - 2.5, 2.1, 1.55, 0.2, 620, 0.5, []),
-    hl_part("ring", "cyan", "blue", 2.6, 2.6, 1.9, 0.24, 760, 0 - 0.4, []),
-    hl_part("coil", "teal", "white", 2.1, 3.1, 0.07, 0.14, 150, 0, []),
+    hl_glow(hl_part("magnet", "cyan", "white", 0, r * 1.03, a * 1.75, 0.2, 18, 0, [1.55, 0.3, 200]), 0.8),
+    hl_part("coil", "teal", "white", 1.9, 3.1, 0.07, 0.14, 150, 0, []),
     hl_part("coil", "teal", "white", 0 - 1.9, 3.1, 0.07, 0.14, 150, 0, []),
-    hl_part("ring", "teal", "orange", 3.6, 1.7, 0.5, 0.18, 460, 0.8, []),
-    hl_part("coil", "orange", "cyan", 4.3, 0.9, 0.1, 0.24, 60, 1.2, []),
-    hl_part("ticks", "teal", "white", 3.1, 3.3, 3.1, 0, 180, 0 - 0.4, [])
+    hl_part("shaft", "blue", "white", 0 - 6.1, 0.14, 0, 5.4, 240, 6, []),
+    hl_part("ring", "cyan", "orange", 0 - 3.7, 2.3, 1.7, 0.2, 700, 3, []),
+    hl_part("ring", "cyan", "orange", 0 - 4.15, 1.75, 1.1, 0.3, 520, 0 - 4, []),
+    hl_part("coil", "orange", "white", 0 - 6, 0.46, 0.14, 0.75, 42, 0, []),
+    hl_part("coil", "orange", "white", 0 - 6.9, 0.46, 0.14, 0.75, 42, 0, []),
+    hl_part("coil", "orange", "white", 0 - 7.8, 0.46, 0.14, 0.75, 42, 0, []),
+    hl_part("ring", "cyan", "orange", 0 - 8.7, 1.05, 0.55, 0.2, 320, 6, []),
+    hl_part("ring", "cyan", "blue", 3.7, 2.6, 1.9, 0.24, 780, 0 - 3, []),
+    hl_part("ring", "cyan", "orange", 4.2, 1.95, 1.2, 0.3, 560, 4, []),
+    hl_part("ticks", "teal", "white", 4.6, 3.2, 3, 0, 180, 0 - 2, []),
+    hl_part("shaft", "blue", "white", 6.2, 0.14, 0, 3.6, 170, 6, []),
+    hl_part("coil", "orange", "cyan", 6.1, 0.62, 0.16, 0.9, 54, 5, []),
+    hl_part("ring", "teal", "orange", 7.1, 1.25, 0.5, 0.18, 380, 0 - 5, []),
+    hl_part("ring", "cyan", "orange", 8, 0.85, 0.4, 0.18, 280, 7, [])
   ]
   let wave = for i in 0 until 180 {
     let turn = i / 180 * 9 * 360
@@ -241,7 +246,7 @@ fn hl_reactor() -> HlScene {
   return {
     key: "reactor", title: "FUSION REACTOR", sub: "A TOKAMAK WITH ITER'S DESIGN NUMBERS, PULLED APART", core: "REACTOR CORE",
     about: "Hot plasma, in orange, held by lines of magnetic field, in blue, inside eighteen magnets.",
-    parts: parts, view: hl_view(13, 2.55, 48, 14, 20, 8, 0.15), slow: 1, lap: 28,
+    parts: parts, view: hl_view(25, 4.05, 0 - 48, 5, 32, 7, 0.02, 0.1), slow: 1, lap: 28,
     rows: [
       hl_row("FUSION POWER", "500 MW"),
       hl_row("FIELD", field.to_text() + " T"),
@@ -335,7 +340,7 @@ fn hl_hopf() -> HlScene {
   return {
     key: "hopf", title: "HOPF CIRCLES", sub: "A SPHERE IN FOUR DIMENSIONS, SEEN IN THREE", core: "LINKING NUMBER",
     about: "Every circle is one point of an ordinary sphere. Any two of them are linked exactly once, however far apart they lie.",
-    parts: parts, view: hl_view(13, 2.4, 52, 18, 20, 14, 0.12), slow: 1, lap: 30,
+    parts: parts, view: hl_view(13, 2.2, 50, 18, 24, 14, 0.04, 0.14), slow: 1, lap: 30,
     rows: [
       hl_row("SAME TORUS", link.to_fixed(4)),
       hl_row("INNER TO OUTER", far.to_fixed(4)),
@@ -382,7 +387,7 @@ fn hl_station() -> HlScene {
   ]
   return {
     key: "station", title: "MAYAOS", sub: "", core: "", about: "", parts: parts,
-    view: hl_view(13, 2.5, 46, 14, 22, 8, 0), slow: 1, lap: 40,
+    view: hl_view(13, 2.5, 46, 14, 22, 8, 0, 0), slow: 1, lap: 40,
     rows: [], check: "", shares: [], sums: [], wave: [], wave_name: "", pace: ""
   }
 }
@@ -424,7 +429,7 @@ fn hl_part_json(p: HlPart) -> Text {
 }
 fn hl_json(s: HlScene) -> Text {
   let c = s.view
-  let view = "{\"far\":" + hl_n(c.far) + ",\"zoom\":" + hl_n(c.zoom) + ",\"yaw\":" + hl_n(c.yaw) + ",\"pitch\":" + hl_n(c.pitch) + ",\"roll\":" + hl_n(c.roll) + ",\"sway\":" + hl_n(c.sway) + ",\"shift\":" + hl_n(c.shift) + ",\"fit\":" + hl_n(c.fit) + ",\"dot\":" + hl_n(c.dot) + "}"
+  let view = "{\"far\":" + hl_n(c.far) + ",\"zoom\":" + hl_n(c.zoom) + ",\"yaw\":" + hl_n(c.yaw) + ",\"pitch\":" + hl_n(c.pitch) + ",\"roll\":" + hl_n(c.roll) + ",\"sway\":" + hl_n(c.sway) + ",\"shift\":" + hl_n(c.shift) + ",\"rise\":" + hl_n(c.rise) + ",\"fit\":" + hl_n(c.fit) + ",\"dot\":" + hl_n(c.dot) + "}"
   return "{\"slow\":" + hl_n(s.slow) + ",\"lap\":" + hl_n(s.lap) + ",\"view\":" + view + ",\"parts\":[" + (for p in s.parts { hl_part_json(p) }).join(",") + "]}"
 }
 
@@ -447,15 +452,17 @@ fn hl_player() -> Text {
     "const v=p.v,make={",
     "ring(){",
     "const wide=p.r-p.inner,rows=Math.max(3,Math.round(5+wide*7));",
-    "for(let j=0;j<=rows;j++){const r=p.inner+wide*j/rows,edge=j===0||j===rows,n=Math.round(p.n*(edge?1.5:.7+rnd()*.5)),cut=3+Math.floor(rnd()*9),keep=edge?1:.35+rnd()*.6,ph=rnd()*TAU,x=(rnd()<.5?-1:1)*p.depth/2;",
-    "for(let i=0;i<n;i++){const t=i/n*TAU,on=((t+ph)/TAU*cut%1)<keep;if(!on)continue;polar(r,t,x,edge?.7:.26+rnd()*.4,edge?1.15:.9,rnd()<.05?2:rnd()<.12?1:0,i/n);if(edge)polar(r,t,-x,.55,1,0,i/n)}}",
+    "for(let j=0;j<=rows;j++){const r=p.inner+wide*j/rows,edge=j===0||j===rows,n=Math.round(p.n*(edge?1.15:.6+rnd()*.5)),cut=3+Math.floor(rnd()*9),keep=edge?1:.35+rnd()*.6,ph=rnd()*TAU,x=(rnd()<.5?-1:1)*p.depth/2;",
+    "for(let i=0;i<n;i++){const t=i/n*TAU,on=((t+ph)/TAU*cut%1)<keep;if(!on)continue;polar(r*(1+(rnd()-.5)*.006),t,x,(edge?.3:.14)+Math.pow(rnd(),2)*.75,edge?1.05:.85,rnd()<.04?2:rnd()<.2?1:0,i/n);if(edge)polar(r,t,-x,.12+rnd()*.5,.9,rnd()<.2?1:0,i/n)}}",
+    "for(let i=0,e=Math.round(p.n*.7);i<e;i++){const g=Math.pow(rnd(),3);polar(p.r*(1.012+g*.16),rnd()*TAU,(rnd()-.5)*p.depth*(1+g*5),.14+rnd()*.5*(1-g),.8,rnd()<.3?1:0,rnd())}",
+    "for(let q=0,e=3+Math.floor(rnd()*3);q<e;q++){const t0=rnd()*TAU,len=.12+rnd()*.35,rr=p.r*(1.03+rnd()*.05);for(let k=0,m=Math.round(len*p.r*70);k<m;k++)polar(rr,t0+len*k/m,p.depth/2,.85,1.1,2,k/m)}",
     "const w=Math.round(p.n/3);",
     "for(let i=0;i<w;i++){const t=i/w*TAU,big=i%12===0;for(let k=0;k<5;k++)polar(p.r,t,p.depth*(k/4-.5),.42,.9,0,i/w);if(big){for(let k=0;k<10;k++)polar(p.r+wide*.16*k/9,t,0,.8,1.1,2,i/w);for(let k=0;k<16;k++)polar((p.r+p.inner)/2+wide*.13*Math.cos(k/16*TAU),t+wide*.13*Math.sin(k/16*TAU)/p.r,p.depth/2,.75,1,1,i/w)}}",
     "},",
     "gear(){",
     "const z=p.n,m=v[0],out_=v[1]>0?1:-1,per=Math.max(8,Math.round(TAU*p.r*170/z)),n=z*per;",
     "for(let i=0;i<n;i++){const t=i/n*TAU,c=Math.cos(z*t)*2.1,h=Math.max(-1,Math.min(1,c)),r=p.r+out_*m*(h>0?h:h*1.25);",
-    "for(let k=0;k<5;k++)polar(r,t,p.depth*(k/4-.5),k%4===0?1:.42,k%4===0?1.15:.9,h>.98&&rnd()<.25?2:0,i/n)}",
+    "for(let k=0;k<5;k++)polar(r,t,p.depth*(k/4-.5),(k%4===0?.45:.14)+rnd()*.5,k%4===0?1.05:.85,h>.98&&rnd()<.25?2:rnd()<.05?1:0,i/n)}",
     "const lo=Math.min(p.inner,p.r-out_*m*1.6),hi=Math.max(p.inner,p.r-out_*m*1.6);",
     "for(const r of [lo,hi])for(let i=0,e=Math.round(r*330);i<e;i++)for(const x of [-.5,.5])polar(r,i/e*TAU,x*p.depth,.75,1,0,0);",
     "const holes=Math.max(5,Math.round(z/6)),mid=(lo+hi)/2,hr=Math.min((hi-lo)*.27,mid*Math.PI/holes*.7);",
@@ -464,7 +471,7 @@ fn hl_player() -> Text {
     "},",
     "coil(){",
     "const w=p.inner,n=Math.round(p.n*(18+120*w));",
-    "for(let i=0;i<n;i++){const t=i/n*TAU,q=t*p.n,j=1+(rnd()-.5)*.1;polar(p.r+w*Math.cos(q)*j,t,p.depth/2*Math.sin(q)*j,.42+.5*Math.max(0,Math.cos(q)),1.05,rnd()<.06?2:rnd()<.16?1:0,i/n)}",
+    "for(let i=0;i<n;i++){const t=i/n*TAU,q=t*p.n,j=1+(rnd()-.5)*.1;polar(p.r+w*Math.cos(q)*j,t,p.depth/2*Math.sin(q)*j,.2+.7*Math.max(0,Math.cos(q))*(.5+.5*rnd()),1,rnd()<.06?2:rnd()<.16?1:0,i/n)}",
     "},",
     "dust(){",
     "for(let i=0;i<p.n;i++){const u=rnd()*2-1,t=rnd()*TAU,k=Math.sqrt(1-u*u),f=.5+.5*Math.sin(t*5+u*9)*Math.cos(u*7-t*2),r=p.r*(p.inner+(1-p.inner)*Math.pow(rnd(),.45))*(.84+.16*f);dot(u*r*p.depth,k*r*Math.cos(t),k*r*Math.sin(t),.2+.7*f*f,.95,rnd()<.03?2:f<.35?1:0,rnd())}",
@@ -500,15 +507,17 @@ fn hl_player() -> Text {
     "}",
     "function shader(kind,text){const s=gl.createShader(kind);gl.shaderSource(s,text);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s}",
     "const pr=gl.createProgram();",
-    "gl.attachShader(pr,shader(gl.VERTEX_SHADER,'attribute vec3 a_p;attribute vec3 a_c;attribute vec3 a_m;uniform mat3 u_cam;uniform vec4 u_spin;uniform vec4 u_at;uniform vec4 u_lens;uniform vec4 u_look;varying vec4 v_c;void main(){vec3 p=vec3(a_p.x+u_at.x,a_p.y*u_spin.x-a_p.z*u_spin.y+u_at.y,a_p.y*u_spin.y+a_p.z*u_spin.x+u_at.z);vec3 e=u_cam*p;float d=u_lens.x-e.z;gl_Position=vec4(e.x*u_lens.y+u_lens.w*d,e.y*u_lens.z,(d-u_lens.x)*.01*d,d);gl_PointSize=clamp(a_m.x*u_look.x/d,1.,14.);float run=u_look.y==0.?0.:pow(fract(a_m.z-u_look.y),10.)*1.5;float on=u_look.z<0.?1.:(a_m.z<=u_look.z?1.25:.13);float fog=clamp(1.25-d/u_lens.x*.62,.16,1.15);v_c=vec4(mix(a_c,vec3(1.),run*.35),min(1.,(a_m.y*on+run)*fog*u_look.w));}'));",
+    "gl.attachShader(pr,shader(gl.VERTEX_SHADER,'attribute vec3 a_p;attribute vec3 a_c;attribute vec3 a_m;uniform mat3 u_cam;uniform vec4 u_spin;uniform vec4 u_at;uniform vec4 u_lens;uniform vec4 u_look;varying vec4 v_c;void main(){vec3 p=vec3(a_p.x+u_at.x,a_p.y*u_spin.x-a_p.z*u_spin.y+u_at.y,a_p.y*u_spin.y+a_p.z*u_spin.x+u_at.z);vec3 e=u_cam*p;float d=u_lens.x-e.z;gl_Position=vec4(e.x*u_lens.y+u_lens.w*d,e.y*u_lens.z+u_spin.z*d,(d-u_lens.x)*.01*d,d);float soft=1.+max(0.,abs(d/u_lens.x-.94)-.1)*3.2;float size=a_m.x*u_look.x/d*soft;gl_PointSize=clamp(size,1.,16.);float run=u_look.y==0.?0.:pow(fract(a_m.z-u_look.y),10.)*1.5;float on=u_look.z<0.?1.:(a_m.z<=u_look.z?1.25:.13);float fog=clamp(1.25-d/u_lens.x*.62,.16,1.15);v_c=vec4(mix(a_c,vec3(1.),run*.35),min(1.,(a_m.y*on+run)*fog*u_look.w/(soft*sqrt(soft))*min(1.,.35+size*.5)));}'));",
     "gl.attachShader(pr,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec4 v_c;void main(){float r=length(gl_PointCoord-.5);float a=smoothstep(.5,.12,r)*v_c.a;gl_FragColor=vec4(v_c.rgb*a,a*.6);}'));",
     "gl.linkProgram(pr);gl.useProgram(pr);",
     "const U={},A={};for(const n of ['cam','spin','at','lens','look'])U[n]=gl.getUniformLocation(pr,'u_'+n);for(const n of ['p','c','m'])A[n]=gl.getAttribLocation(pr,'a_'+n);",
     "for(const n in A)gl.enableVertexAttribArray(A[n]);",
     "gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_COLOR);",
     "const parts=scene.parts.map(part),cam=Object.assign({},scene.view);",
-    "let time=opt.time||0,last=0,frame=0,playing=!calm.matches&&!opt.still,drag=null,hidden=false;",
+    "let time=opt.time||(calm.matches?3.2:0),last=0,frame=0,playing=!calm.matches&&!opt.still,drag=null,hidden=false;",
+    "function opened(){const t=Math.min(1,time/3.2),e=1-Math.pow(1-t,3);return (.3+.7*e)*(1+.018*Math.sin(Math.max(0,time-3.2)*.55))}",
     "function draw(){",
+    "const wide=opened();",
     "const box=cv.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(box.width*dpr)),h=Math.max(1,Math.round(box.height*dpr));",
     "if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}",
     "gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);",
@@ -519,7 +528,7 @@ fn hl_player() -> Text {
     "const side=Math.min(w/h,cam.fit)/cam.fit,f=cam.zoom*side;",
     "gl.uniform4f(U.lens,cam.far,f*h/w,f,w/h>1.15?cam.shift:0);",
     "for(const q of parts){const s=q.p,t=time*6/scene.slow,o=(s.orbit_deg+s.orbit_rpm*t)*D,g=(s.deg+s.rpm*t)*D;",
-    "gl.uniform4f(U.spin,Math.cos(g),Math.sin(g),0,0);gl.uniform4f(U.at,s.at,s.orbit*Math.cos(o),s.orbit*Math.sin(o),0);",
+    "gl.uniform4f(U.spin,Math.cos(g),Math.sin(g),w/h>1.15?cam.rise:0,0);gl.uniform4f(U.at,s.at*wide,s.orbit*Math.cos(o),s.orbit*Math.sin(o),0);",
     "gl.uniform4f(U.look,cam.dot*f*h/1000,s.flow?time*s.flow:0,q.level,s.glow);",
     "gl.bindBuffer(gl.ARRAY_BUFFER,q.buf);gl.vertexAttribPointer(A.p,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(A.c,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(A.m,3,gl.FLOAT,false,36,24);gl.drawArrays(gl.POINTS,0,q.n)}",
     "if(opt.each)opt.each(time)",
@@ -553,30 +562,30 @@ fn hl_style(font: Text) -> Text {
     ":root{--ground:#0a1015;--ink:#d3eceb;--soft:#8fb3b4;--cyan:#7fdfe2;--teal:#04302f;--navy:#052a45;--line:#24494c}",
     "*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--ground)}",
     "body{color:var(--ink);font:14px/1.45 'Share Tech Mono','Bahnschrift','Cascadia Mono','DejaVu Sans Mono',monospace;letter-spacing:.06em}",
-    ".hl{position:relative;min-height:100vh;min-height:100dvh;overflow:hidden;background:radial-gradient(90% 80% at 60% 45%,#0e1b21 0,#0a1015 60%,#070b0f 100%)}",
+    ".hl{position:relative;min-height:100vh;min-height:100dvh;overflow:hidden;background:radial-gradient(90% 80% at 60% 45%,#0f2025 0,#0a1318 55%,#060a0d 100%)}",
     ".hl:before{content:'';position:absolute;inset:0;background:linear-gradient(rgba(120,190,200,.035) 1px,transparent 1px) 0 0/72px 72px,linear-gradient(90deg,rgba(120,190,200,.035) 1px,transparent 1px) 0 0/72px 72px}",
     "canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}canvas:active{cursor:grabbing}canvas:focus-visible{outline:1px solid var(--cyan);outline-offset:-4px}",
     ".sight{position:absolute;left:56%;top:46%;width:min(96vh,70vw);transform:translate(-50%,-50%);fill:none;stroke:#3c6d70;stroke-width:1.5;opacity:.55}.sight .thick{stroke-width:16;opacity:.6}",
     "h1,h2,h3,p,ul,dl,dd,figure{margin:0;padding:0;font-weight:400}",
-    "header,.core,.check,.wave,footer,.lap{position:absolute}",
-    "header,.core,.check,.wave,.lap{pointer-events:none}",
+    "header,.deck,footer,.lap{position:absolute}",
+    "header,.deck,.lap{pointer-events:none}",
     "header{left:3.2vw;top:4.5vh}header b{display:block;height:2px;width:15vw;margin:0 0 9px 5vw;background:linear-gradient(90deg,transparent,#3e8f90 20%)}header b+b{height:3px;width:16.5vw;margin-left:3.5vw;background:linear-gradient(90deg,transparent,#c8d8cf 20%)}",
-    "header div{background:rgba(4,50,49,.86);padding:16px 22px 13px 5vw;margin-top:14px}",
-    "h1{font-size:clamp(26px,2.9vw,46px);line-height:1.05;letter-spacing:.16em;margin-right:-.16em;color:#d9f4f3}",
-    "header p{font-size:12px;letter-spacing:.1em;color:#9ccfce;margin-top:6px}",
-    ".sums{margin:24px 0 0 5vw}.sums p{color:var(--soft);font-size:12px;line-height:1.9;margin:0}",
-    ".core{left:3.2vw;bottom:15vh}h2{display:inline-block;background:rgba(5,46,78,.9);color:#d6ebfa;font-size:clamp(20px,1.9vw,30px);line-height:1;letter-spacing:.15em;padding:9px 8px 8px 14px}",
-    "dl{margin-top:12px;width:250px}dl div{display:flex;justify-content:space-between;gap:16px;padding:2px 0 2px 2px}dt{color:var(--soft)}dd{color:var(--cyan)}",
-    ".check{right:6vw;bottom:15vh;display:flex;flex-direction:column;gap:14px;align-items:flex-end}",
-    ".plate{background:rgba(4,50,49,.86);padding:12px 18px 12px}h3{font-size:15px;letter-spacing:.1em;color:#b9e2e1}",
-    "ul{list-style:none;display:flex;gap:30px;margin-top:6px}li{display:flex;flex-direction:column;min-width:86px}.of{font-size:30px;line-height:1.15;color:var(--cyan);letter-spacing:.04em}.of i{font-style:normal;font-size:.62em;margin-left:.1em}.what{font-size:11px;color:#a8cfce;letter-spacing:.05em}.raw{font-size:11px;color:#86b0b0;letter-spacing:.05em}",
-    ".blocks{display:flex;gap:4px;order:-1}.blocks div{display:grid;gap:4px}.blocks i{display:block;width:46px;height:8px;background:#4fb3ae;opacity:calc(.09 + .85*var(--on))}",
-    ".wave{left:3.2vw;right:44vw;bottom:4vh}.wave figcaption{font-size:11px;color:var(--soft);margin-bottom:2px}.wave svg{display:block;width:100%;height:5vh}.wave path{stroke:#3f86d6;stroke-width:1.4;fill:none;vector-effect:non-scaling-stroke}",
-    ".lap{right:2vw;top:8vh;display:grid;grid-template-columns:9px 9px;gap:7px}.lap i{width:9px;height:9px;background:#5fc4c4;opacity:.18}.lap .on{opacity:.95}",
-    "footer{right:6vw;bottom:4.6vh;display:flex;align-items:center;gap:16px;color:var(--soft);font-size:11px}",
+    "header div{background:rgba(4,50,49,.86);padding:15px 16px 9px 5vw;margin-top:14px}",
+    "h1{font-size:clamp(22px,2.2vw,36px);line-height:1.05;letter-spacing:.2em;margin-right:-.2em;color:#bfe3e2}",
+    "header p{font-size:11px;letter-spacing:.12em;color:#93c4c3;margin-top:7px}",
+    ".sums{margin:24px 0 0 5vw}.sums p{color:var(--soft);font-size:11.5px;line-height:1.9;margin:0}",
+    ".deck{right:5.5vw;bottom:4vh;display:grid;grid-template-columns:auto auto;gap:14px 34px;align-items:start}.core{background:radial-gradient(closest-side,rgba(8,16,21,.88) 55%,transparent);margin:-20px;padding:20px}h2{display:inline-block;background:rgba(5,46,78,.9);color:#bcdcf2;font-size:clamp(17px,1.55vw,25px);line-height:1;letter-spacing:.18em;padding:8px 4px 7px 9px;font-weight:400}",
+    "dl{margin-top:10px;width:218px;font-size:13px;line-height:1.35}dl div{display:flex;justify-content:space-between;gap:16px;padding:2px 0 2px 2px}dt{color:var(--soft)}dd{color:var(--cyan)}",
+    ".check{display:grid;gap:14px;justify-items:start}",
+    ".plate{background:rgba(4,50,49,.86);padding:9px 14px 9px}h3{font-size:13px;letter-spacing:.1em;color:#b9e2e1}",
+    "ul{list-style:none;display:flex;gap:22px;margin-top:3px}li{display:flex;flex-direction:column;min-width:82px}.of{font-size:23px;line-height:1.15;color:var(--cyan);letter-spacing:.04em}.of i{font-style:normal;font-size:.62em;margin-left:.1em}.what{font-size:11px;color:#a8cfce;letter-spacing:.05em}.raw{font-size:11px;color:#86b0b0;letter-spacing:.05em}",
+    ".blocks{display:flex;gap:3px;margin-left:14px}.blocks div{display:grid;gap:2px}.blocks i{display:block;width:48px;height:5px;background:#4fb3ae;opacity:calc(.09 + .85*var(--on))}",
+    ".wave{grid-column:1/-1}.wave figcaption{font-size:11px;color:var(--soft);margin-bottom:2px}.wave svg{display:block;width:100%;height:32px}.wave path{stroke:#3f86d6;stroke-width:1.4;fill:none;vector-effect:non-scaling-stroke}",
+    ".lap{right:2vw;top:8vh;display:grid;grid-template-columns:13px 13px;gap:4px}.lap i{width:13px;height:13px;background:#5fc4c4;opacity:.18}.lap .on{opacity:.95}",
+    "footer{left:3.2vw;bottom:4vh;display:flex;flex-direction:row-reverse;align-items:center;gap:16px;color:var(--soft);font-size:11px}footer span{background:rgba(8,16,21,.8);padding:3px 6px}",
     "button{font:inherit;font-size:13px;letter-spacing:.14em;color:#d9f4f3;background:rgba(4,50,49,.9);border:1px solid #3e8f90;padding:8px 16px;cursor:pointer;min-width:92px}button:hover{background:#0a4a49}button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}",
     ".none{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%)}",
-    "@media(max-width:1000px),(max-height:620px){.hl{overflow:visible;padding:0 18px 24px}.sight{display:none}canvas{position:relative;display:block;height:58vh;margin:0 -18px;width:calc(100% + 36px)}canvas[hidden]{display:none}.none{position:static;transform:none;padding:20px 0}header,.core,.check,.wave,footer{position:static;margin-top:22px}header b{display:none}header div{padding:14px 16px}.sums{margin-left:0}dl{width:auto}.check{align-items:stretch}ul{flex-wrap:wrap;gap:14px 26px}.lap{right:14px;top:14px}.wave svg{height:46px}footer{flex-wrap:wrap}.blocks{order:0}}",
+    "@media(max-width:1000px),(max-height:620px){.hl{overflow:visible;padding:0 18px 24px}.sight{display:none}canvas{position:relative;display:block;height:58vh;margin:0 -18px;width:calc(100% + 36px)}canvas[hidden]{display:none}.none{position:static;transform:none;padding:20px 0}header,.deck,footer{position:static;margin-top:22px}.deck{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}.check{justify-items:stretch}.core{background:none;margin:0;padding:0}.blocks{margin-left:0}header b{display:none}header div{padding:14px 16px}.sums{margin-left:0}dl{width:auto}ul{flex-wrap:wrap;gap:14px 26px}.lap{right:14px;top:14px}.wave svg{height:46px}footer{flex-wrap:wrap;justify-content:flex-end}}",
     "@media(max-width:560px){h1{font-size:23px;letter-spacing:.1em}h3{font-size:12px;letter-spacing:.02em;overflow-wrap:anywhere}}",
     "[hidden]{display:none!important}"
   ].join("") + "</style>"
@@ -617,9 +626,9 @@ fn hl_page(s: HlScene, font: Text) -> Text {
     "<main class='hl' id='hl'><svg class='sight' viewBox='-500 -500 1000 1000' aria-hidden='true'><circle r='470' stroke-dasharray='300 90 20 60'/><circle r='440' stroke-dasharray='2 21'/><circle class='thick' r='455' stroke-dasharray='120 2738'/><path d='M-498 0h50M448 0h50M0-498v50M0 448v50'/></svg>",
     "<canvas tabindex='0' role='img' aria-label='" + hl_esc(s.about) + " Arrow keys turn it.'></canvas><p class='none' hidden>This screen cannot draw the picture. The numbers are all here.</p>",
     "<header><b></b><b></b><div><h1>" + hl_esc(s.title) + "</h1><p>" + hl_esc(s.sub) + "</p></div><section class='sums'>" + sums + "</section></header>",
-    "<section class='core'><h2>" + hl_esc(s.core) + "</h2><dl>" + rows + "</dl></section>",
-    "<section class='check'><div class='plate'><h3>" + hl_esc(s.check) + "</h3><ul>" + shares + "</ul></div><div class='blocks' aria-hidden='true'>" + blocks + "</div></section>",
-    wave + "<div class='lap' aria-hidden='true'>" + laps + "</div>",
+    "<div class='deck'><section class='core'><h2>" + hl_esc(s.core) + "</h2><dl>" + rows + "</dl></section>",
+    "<section class='check'><div class='plate'><h3>" + hl_esc(s.check) + "</h3><ul>" + shares + "</ul></div><div class='blocks' aria-hidden='true'>" + blocks + "</div></section>" + wave + "</div>",
+    "<div class='lap' aria-hidden='true'>" + laps + "</div>",
     "<footer><span>" + hl_esc(s.pace) + "</span><button type='button'>PAUSE</button></footer></main>",
     hl_fragment(s, s.key),
     "<script>(function(){const root=document.getElementById('hl'),cv=root.querySelector('canvas'),bt=root.querySelector('button'),laps=root.querySelectorAll('.lap i'),scene=window.KosikaScene." + s.key + ";",
