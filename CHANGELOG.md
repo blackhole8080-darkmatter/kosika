@@ -3,6 +3,18 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: a whole app from one brief
+
+Tell Kosi what you need ("make me an app that keeps my exams, plans my days and
+quizzes me") and it answers with a plan in your words. After one yes you get a
+page that works offline and remembers what you type. The app is written in
+Kosika, and a separate checker uses it in a real browser before you are told it
+works. What was not possible is said, wish by wish. In a terminal:
+`kosika app-from-brief plan|build|replay`. See `docs/APPS_FROM_BRIEFS.md`.
+
+Live apps gained panels, bars, choices, day fields and `kept`, which remembers
+the app after the page is closed. `std/days.kos` counts with days.
+
 ## Unreleased: one style for everything
 
 `std/style.kos` describes a look once and gives it to a web page, a live app
