@@ -3,6 +3,12 @@
 Changes to the Kosika language, runtime and Studio. Newest first. The longer,
 task-by-task log of what was tested is `CHANGELOG-claude.md`.
 
+## Unreleased: live apps and games
+
+`std/live.kos` and `kosika play FILE.kos`: a program with `start`, `on` and
+`look` answers clicks, keys, typing and the clock. `--save PAGE.html` writes
+one page that runs by itself, offline. Two examples are in `examples/live/`.
+
 ## Unreleased: Python and Go read into Kosika
 
 `kosika translate FILE.py` or `FILE.go` writes the file's functions in Kosika.

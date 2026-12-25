@@ -122,6 +122,8 @@ fn total(numbers: Numbers) -> Total {
   Also `text.to_number()` gives `Number?`, and `items.first()` and
   `items.last()` give `T?`. `set` and `remove` return a new map, like `append`.
 
+  `{..task, done: true}` is a copy of the record `task` with one field changed.
+
   Arrays are never changed in place. `append` returns a new array, so write
   `items = items.append(item: x)` on a `var`.
 

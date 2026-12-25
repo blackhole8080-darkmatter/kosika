@@ -29,7 +29,7 @@ JOB = "nexus-improves"
 DOES = "Reads open libraries, writes small functions for Kosika, tests them in both engines and merges its own when every check passes."
 #: Whole asks only, so "what have you built for the brain in my file" stays Nexus's.
 ASKED = re.compile(r"^(hey |so |nexus )*(tell me |show me )?what (have|did) you (done|do|built|build|made|make|added|add|been doing|been up to|achieved|achieve)"
-                   r"( for kosika| to kosika| by yourself| on your own)*( today| yesterday| lately| recently| so far| last night)?$")
+                   r"( for kosika| to kosika| by yourself| on your own)*( today| yesterday| lately| recently| so far| last night| (this|last) (week|month))?$")
 
 
 def _kept() -> Path:
@@ -103,6 +103,17 @@ def at_start() -> None:
         bring()
 
 
+def _within(at: dt.datetime, which: str, kind: str, today: dt.date | None = None) -> bool:
+    """Whether a moment falls in this or last week (from Monday) or month."""
+
+    today = today or dt.date.today()
+    first = today - dt.timedelta(days=today.weekday()) if kind == "week" else today.replace(day=1)
+    if which == "this":
+        return first <= at.date() <= today
+    before = first - dt.timedelta(days=7) if kind == "week" else (first - dt.timedelta(days=1)).replace(day=1)
+    return before <= at.date() < first
+
+
 def answer(text: str, fetch: Callable[[], str] = _fetch) -> str | None:
     """Nexus's own answer to "what have you built?", or None."""
 
@@ -112,7 +123,11 @@ def answer(text: str, fetch: Callable[[], str] = _fetch) -> str | None:
     rows = bring(fetch)
     if not rows:
         return f"Nothing by myself yet. My rounds on GitHub start once you merge their permission; then \"{LOG}\" there tells you about each one."
-    lines = [f"{dt.datetime.fromisoformat(r['at']).astimezone():%d %b, %H:%M}: {did(r)}" for r in rows[-5:][::-1]]
+    if span := re.search(r"(this|last) (week|month)$", low):
+        rows = [r for r in rows if _within(dt.datetime.fromisoformat(r["at"]).astimezone(), span[1], span[2])]
+        if not rows:
+            return f"No rounds {span[0]}."
+    lines = [f"{dt.datetime.fromisoformat(r['at']).astimezone():%d %b, %H:%M}: {did(r)}" for r in (rows if span else rows[-5:])[::-1]]
     built = sum(len(r["built"]) for r in rows)
     return (f"{built} {'function' if built == 1 else 'functions'} in {len(rows)} {'round' if len(rows) == 1 else 'rounds'}. "
             f"Each one is merged once all of Kosika's checks pass: {WORK}\n" + "\n".join(lines))

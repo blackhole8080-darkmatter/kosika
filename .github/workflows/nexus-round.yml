@@ -83,6 +83,14 @@ jobs:
           for i in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version && break; sleep 1; done
           ollama pull qwen3:4b-instruct
 
+      - name: Sanjaya, who reads the news feeds (public, from kosika-agents)
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          git clone -q --depth 1 https://github.com/blackhole8080-darkmatter/kosika-agents "$RUNNER_TEMP/kosika-agents" || true
+          if [ -f "$RUNNER_TEMP/kosika-agents/agents/news/sanjaya.kos" ]; then
+            echo "NEXUS_NEWS=$RUNNER_TEMP/kosika-agents/agents/news/sanjaya.kos" >> "$GITHUB_ENV"
+          fi
+
       - name: One round
         if: steps.ready.outputs.go == 'yes'
         env:

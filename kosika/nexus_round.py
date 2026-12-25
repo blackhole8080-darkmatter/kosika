@@ -53,7 +53,12 @@ PERMISSION = "nexus/permission.json"
 MINE = (FOUND, COPY, JOURNAL, SHELF, "tests/hash_baseline.json")
 #: What a round does; the permission must name exactly these.
 NEEDS = ("read_web", "write_code", "run_tests", "push_branch", "merge_own", "send_summary")
+TRIES = 6  # nobody waits at a window, so it may try more often
+THINKING = 8 * 60.0  # seconds for one function
 BRANCH = "nexus/work"
+#: What the laptop tried (nexus_laptop.py): one file on a branch of its own.
+LAPTOP = "nexus/laptop"
+LAPTOP_FILE = "nexus/laptop.jsonl"
 #: Kosika's own checks; all of them must pass on a commit before it is merged.
 CHECKS = ("kosika-manifest-check.yml", "desktop.yml")
 PATIENCE = 60 * 60  # seconds to wait for them
@@ -257,7 +262,7 @@ def by_nexus(told: Callable[[str], None] = lambda _: None) -> Think:
             chosen = {**chosen, "base_url": os.environ["NEXUS_URL"]}
         tries: list[dict[str, Any]] = []
         try:
-            nexus_mind.think(ask, [], chosen, runner, told, tries.append)
+            nexus_mind.think(ask, [], chosen, runner, told, tries.append, tries=TRIES, patience=THINKING)
         except RuntimeError as exc:
             if "Connection" in str(exc):  # the model is gone: no fault of the find, which stays on the shelf
                 raise RuntimeError("the model stopped answering") from exc
@@ -266,7 +271,7 @@ def by_nexus(told: Callable[[str], None] = lambda _: None) -> Think:
         if last["state"] == "passed":
             return str(last["text"]), ""
         faults = [str(f.get("message")) for f in last.get("faults") or []]
-        return "", "three tries did not pass" + (f" ({faults[0][:160]})" if faults else "")
+        return "", f"{TRIES} tries did not pass" + (f" ({faults[0][:160]})" if faults else "")
 
     return think
 
@@ -303,9 +308,29 @@ def journal(root: Path = ROOT) -> list[dict[str, Any]]:
     return [json.loads(line) for line in _read(root / JOURNAL).splitlines() if line.strip()]
 
 
+def shown(root: Path, at: str, name: str) -> str:
+    """A file as it stands on a branch, "" when it is not there."""
+
+    ran = subprocess.run(["git", "show", f"{at}:{name}"], cwd=root, capture_output=True)
+    return ran.stdout.decode("utf-8", "replace") if ran.returncode == 0 else ""
+
+
+def laptop_rows(root: Path = ROOT) -> list[dict[str, str]]:
+    """What the laptop tried, as data: a line without its three texts is skipped."""
+
+    rows = []
+    for line in shown(root, "origin/" + LAPTOP, LAPTOP_FILE).splitlines():
+        try:
+            row = json.loads(line)
+            rows.append({k: row[k] for k in ("name", "program", "why")})
+        except (ValueError, KeyError, TypeError):
+            continue
+    return [r for r in rows if all(isinstance(v, str) for v in r.values())]
+
+
 def work(root: Path = ROOT, *, given: bool | None = None, think: Think | None = None, fetch: nexus_sources.Get = nexus_sources.get,
          native: str | None = None, most: int = 3, read: int = 60, least_shelf: int = 25,
-         now: dt.datetime | None = None, model: str = "", told: Callable[[str], None] = print) -> dict[str, Any]:
+         now: dt.datetime | None = None, model: str = "", sanjaya: str = "", told: Callable[[str], None] = print) -> dict[str, Any]:
     """One round in this checkout. It changes only the files in MINE."""
 
     given = permitted(root) if given is None else given
@@ -316,7 +341,7 @@ def work(root: Path = ROOT, *, given: bool | None = None, think: Think | None = 
     known = (taken_names(root) | {f["name"] for f in shelf} | {x["name"] for r in past for x in [*r["built"], *r["left"]]})
     pages: list[str] = []
     has: list[str] = []
-    ideas: list[dict[str, Any]] = []
+    papers: list[dict[str, str]] = []
     built: list[dict[str, Any]] = []
     left: list[dict[str, str]] = []
     newest = dict(past[-1]["versions"]) if past else {}
@@ -330,41 +355,67 @@ def work(root: Path = ROOT, *, given: bool | None = None, think: Think | None = 
             news.append(f"I could not read the list of libraries: {exc}.")
         told(f"read {len(pages)} pages; {len(shelf)} finds on the shelf")
     try:
-        told_before = [i["link"] for r in past for i in r["ideas"]]
-        papers = [{**p, "title": plain(p["title"], 160)} for p in nexus_sources.papers(fetch)]
-        ideas = rule("ideas", {"papers": papers, "seen": told_before, "most": 2})["ideas"]
+        papers = nexus_sources.papers(fetch)
     except nexus_sources.NotRead as exc:
         news.append(f"I could not read new papers: {exc}.")
+    told_before = [i["link"] for r in past for i in r["ideas"]]
+    ideas = rule("ideas", {"papers": [{**p, "title": plain(p["title"], 160)} for p in papers], "seen": told_before, "most": 2})["ideas"]
+    if sanjaya:
+        try:
+            said, unread = nexus_sources.feeds(sanjaya)
+            ideas += rule("ideas", {"papers": [{**p, "title": plain(p["title"], 160)} for p in said], "seen": told_before, "most": 2})["ideas"]
+            if unread:
+                news.append(f"I could not read the news of {', '.join(plain(u, 60) for u in unread[:5])}.")
+        except nexus_sources.NotRead as exc:
+            news.append(f"I could not read the news: {exc}.")
     for name, version in nexus_sources.versions(fetch).items():
         if newest.get(name, version) != version:
             news.append(f"New version of {name}, which I use: {version} (was {newest[name]}).")
         newest[name] = version
 
+    def tried(find: dict[str, Any], why: str, think: Think) -> str:
+        """Build one find and book what came of it."""
+
+        code, wrong = build(find, think, native)
+        shelf.remove(find)
+        if wrong:
+            left.append({"name": find["name"], "why": plain(wrong, 200), "link": find["link"]})
+        else:
+            built.append({"name": find["name"], "about": plain(find["about"], 160), "why": why, "link": find["link"], "licence": find["licence"],
+                          "examples": len(find["cases"]), "hidden": len(split(find["cases"])[1]), "code": code, "exam": exam(find, find["cases"])})
+        return wrong
+
+    if native is None:
+        from .engines import native_binary
+
+        native = str(native_binary() or "")
+    there = []
+    for one in laptop_rows(root)[-200:]:
+        find = next((f for f in shelf if f["name"] == one["name"]), None)
+        if find is None:
+            continue
+        may("run_tests", given)
+        # A program from the laptop sits the whole exam again, as if a model had just written it.
+        why = rule("choose", {"finds": [{"name": find["name"], "about": find["about"]}], "most": 1})["picks"]
+        tried(find, why[0]["why"] if why else "came from the laptop", lambda _, one=one: (one["program"], "" if one["program"] else one["why"] or "nothing came back"))
+        there.append(find["name"])
+    if there:
+        news.append(f"Written on the laptop, and tested again here: {', '.join(there[:12])}.")
     picks = rule("choose", {"finds": [{"name": f["name"], "about": f["about"]} for f in shelf], "most": most})["picks"]
     chosen = [(shelf[int(p["at"])], p["why"]) for p in picks]
     if chosen:
         may("write_code", given)
         may("run_tests", given)
-        if native is None:
-            from .engines import native_binary
-
-            native = str(native_binary() or "")
         think = think or by_nexus()
     for find, why in chosen:
         started = time.time()
         try:
             assert think is not None
-            code, wrong = build(find, think, native)
+            wrong = tried(find, why, think)
         except RuntimeError as exc:
             trouble = str(exc)[:200]
             break
         told(f"{find['name']}: {wrong or 'kept'} ({time.time() - started:.0f} s)")
-        shelf.remove(find)
-        if wrong:
-            left.append({"name": find["name"], "why": plain(wrong, 200), "link": find["link"]})
-            continue
-        built.append({"name": find["name"], "about": plain(find["about"], 160), "why": why, "link": find["link"], "licence": find["licence"],
-                      "examples": len(find["cases"]), "hidden": len(split(find["cases"])[1]), "code": code, "exam": exam(find, find["cases"])})
     if built:
         fresh = add_to(_read(root / FOUND), built)
         # All of them together, once more, exactly as the file will stand.
@@ -394,6 +445,59 @@ def summary(row: dict[str, Any], saved: str | None = None) -> dict[str, str]:
                          "built": [{k: b[k] for k in ("name", "about", "why", "link", "examples", "hidden")} for b in row["built"]],
                          "left": [{"name": x["name"], "why": x["why"]} for x in row["left"]], "trouble": row["trouble"],
                          "saved": saved})
+
+
+# ------------------------------------------------- the week and the month
+
+def due(last: dt.datetime | None, now: dt.datetime) -> list[tuple[str, dt.datetime, dt.datetime]]:
+    """The weeks (Monday to Sunday) and months that ended between the last
+    round and this one: what to call it, its first moment and the one after it.
+    Only the newest of each, however long the rounds were away."""
+
+    if last is None:
+        return []
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    monday, first = today - dt.timedelta(days=today.weekday()), today.replace(day=1)
+    ends = [("week", monday - dt.timedelta(days=7), monday), ("month", (first - dt.timedelta(days=1)).replace(day=1), first)]
+    return [(kind, start, end) for kind, start, end in ends if last < end <= now]
+
+
+def span_name(kind: str, start: dt.datetime, end: dt.datetime) -> str:
+    if kind == "month":
+        return f"{start:%B %Y}"
+    sunday = end - dt.timedelta(days=1)
+    return f"{start.day}{'' if start.month == sunday.month else f' {start:%B}'} to {sunday.day} {sunday:%B}"
+
+
+def review(rows: list[dict[str, Any]], kind: str, start: dt.datetime, end: dt.datetime, has: str, others: list[str] | None = None) -> dict[str, str]:
+    """A week or a month in plain words, by nexus_round.kos. has is
+    std/found.kos as Kosika has it now: only what is in there counts as changed."""
+
+    mine = [r for r in rows if start <= dt.datetime.fromisoformat(r["at"]) < end]
+    built = [{k: b[k] for k in ("name", "about", "why", "link", "examples", "hidden")} for r in mine for b in r["built"]]
+    inside = set(re.findall(r"(?m)^fn (\w+)", has))
+
+    def day(row: dict[str, Any]) -> str:
+        at = dt.datetime.fromisoformat(row["at"])
+        return f"{at.day} {at:%B}"
+
+    return rule("review", {"kind": kind, "name": span_name(kind, start, end), "rounds": len(mine), "read": sum(len(r["read"]) for r in mine),
+                           "merged": [b for b in built if b["name"] in inside], "waiting": [b["name"] for b in built if b["name"] not in inside],
+                           "left": [{"name": x["name"], "why": x["why"]} for r in mine for x in r["left"]], "ideas": [i for r in mine for i in r["ideas"]],
+                           "news": [n for r in mine for n in r["news"]], "stops": [f"{day(r)}: {plain(r['trouble'], 160)}" for r in mine if r["trouble"]],
+                           "others": others or []})
+
+
+def merged_by_others(start: dt.datetime, end: dt.datetime, root: Path = ROOT) -> list[str]:
+    """The titles of the pull requests that reached studio in that time."""
+
+    log = _do("git", "log", "--first-parent", "--merges", f"--since={start.isoformat()}", f"--until={end.isoformat()}", "--format=%s%x1f%b%x1e", "origin/studio", root=root)
+    titles = []
+    for one in log.split("\x1e"):
+        subject, _, body = one.strip().partition("\x1f")
+        if subject.startswith("Merge pull request #") and body.strip():
+            titles.append(plain(body.strip().splitlines()[0], 120))
+    return titles
 
 
 # ------------------------------------------------------------- on GitHub
@@ -503,6 +607,11 @@ def publish(repo: str, owner: str, root: Path = ROOT, wait: Callable[[float], No
                  "All of Kosika's checks passed, so I merged what I built into Kosika.")
         told = summary(row, saved)
     body = f"@{owner} **{told['title']}**\n\n{told['text']}\n\n[See the code](https://github.com/{repo}/commit/{_do('git', 'rev-parse', 'HEAD', root=root).strip()})"
+    rows = journal(root)
+    at = [dt.datetime.fromisoformat(r["at"]) for r in rows]
+    for kind, start, end in due(at[-2] if len(at) > 1 else None, at[-1]):
+        whole = review(rows, kind, start, end, _do("git", "show", f"origin/studio:{FOUND}", root=root), merged_by_others(start, end, root))
+        body += f"\n\n---\n\n### {whole['title']}\n\n{whole['text']}"
     issue = log_issue(repo)
     if issue is None:
         first = ("Nexus writes here after each round: what it read, built and threw away.\n\n**To stop the rounds, close this issue.** "
@@ -519,7 +628,7 @@ def main(arguments: list[str]) -> int:
         if act == "ready":  # said to the workflow, which does nothing on "no"
             print("yes" if permitted() and not stopped(repo) else "no")
         elif act == "work":
-            row = work(model=os.environ.get("NEXUS_MODEL", "").removeprefix("ollama:"), most=6)
+            row = work(model=os.environ.get("NEXUS_MODEL", "").removeprefix("ollama:"), most=6, sanjaya=os.environ.get("NEXUS_NEWS", ""))
             print("\n".join(summary(row).values()))
         elif act == "publish":
             print(publish(repo, owner))
