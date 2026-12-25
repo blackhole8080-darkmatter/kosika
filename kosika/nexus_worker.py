@@ -230,6 +230,17 @@ def hints_for(program: str, faults: list[str]) -> str:
 
     said = "".join("\n" + hint for look, hint in HINTS if any(re.search(look, fault) for fault in faults))
     ends = re.search(r"\.(?:first|last)\(\)(?!\.or\()", without_tests(program))
+    if any("'Bool' values have no methods" in fault for fault in faults) and ".contains(" in program:
+        said += "\ntext.contains(x) is already true or false: use it alone, as in if text.contains(x) { ... }."
+    if any("(left is " in fault for fault in faults):  # it runs, but gives a wrong answer
+        plain = without_tests(program)
+        turned = re.search(r'("(?:\\.|[^"\\])*")\.contains\((\w+)\)', plain)
+        if turned and not re.search(rf"\bfor {turned[2]} in\b", plain):  # "aeiou".contains(letter) is as it should be
+            said += (f"\n{turned[0]} asks whether {turned[1]} holds {turned[2]}. To ask whether {turned[2]} holds {turned[1]}, "
+                     f"write {turned[2]}.contains({turned[1]}).")
+        if ".index_of(" in plain and "ends_with" not in plain:
+            said += ("\nindex_of gives the first place, which may be the wrong one. For the end of a text use text.ends_with(x), "
+                     "and text.slice(0, text.length() - x.length()) takes that end off.")
     if ends and any(re.search(r"\w\?", fault) for fault in faults):
         return said + "\n.first() and .last() may be null. items[0] and items[items.length() - 1] are not, once you know the list is not empty."
     return said
@@ -312,6 +323,8 @@ def tests_of(source: str) -> str:
 
 NAMES = {"endswith": "ends_with", "startswith": "starts_with", "tolowercase": "lower", "tolower": "lower", "touppercase": "upper", "toupper": "upper",
          "tostring": "to_text", "indexof": "index_of", "isempty": "is_empty", "len": "length", "size": "length", "strip": "trim", "includes": "contains"}
+SIGNS = {**dict.fromkeys(("is_digit", "is_number", "is_numeric"), "0123456789"), **dict.fromkeys(("is_letter", "is_alpha", "is_lower_letter"), "abcdefghijklmnopqrstuvwxyz"),
+         **dict.fromkeys(("is_alphanumeric", "is_alnum"), "abcdefghijklmnopqrstuvwxyz0123456789")}
 #: Habits from other languages that have one meaning in Kosika: what to look
 #: for outside quoted text, what to write, and how to say it.
 HABITS = (
@@ -330,6 +343,9 @@ HABITS = (
     (re.compile(r"(?m)^([ \t]*|.*\{[ \t]*)(\w+)\.(append|concat)\((?=.*\)[ \t]*\}*[ \t]*$)"), r"\1\2 = \2.\3(", "I kept what append gives back."),
     (re.compile(r"\.(endsWith|endswith|startsWith|startswith|toLowerCase|toLower|toUpperCase|toUpper|toString|indexOf|isEmpty|len|size|strip|includes)\("),
      lambda m: f".{NAMES[m[1].lower()]}(", "I used Kosika's names for the methods."),
+    (re.compile(r"\b(\w+)\.(is_digit|is_number|is_numeric|is_letter|is_alpha|is_alphanumeric|is_alnum|is_lower_letter)\(\)"),
+     lambda m: f'"{SIGNS[m[2]]}".contains({m[1]}{"" if m[2] in ("is_digit", "is_number", "is_numeric", "is_lower_letter") else ".lower()"})',
+     "I looked the letters and digits up in a text that holds them."),
     (re.compile(r"\.equals\((\w+(?:\.\w+\(\))*)\)"), r" == \1", "I wrote == to compare."),
     (re.compile(r"\) or (-?\d+)(?=[ \t]*(?:[)}\n]|$))"), r").or(\1)", "I wrote .or(...) where a value may be missing."),
 )
@@ -348,6 +364,11 @@ def tidied(source: str) -> tuple[str, list[str]]:
         if said not in notes:
             notes.append(said)
 
+    # First, as a lone double quote in single ones would upset every look at what is quoted.
+    marks = re.sub(r"""(?<=[=(,\[] |.[(\[])'(?:\\?"|\\')'""", lambda m: '"\'"' if m[0] == "'\\''" else '"\\""', source)
+    if marks != source:
+        source = marks
+        note("I put the texts in double quotes.")
     for start, end in reversed(_tests_in(source)):
         block = re.sub(r"(?m)^([ \t]*)(?:let|var)[ \t]+(?=\w+[ \t]*=)", r"\1", source[start:end])
         if block != source[start:end]:
@@ -374,7 +395,7 @@ def tidied(source: str) -> tuple[str, list[str]]:
             bits[i] = now
             note("I wrote var for what changes later.")
     source = "".join(bits)
-    for change, said in ((items_by_number, "I wrote xs[i] for an item."), (last_return, "I put the last return at the end of the function."), (typed_lists, "I gave the empty list its type.")):
+    for change, said in ((letters, "I wrote text.chars()[i] for a letter."), (arrows, "I wrote for x in xs where ... { x } in place of filter and map."), (items_by_number, "I wrote xs[i] for an item."), (last_return, "I put the last return at the end of the function."), (typed_lists, "I gave the empty list its type.")):
         now = change(source)
         if now != source:
             source = now
@@ -398,6 +419,61 @@ def items_by_number(source: str) -> str:
                 end = m.end() + bit.start()
                 source = f"{source[:m.start()]}[{source[m.end():end]}]{source[end + 1:]}"
                 break
+    return source
+
+
+def letters(source: str) -> str:
+    """line[i] written as line.chars()[i], where line is a Text the function takes."""
+
+    for start, end in reversed(_blocks(source, r"(?m)^[ \t]*fn \w+[^{\n]*")):
+        body = source[start:end]
+        head = body.split("{", 1)[0]
+        texts = re.findall(r"(\w+): Text(?![\w\[?])", head.split("->")[0])
+        if texts:
+            look = re.compile(rf"(?<![\w.])({'|'.join(texts)})\[")
+            bits = QUOTED.split(body)
+            source = source[:start] + "".join(look.sub(r"\1.chars()[", bit) if i % 2 == 0 else bit for i, bit in enumerate(bits)) + source[end:]
+    return source
+
+
+ARROW = re.compile(r"\.(filter|map)\(\s*(?:\((\w+)\)|(\w+))\s*=>(?!\s*\{)")
+
+
+def arrows(source: str) -> str:
+    """xs.filter(x => x > 1) written as (for x in xs where x > 1 { x }), and
+    xs.map(x => x + 1) as (for x in xs { x + 1 }). They mean the same."""
+
+    for _ in range(20):
+        spans = [m.span() for m in QUOTED.finditer(source)]
+        m = next((m for m in ARROW.finditer(source) if not any(a <= m.start() < b for a, b in spans)), None)
+        if m is None:
+            break
+        end, depth = None, 1
+        for bit in re.finditer(r'"(?:\\.|[^"\\])*"|[()]', source[m.end():]):
+            depth += {"(": 1, ")": -1}.get(bit[0], 0)
+            if depth == 0:
+                end = m.end() + bit.start()
+                break
+        at = m.start()  # back over what the method is called on
+        while at > 0:
+            before = next((a for a, b in spans if b == at and source[a] == '"'), None)
+            if before is not None:
+                at = before
+            elif source[at - 1] in ")]":
+                depth, at = 1, at - 1
+                while at > 0 and depth:
+                    at -= 1
+                    if not any(a <= at < b for a, b in spans):
+                        depth += {")": 1, "]": 1, "(": -1, "[": -1}.get(source[at], 0)
+            elif re.match(r"[\w.]", source[at - 1]):
+                at -= 1
+            else:
+                break
+        if end is None or at == m.start():
+            break
+        name, body = m[2] or m[3], source[m.end():end].strip()
+        inner = f" where {body} {{ {name} }}" if m[1] == "filter" else f" {{ {body} }}"
+        source = f"{source[:at]}(for {name} in {source[at:m.start()]}{inner}){source[end + 1:]}"
     return source
 
 

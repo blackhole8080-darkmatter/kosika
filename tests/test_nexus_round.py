@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import subprocess
 import urllib.request
 from pathlib import Path
@@ -15,6 +16,7 @@ from kosika import (
     nexus_laptop,
     nexus_mind,
     nexus_news,
+    nexus_own,
     nexus_round,
     nexus_sources,
 )
@@ -77,7 +79,7 @@ def folder(tmp_path: Path) -> Path:
 
 def a_round(folder: Path, program: str, **more: object) -> dict:
     return nexus_round.work(folder, **{"given": True, "think": lambda ask: (program, ""), "fetch": pages,  # type: ignore[arg-type]
-                                       "native": str(native_binary() or ""), "told": lambda _: None, **more})
+                                       "native": str(native_binary() or ""), "told": lambda _: None, "own": list, **more})
 
 
 def test_nothing_is_read_or_written_without_a_permission(folder):
@@ -157,6 +159,54 @@ def test_a_wrong_or_unplain_program_is_thrown_away(folder, program, why):
     row = a_round(folder, program)
     assert not row["built"] and why in row["left"][0]["why"]
     assert not (folder / nexus_round.FOUND).exists()
+
+
+def test_every_order_for_a_part_of_kosika_is_a_fair_exam():
+    finds = nexus_own.finds()
+    known = nexus_round.taken_names()
+    assert len({f["name"] for f in finds}) == len(finds) == len(nexus_own.ORDERS)
+    for find in finds:
+        assert find["name"] not in known - _found_names(), find["name"]
+        assert all(t["type"] for t in find["takes"]) and find["gives"], find["name"]
+        assert len({tuple(c["args"]) for c in find["cases"]}) == len(find["cases"]) >= 9, find["name"]
+        shown, hidden = nexus_round.split(find["cases"])
+        assert len({c["gives"] for c in hidden}) >= 2 and len({c["gives"] for c in shown}) >= 2, find["name"]
+        assert not nexus_round.already(find), find["name"]
+
+
+def _found_names() -> set[str]:
+    """What Nexus built already: an order that is done stays on the list."""
+
+    path = ROOT / nexus_round.FOUND
+    return set(re.findall(r"(?m)^fn (\w+)", path.read_text(encoding="utf-8"))) if path.is_file() else set()
+
+
+def test_a_part_of_kosika_is_built_like_any_other_find(folder):
+    if native_binary() is None:
+        pytest.skip("the Go engine is not here")
+    part = next(f for f in nexus_own.finds() if f["name"] == "singular_word")
+    right = """fn singular_word(word: Text) -> Text {
+  if word.ends_with("ies") and word.length() > 5 { return word.slice(0, word.length() - 3) + "y" }
+  if word.ends_with("s") and not word.ends_with("ss") and word.length() > 3 { return word.slice(0, word.length() - 1) }
+  return word
+}"""
+    row = a_round(folder, right, own=lambda: [dict(part)], most=1)
+    assert [b["name"] for b in row["built"]] == ["singular_word"], row["left"]
+    assert "stand without Python" in row["built"][0]["why"]
+    # It is not put on the shelf again, and an answer that changed since is asked anew.
+    assert not [f for f in json.loads((folder / nexus_round.SHELF).read_text(encoding="utf-8")) if f.get("own")]
+    assert not a_round(folder, right, own=lambda: [dict(part)])["built"]
+
+
+def test_a_waiting_part_gets_todays_answers(folder):
+    part = next(f for f in nexus_own.finds() if f["name"] == "singular_word")
+    old = {**part, "cases": part["cases"][:3]}
+    a_round(folder, "", own=lambda: [old], most=0)
+    a_round(folder, "", own=lambda: [part], most=0)
+    waiting = [f for f in json.loads((folder / nexus_round.SHELF).read_text(encoding="utf-8")) if f.get("own")]
+    assert [len(f["cases"]) for f in waiting] == [12]
+    a_round(folder, "", own=list, most=0)  # the Python part is gone, and so is the order
+    assert not [f for f in json.loads((folder / nexus_round.SHELF).read_text(encoding="utf-8")) if f.get("own")]
 
 
 def test_a_model_that_is_gone_costs_no_idea(folder):
@@ -399,7 +449,7 @@ def test_the_laptop_never_takes_what_github_takes_next(two):
     root, _ = two
     shelf = json.loads((root / nexus_round.SHELF).read_text())
     ours = [f["name"] for f in nexus_laptop.picks(root)]
-    githubs = [shelf[int(p["at"])]["name"] for p in nexus_round.rule("choose", {"finds": [{"name": f["name"], "about": f["about"]} for f in shelf], "most": 6})["picks"]]
+    githubs = [shelf[int(p["at"])]["name"] for p in nexus_round.rule("choose", {"finds": nexus_round.offered(shelf), "most": 6})["picks"]]
     assert len(ours) == nexus_laptop.MOST and not set(ours) & set(githubs)
 
 
