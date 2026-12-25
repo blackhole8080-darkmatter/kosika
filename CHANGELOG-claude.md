@@ -1048,6 +1048,21 @@ Checked: on functions not looked at while building it, Go 152 of 673. Python was
 gaps are left, so most functions are still refused. The original is run on your computer, so read a file
 only if you would run it. Numbers and limits: `benchmarks/reading/README.md`.
 
+## 2026-12-25 · Live apps and games
+
+Changed: `std/live.kos` and `kosika play FILE.kos` (native/play.go, play_app.go, play_page.html). An app
+is `start`, `on` and `look`, plain functions that Kosika calls for each click, key, letter or tick. The
+page decides nothing. `--save PAGE.html` packs the app and the engine, as WebAssembly, in one page
+(8.2 MB) that needs no server and no network. An event may take 5 seconds, and when it fails the app
+stays as it was. The page answers this computer only. Examples: `examples/live/todo.kos` and
+`examples/live/lanterns.kos`. AGENT_GUIDE.md now shows `{..task, done: true}`, which it had left out.
+
+Tests run: native/play_test.go 3, tests/test_live_apps.py 3, live.kos 5, todo.kos 3 and lanterns.kos 4 in
+both engines. Tried by hand in Chromium, opened and saved: the game drew 60 times a second in both, and
+at iPhone 13 size a held button steered the boat. The saved page made no network request.
+
+Untested: Safari, Firefox, a real phone, Windows, and an app much bigger than these two.
+
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the

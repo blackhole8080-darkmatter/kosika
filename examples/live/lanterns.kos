@@ -1,0 +1,117 @@
+// A small game: steer the boat and catch the lanterns before they reach the
+// water. Open it with: kosika play examples/live/lanterns.kos
+//
+// The whole game is `on`, so the tests below play it without a screen.
+import "std/live.kos"
+
+record Lantern { x: Number y: Number }
+
+record Game {
+  playing: Bool
+  boat: Number
+  lanterns: Lantern[]
+  wait: Number
+  caught: Number
+  lives: Number
+}
+
+fn wide() -> Number { return 640 }
+
+fn water() -> Number { return 400 }
+
+fn start() -> Game {
+  return {playing: false, boat: 320, lanterns: [], wait: 0, caught: 0, lives: 3}
+}
+
+fn on(game: Game, event: Event) -> Game {
+  if event.name == "play" { return {..start(), playing: true} }
+  if game.playing and event.name == "tick" { return moved(steered(game, event), event) }
+  return game
+}
+
+fn steered(game: Game, event: Event) -> Game {
+  let step = 420 * event.seconds
+  var boat = game.boat
+  if is_held(event, "left") { boat -= step }
+  if is_held(event, "right") { boat += step }
+  return {..game, boat: boat.clamp(50, wide() - 50)}
+}
+
+fn moved(game: Game, event: Event) -> Game {
+  // They fall faster as more are caught.
+  let fall = (90 + 6 * game.caught) * event.seconds
+  var up: Lantern[] = []
+  var caught = game.caught
+  var lives = game.lives
+  for lantern in game.lanterns {
+    let y = lantern.y + fall
+    if y >= water() - 30 and (lantern.x - game.boat).abs() < 58 {
+      caught += 1
+    } else if y >= water() {
+      lives -= 1
+    } else {
+      up = up.append({x: lantern.x, y: y})
+    }
+  }
+  var wait = game.wait - event.seconds
+  if wait <= 0 {
+    up = up.append({x: 40 + event.chance * (wide() - 80), y: 0 - 20})
+    wait = 1.4
+  }
+  return {playing: lives > 0, boat: game.boat, lanterns: up, wait: wait, caught: caught, lives: lives}
+}
+
+fn look(game: Game) -> View {
+  let shown = stack([
+    heading("Lanterns"),
+    words(told(game)),
+    picture(wide(), 460, "#101830", scene(game)),
+    row([button("Left", "left"), button("Right", "right"), button(if game.playing { "Start again" } else { "Play" }, "play")])
+  ])
+  return if game.playing { ticking(shown, 60) } else { shown }
+}
+
+fn told(game: Game) -> Text {
+  if game.playing { return f"Caught {game.caught}. Lives left: {game.lives}." }
+  if game.lives == 0 { return f"The night is over. You caught {game.caught}." }
+  return "Steer with the left and right keys, or hold the buttons."
+}
+
+fn scene(game: Game) -> Drawn[] {
+  var marks: Drawn[] = [disc(540, 80, 34, "#f3ead2"), box(0, water(), wide(), 60, "#1f3f66")]
+  for lantern in game.lanterns {
+    marks = marks.append(disc(lantern.x, lantern.y, 20, "#7a3d1a"))
+    marks = marks.append(disc(lantern.x, lantern.y, 13, "#ffb347"))
+  }
+  marks = marks.append(box(game.boat - 50, water() - 14, 100, 20, "#c98a55"))
+  marks = marks.append(stroke(game.boat, water() - 14, game.boat, water() - 70, "#e9d9bd"))
+  return marks
+}
+
+fn playing_with(lanterns: Lantern[], lives: Number) -> Game {
+  return {..start(), playing: true, lanterns: lanterns, wait: 5, lives: lives}
+}
+
+// The game after `seconds` with these keys down.
+fn after(game: Game, seconds: Number, held: Text[]) -> Game {
+  return on(game, Event(name: "tick", seconds: seconds, held: held))
+}
+
+test "nothing moves before play is pressed" {
+  expect after(start(), 0.1, ["left"]).boat == 320
+}
+
+test "the boat moves while a key is held and stays on the screen" {
+  expect after(playing_with([], 3), 0.1, ["left"]).boat < 320
+  expect after(playing_with([], 3), 9, ["left"]).boat == 50
+}
+
+test "a lantern over the boat is caught" {
+  expect after(playing_with([{x: 330, y: 365}], 3), 0.1, []).caught == 1
+  expect after(playing_with([{x: 330, y: 365}], 3), 0.1, []).lives == 3
+}
+
+test "the last lantern missed ends the night" {
+  expect not after(playing_with([{x: 40, y: 395}], 1), 0.1, []).playing
+  expect look(after(playing_with([{x: 40, y: 395}], 1), 0.1, [])).ticks == 0
+}

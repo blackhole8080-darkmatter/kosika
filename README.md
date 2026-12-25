@@ -141,6 +141,36 @@ environment does not install Kosika. See
 [DEVELOPMENT.md](DEVELOPMENT.md#cross-language-component-contracts) and the
 [Python uppercase example](examples/components/uppercase_python.py).
 
+## Live apps and games
+
+An app is three plain functions: how it starts, what each event changes, and
+what to show.
+
+```kosika
+import "std/live.kos"
+
+record Counter { count: Number }
+
+fn start() -> Counter { return {count: 0} }
+
+fn on(app: Counter, event: Event) -> Counter {
+  return if event.name == "add" { {count: app.count + 1} } else { app }
+}
+
+fn look(app: Counter) -> View {
+  return stack([words(f"Clicked {app.count} times"), button("Add one", "add")])
+}
+```
+
+    kosika play examples/live/lanterns.kos
+    kosika play examples/live/lanterns.kos --save lanterns.html
+
+The first opens it on this computer. The second writes one page of about 8 MB
+that holds the app and Kosika itself, so it opens on another computer or a
+phone with no server and no network. The functions cannot reach a file, the
+network or a model, and `kosika test` can play a whole game without a screen.
+Both commands need Go installed, for the Go engine.
+
 ## The same functions in Python or Go
 
     kosika translate examples/translate/shop.kos --to go
