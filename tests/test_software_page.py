@@ -315,6 +315,55 @@ console.log(JSON.stringify(out));
         self.assertGreater(made["wide"]["tall"], made["sharp"]["tall"])
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_power_gives_a_low_wide_stance_that_lets_go_in_the_air(self) -> None:
+        script = r"""
+(0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaLife,D=Math.PI/180;
+const m3=(a,b)=>{const o=[];for(let i=0;i<3;i++)for(let j=0;j<3;j++)o.push(a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]);return o},ap=(m,p)=>[0,1,2].map(i=>m.r[i*3]*p[0]+m.r[i*3+1]*p[1]+m.r[i*3+2]*p[2]+m.t[i]);
+const rot=(x,y,z)=>{const c=v=>Math.cos(v*D),s=v=>Math.sin(v*D);return m3([c(z),-s(z),0,s(z),c(z),0,0,0,1],m3([c(y),0,s(y),0,1,0,-s(y),0,c(y)],[1,0,0,0,c(x),-s(x),0,s(x),c(x)]))};
+const parts=[['root','',[0,.95,0]],['chest','root',[0,.1,0]],['head','chest',[0,.5,0]],...['l','r'].flatMap(s=>{const x=s==='l'?1:-1;return [['arm_'+s,'chest',[.235*x,.42,0]],['fore_'+s,'arm_'+s,[0,-.31,0]],['thigh_'+s,'root',[.095*x,-.02,0]],['shin_'+s,'thigh_'+s,[0,-.45,0]],['foot_'+s,'shin_'+s,[0,-.45,0]]]})].map(([name,parent,joint])=>({name,parent,joint}));
+const K1=(part,axis,...k)=>({part,axis,keys:k.map(([t,v])=>({t,v}))});
+// a guard on nearly straight legs, one fast cut at 2 s, and a leap between 4 s and 5 s
+const tracks=[K1('root','py',[0,.91],[4,.91],[4.4,1.5],[4.6,1.5],[5,.91]),K1('thigh_l','x',[0,-24]),K1('shin_l','x',[0,30]),K1('thigh_r','x',[0,14]),K1('shin_r','x',[0,16]),K1('arm_r','x',[0,-60],[2,-150],[2.15,-60]),K1('fore_r','x',[0,-20])];
+const value=(part,axis,t,d)=>{const tr=tracks.find(q=>q.part===part&&q.axis===axis);if(!tr)return d;const k=tr.keys;if(t<=k[0].t)return k[0].v;for(let i=1;i<k.length;i++)if(t<=k[i].t)return k[i-1].v+(k[i].v-k[i-1].v)*(t-k[i-1].t)/(k[i].t-k[i-1].t);return k[k.length-1].v};
+const plain=t=>{const o={};for(const p of parts){const v=a=>value(p.name,a,t,0),l={r:rot(v('x'),v('y'),v('z')),t:p.name==='root'?[v('px'),value('root','py',t,.95),v('pz')]:p.joint};o[p.name]=p.parent?{r:m3(o[p.parent].r,l.r),t:ap(o[p.parent],l.t)}:l}return o};
+const make=(size,who=0)=>K.make({seconds:6,parts,tracks,camera:[{t:0},{t:6}],props:[{kind:'power',at:[who,0],size,t0:0,t1:6}]},value,plain),gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+const S=make(1),a=S(1),p=plain(1),up=S(4.5),q=plain(4.5);let slide=0,jolt=0,sound=true,low=9,b=null,c=null;
+for(let i=0;i<=84;i++){const P=S(i/24);for(const k in P){sound=sound&&P[k].t.every(Number.isFinite)&&P[k].r.every(Number.isFinite);if(b)jolt=Math.max(jolt,Math.hypot(...P.root.t.map((v,n)=>v-2*c.root.t[n]+b.root.t[n])))}
+  for(const f of ['foot_l','foot_r'])slide=Math.max(slide,gap(P[f].t,a[f].t));low=Math.min(low,P.root.t[1]);b=c;c=P}
+const yaw=M=>Math.atan2(M.r[2],M.r[8])/D,apart=P=>P.foot_l.t[2]-P.foot_r.t[2];
+console.log(JSON.stringify({sound,slide,jolt,drop:p.root.t[1]-a.root.t[1],wider:apart(a)-apart(p),toe:yaw(a.foot_r),heel:Math.abs(a.foot_r.r[5]),hips:yaw(a.root),driven:p.root.t[1]-low,forward:S(2.08).root.t[2]-a.root.t[2],back:S(1.7).root.t[2]-a.root.t[2],
+  air:Math.max(...Object.keys(q).map(k=>gap(up[k].t,q[k].t))),again:gap(make(1)(2.1).fore_r.t,S(2.1).fore_r.t),nobody:make(1,3)===plain}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "life.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        made = json.loads(run.stdout)
+        self.assertTrue(made["sound"] and made["nobody"])
+        self.assertLess(made["slide"], 0.01, "a planted foot moves")
+        self.assertLess(made["jolt"], 0.05, "the hips jolt from one frame to the next")
+        self.assertGreater(made["drop"], 0.06)
+        self.assertGreater(made["wider"], 0.2)
+        self.assertLess(made["toe"], -40)  # the back foot is turned out, and its sole is down
+        self.assertLess(made["heel"], 0.05)
+        self.assertLess(made["hips"], -15)
+        self.assertLess(made["back"], -0.02)  # the weight goes back before the cut, and in behind it
+        self.assertGreater(made["forward"], 0.04)
+        self.assertLess(made["air"], 1e-3, "a leap is held to a stance")
+        self.assertLess(made["again"], 1e-9)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_cloak_rides_over_a_blade_that_is_held_against_it(self) -> None:
+        script = """
+require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
+const J={root:[0,.95,0],chest:[0,1.05,0],head:[0,1.55,0],arm_l:[.235,1.47,0],arm_r:[-.235,1.47,0],fore_l:[.235,1.16,0],fore_r:[-.235,1.16,0],thigh_l:[.095,.93,0],thigh_r:[-.095,.93,0],shin_l:[.095,.48,0],shin_r:[-.095,.48,0]};
+const pose=()=>Object.fromEntries(Object.entries(J).map(([n,p])=>[n,{r:I,t:p}])),A=[-.7,.75,-.2],B=[.7,.75,-.2]; // a sword held level behind the thighs, just where the cloak hangs
+const near=bl=>{const m=C.make(C.of('red cloak'),pose,0,[0,0],1,bl),s=m.at(2)[0];let d=9;for(let i=s.cols;i<s.rows*s.cols;i++)d=Math.min(d,Math.hypot(s.p[i*3+1]-A[1],s.p[i*3+2]-A[2]));return d};
+console.log(JSON.stringify({held:near(()=>[[A,B]]),none:near(undefined)}));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "cloth.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        out = json.loads(run.stdout)
+        self.assertGreater(out["held"], 0.03, "the blade goes through the cloak")
+        self.assertLess(out["none"], 0.02, "the blade was never in the way")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_life_shifts_the_weight_and_keeps_the_feet(self) -> None:
         script = r"""
 (0,eval)(require('fs').readFileSync(process.argv[1],'utf8'));const K=globalThis.KosikaLife,D=Math.PI/180;

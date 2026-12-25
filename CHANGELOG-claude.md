@@ -62,6 +62,22 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Stronger fight poses
+
+Changed: `software/life.js`, `cloth.js`, `player.html`, `std/software.kos`, `long_duel_dusk.kos`. A new
+prop, `sw_power(who, amount, t0, t1)`, gives a fighter a low, wide stance with the back foot turned out
+and the hips side-on, draws the weight back before a fast cut and drives it in behind, and throws the
+free arm the other way. It is worked out as the shot is drawn, so it adds no key and `long_duel.kos` is
+unchanged. The feet are planted again after it, and it lets go in a leap or a fall. Cloth now rides over
+a sword held against it.
+
+Tests run: `tests/test_software_page.py` and `test_software_film.py` 41, two of them new;
+`std/software.kos` 26 on both engines; program hashes. Over the whole duel, 12 drawings a second, no
+blade enters a body and a planted foot moves 2 cm at most, in one landing.
+
+Untested: live playback on a laptop. A very fast cut can still pass through cloth, and the cloak
+bunches up behind the shoulders in quick moves.
+
 ## 2026-12-25 · The long duel, polished
 
 Changed: `software/cloth.js`, `styles.js`, `player.html`. A cloak's clasps and cord now lie on the

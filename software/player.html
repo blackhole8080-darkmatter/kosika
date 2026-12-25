@@ -467,6 +467,9 @@ function sculptedFigures(props){if(!window.KosikaSculpt||!(scene.look==='clay'||
 function palFor(L,pre){if(!pre)return {mats:L.mats,eyes:L.eyes};if(pre==='rival.'||!L.matsCrowd)return {mats:L.matsRival,eyes:L.eyesRival};
   const n=parseInt(pre.replace(/\D/g,''))||0;return {mats:L.matsCrowd[n%L.matsCrowd.length],eyes:L.eyesRival}}
 // in a film style the words may also name a colour ("dark skin", "saffron cloth", "indigo coat"): it is mixed into the style's own
+// every sword in the scene at time t, from the hand to the point
+function bladesAt(t,poseAt){const sw=(scene.props||[]).filter(p=>p.kind==='sword');if(!sw.length)return [];const P=poseAt(t),roots=scene.parts.filter(q=>q.name==='root'||q.name.endsWith('.root')).map(q=>q.name.slice(0,-4));
+  return sw.map(p=>{const fr=(roots[Math.round((p.at||[0])[0]||0)]||'')+'fore_r',a=(11.53+tv(fr,'wrist',t,0))*D,h=ap(P[fr],[0,-.33,0]);return [h,V.add(h,V.mul(V.norm(V.sub(ap(P[fr],[0,-.33-Math.sin(a),Math.cos(a)]),h)),p.size))]})}
 // how far forward a sculpted chest is at a place on it, in the chest's own axes: what a clasp lies on
 function chestFront(body){if(body.chestFront)return body.chestFront;const C=body.restPose.chest,G=.006,N=60,g=new Float32Array(N*N).fill(-1),p=body.pos;
   const inv=q=>{const d=V.sub(q,C.t),r=C.r;return [r[0]*d[0]+r[3]*d[1]+r[6]*d[2],r[1]*d[0]+r[4]*d[1]+r[7]*d[2],r[2]*d[0]+r[5]*d[1]+r[8]*d[2]]};
@@ -478,7 +481,7 @@ let clothScene=null,cloths={};
 function drapes(figures,poseAt,t,wind,eye,L){if(!window.KosikaCloth)return;if(clothScene!==scene){clothScene=scene;cloths={}}
   const k=scene.camera;let start=0;for(let i=1;i<k.length;i++)if(k[i].t<=t+1e-6&&k[i].t-k[i-1].t<.03)start=k[i].t;
   figures.forEach((f,i)=>{const sheets=window.KosikaCloth.of(f.words);if(!sheets.length)return;
-    const key=f.pre+'|'+start,made=cloths[key]||(cloths[key]=window.KosikaCloth.make(sheets,q=>{const P=poseAt(q);return f.pre?Object.fromEntries(Object.entries(P).filter(([n])=>n.startsWith(f.pre)).map(([n,m])=>[n.slice(f.pre.length),m])):P},start,wind||[.5,-.2],i+1));
+    const key=f.pre+'|'+start,made=cloths[key]||(cloths[key]=window.KosikaCloth.make(sheets,q=>{const P=poseAt(q);return f.pre?Object.fromEntries(Object.entries(P).filter(([n])=>n.startsWith(f.pre)).map(([n,m])=>[n.slice(f.pre.length),m])):P},start,wind||[.5,-.2],i+1,q=>bladesAt(q,poseAt)));
     // a sheet with the sky behind it lets light through, so its colour is brighter than the same cloth on a body
     const thin=c=>c.map(v=>Math.min(1,v*1.65+.02)),mats=kitPal(L,f).mats,said=window.KosikaSculpt.words(f.words).said.cloak,red=thin(said?L.mats[2].map((v,j)=>v*.15+said[j]*.85):mats[2]),sash=thin(mats[2]);
     if(sheets[0].name==='cloak')window.KosikaCloth.clasp(poseAt(t)[f.pre+'chest'],mats[4],(a,b,c,na,nb,nc,col)=>{vtx(a,na,col,0);vtx(b,nb,col,0);vtx(c,nc,col,0)},chestFront(sculptFor(f.pre,f.words,scene.parts).body));

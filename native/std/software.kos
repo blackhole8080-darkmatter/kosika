@@ -27,7 +27,7 @@
 // the scene as JSON. Every name starts with sw_ or Sw, because all Kosika
 // modules share one namespace.
 
-export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_lay, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth, sw_retime, sw_spans, sw_stretch, sw_stretch_shot, sw_blocks, sw_roll, SwPanel, sw_board, sw_city, sw_city_rising, sw_spire, sw_terrace, sw_dressing, sw_bowls, sw_kite, sw_letter, sw_life, sw_blow, sw_city_problems, sw_frame_problems_of]
+export [SwPart, SwKey, SwTrack, SwCamKey, SwProp, SwBeat, SwScene, sw_figure, sw_figure_as, sw_as, sw_who, sw_joint, sw_figures, sw_foot_height_of, sw_foot_lowest_of, sw_part_names, sw_key, sw_track, sw_walk, sw_stop, sw_look_up, sw_point, sw_camera, sw_scene, sw_value, sw_at, sw_just, sw_orbit, sw_block, sw_steps, sw_pillar, sw_ball, sw_ramp, sw_tree, sw_hill, sw_plain_tree, sw_hash, sw_path_problems, sw_is_set, sw_set_pieces, sw_move, sw_set_track_problems, sw_set_moves, sw_set_moved, sw_set_problems, sw_inside, SwPiece, sw_piece, sw_cuts, sw_view_problems, sw_cam_at, SwSpot, sw_spot, sw_frame_problems, sw_when, sw_problems, sw_foot_height, sw_foot_lowest, sw_leg_length, sw_join, sw_over, sw_lay, sw_hold, sw_looks, sw_kinds, sw_with_look, sw_smooth, sw_retime, sw_spans, sw_stretch, sw_stretch_shot, sw_blocks, sw_roll, SwPanel, sw_board, sw_city, sw_city_rising, sw_spire, sw_terrace, sw_dressing, sw_bowls, sw_kite, sw_letter, sw_life, sw_power, sw_blow, sw_city_problems, sw_frame_problems_of]
 
 // joint: where this part turns, in its parent's frame.
 // centre: the middle of its ellipsoid, from its own joint. radii: its size.
@@ -67,7 +67,7 @@ record SwScene { title: Text seconds: Number fps: Number look: Text parts: SwPar
 // prints, golden dusk, a city in ink and wash.
 fn sw_looks() -> Text[] { return ["chalkboard", "comic", "painted", "clay", "xray", "agni", "chhaya", "vira", "rangoli", "sandhya", "nagari"] }
 
-fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water", "city", "spire", "terrace", "dressing", "kite", "letter", "life", "wind"] }
+fn sw_kinds() -> Text[] { return ["floor", "moon", "stars", "comet", "scarf", "spark", "speed", "impact", "skyline", "lantern", "orb", "warrior", "block", "steps", "pillar", "ball", "ramp", "tree", "hill", "plaintree", "sword", "dust", "debris", "fire", "water", "city", "spire", "terrace", "dressing", "kite", "letter", "life", "power", "wind"] }
 
 // ---------------------------------------------------------------- set pieces
 // Grey stand-ins for building a set, like blocking out a level: a block (a box), a flight of steps
@@ -190,12 +190,20 @@ fn sw_letter(who: Number, side: Text, t0: Number, t1: Number) -> SwProp {
 fn sw_life(who: Number, side: Text, amount: Number, t0: Number, t1: Number) -> SwProp {
   return {kind: "life", at: [who, if side == "r" { -1 } else { 1 }], size: amount, t0: t0, t1: t1}
 }
+// A fighter's strength in figure `who`: a low, wide stance with the back foot turned out and the hips
+// side-on, the weight drawn back before a fast cut and driven in behind it, the free arm thrown the
+// other way. The viewport works it out from the fight's own keys as it draws (software/life.js), so it
+// costs none and changes none, and it lets go in a leap or a fall. `amount` is 1 for a champion; try 0.8
+// where fighters stand close, and look at the blades again.
+fn sw_power(who: Number, amount: Number, t0: Number, t1: Number) -> SwProp {
+  return {kind: "power", at: [who, 0], size: amount, t0: t0, t1: t1}
+}
 // The wind, in metres a second along x and z. Cloaks, long sashes and hair answer it in the film
 // styles (software/cloth.js); a breeze is about 2, a hero's wind 5, a storm 10.
 fn sw_blow(x: Number, z: Number, t0: Number, t1: Number) -> SwProp {
   return {kind: "wind", at: [x, z], size: 1, t0: t0, t1: t1}
 }
-// What is wrong with a rooftop, with a kite or a letter nobody holds, and with life in nobody.
+// What is wrong with a rooftop, with a kite or a letter nobody holds, and with life or power in nobody.
 fn sw_held_problems(scene: SwScene) -> Text[] {
   var out: Text[] = []
   let n = sw_figures(scene).length()
@@ -208,10 +216,10 @@ fn sw_held_problems(scene: SwScene) -> Text[] {
     if p.at.length() != 5 { out = out.append("a dressing needs 5 numbers in at; this one has " + p.at.length().to_text()) }
     if p.size < 0 or p.size > 1 { out = out.append("standing rain of " + p.size.to_text() + " is outside 0 to 1") }
   }
-  for p in scene.props where p.kind == "life" {
-    if p.at.length() != 2 { out = out.append("life needs 2 numbers in at; this one has " + p.at.length().to_text()) } else {
-      if p.at[0] < 0 or p.at[0] >= n { out = out.append("life is given to figure " + p.at[0].to_text() + ", but the scene has " + n.to_text() + ", counted from 0") }
-      if p.size < 0 or p.size > 1.5 { out = out.append("an amount of life of " + p.size.to_text() + " is outside 0 to 1.5") }
+  for p in scene.props where p.kind == "life" or p.kind == "power" {
+    if p.at.length() != 2 { out = out.append(p.kind + " needs 2 numbers in at; this one has " + p.at.length().to_text()) } else {
+      if p.at[0] < 0 or p.at[0] >= n { out = out.append(p.kind + " is given to figure " + p.at[0].to_text() + ", but the scene has " + n.to_text() + ", counted from 0") }
+      if p.size < 0 or p.size > 1.5 { out = out.append("an amount of " + p.kind + " of " + p.size.to_text() + " is outside 0 to 1.5") }
     }
   }
   for p in scene.props where p.kind == "wind" {
@@ -1158,6 +1166,14 @@ test "what stands on a roof leaves the +x side open, and too much rain is caught
   bad = sw_scene("t", 2, sw_figure(), [], cam, [sw_dressing(1, 0, 14, 12, 3, 2, 0, 2)], [])
   expect sw_problems(good) == [] and (for b in sw_bowls(1, 0, 14, 12) where b[0] > -4 { b }) == []
   expect sw_problems(bad).length() == 1 and sw_problems(bad)[0].contains("standing rain of 2")
+}
+
+test "power goes to a fighter that is there, in an amount a body can give" {
+  cam = [sw_camera(0, [0, 1, 4], [0, 1, 0], 40)]
+  good = sw_scene("t", 2, sw_figure(), [], cam, [sw_power(0, 0.8, 0, 2)], [])
+  bad = sw_scene("t", 2, sw_figure(), [], cam, [sw_power(1, 1, 0, 2), sw_power(0, 2, 0, 2)], [])
+  expect sw_problems(good) == []
+  expect sw_problems(bad).length() == 2 and sw_problems(bad).join("").contains("power is given to figure 1") and sw_problems(bad).join("").contains("an amount of power of 2")
 }
 
 test "life goes to a figure that is there, in a natural amount" {

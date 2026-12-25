@@ -9,7 +9,8 @@
 // out is kept: frame 90 is the same whether it is drawn after frame 89 or on its own.
 //
 //   KosikaCloth.of(words)                     the sheets the words ask for
-//   KosikaCloth.make(sheets, poseAt, start, wind, seed)   the cloth of one figure in one shot, from `start` seconds:
+//   KosikaCloth.make(sheets, poseAt, start, wind, seed, blades)   the cloth of one figure in one shot, from `start` seconds:
+//                                             (blades(t), if given, is each sword as [hand, point]: cloth rides over them)
 //     .at(t)                                  each sheet's points at time t: { sheet, rows, cols, p }
 //   KosikaCloth.clasp(chest, colour, tri)      what holds a cloak on, in the chest's own axes
 //   KosikaCloth.draw(piece, eye, colours, tri)   finer, turned to the eye, as triangles. tri(a, b, c, na, nb, nc, colour, tone):
@@ -34,7 +35,8 @@ function of(words){const w=(words||'').toLowerCase(),out=[];if(/\b(cloak|cape)\b
 const STEP=1/120,KEEP=2; // a step of the cloth, and how many steps apart its places are kept
 // Where the held edge sits: on the body, never inside it, or the row below is pushed out and pulled long.
 function held(s,u){let p=s.top(u);for(let r=0;r<6;r++)for(const [n,a,b,R] of BODY)if(n===s.part){const e=sub(b,a),w=Math.max(0,Math.min(1,dot(sub(p,a),e)/dot(e,e))),c=add(a,mul(e,w)),d=sub(p,c),l=Math.hypot(...d);if(l<R+.014&&l>1e-6)p=add(c,mul(d,(R+.014)/l))}return p}
-function make(sheets,poseAt,start,wind,seed){
+const BLADE=.030,CUT=.09; // half a blade and the cloth's own thickness; a point that moves farther than CUT in 1/60 s is a cut, gone before cloth can answer
+function make(sheets,poseAt,start,wind,seed,blades){
   const S=sheets.map((s,k)=>{const n=s.rows*s.cols,p=new Float64Array(n*3),links=[],id=(i,j)=>i*s.cols+j,
       flat=(i,j)=>{const v=i/(s.rows-1),u=j/(s.cols-1)*2-1;return [u*s.wide(v)/2,-v*s.long]},
       link=(a,b,A,B,k)=>links.push(a,b,Math.hypot(A[0]-B[0],A[1]-B[1]),k);
@@ -42,12 +44,13 @@ function make(sheets,poseAt,start,wind,seed){
       to(i+1,j,1);to(i,j+1,1);to(i+1,j+1,.5);to(i+1,j-1,.5);to(i+2,j,.02);to(i,j+2,.004)}
     return {s,top:Array.from({length:s.cols},(_,j)=>held(s,j/(s.cols-1)*2-1)),p,q:new Float64Array(n*3),links,drop:s.long/(s.rows-1),kept:[],f:new Float64Array(n*3),k}});
   const places=new Map(),bodyAt=i=>{ // the held edges and the rods, 60 times a second and evenly between
-    if(!places.has(i)){const P=poseAt(Math.max(0,start+i*STEP*2));places.set(i,{rods:BODY.map(([n,a,b])=>[ap(P[n],a),ap(P[n],b)]),tops:S.map(c=>c.top.map(q=>ap(P[c.s.part],q)))})}
+    if(!places.has(i)){const P=poseAt(Math.max(0,start+i*STEP*2));places.set(i,{rods:BODY.map(([n,a,b])=>[ap(P[n],a),ap(P[n],b)]).concat(blades?blades(Math.max(0,start+i*STEP*2)):[]),tops:S.map(c=>c.top.map(q=>ap(P[c.s.part],q)))})}
     return places.get(i)};
   let done=-1;
   const blend=(a,b,u)=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u];
   function step(n){ // one step; before 0 the figure holds the pose it starts in and the cloth settles
-    const x=Math.max(0,n)/2,i=Math.floor(x),u=x-i,A=bodyAt(i),B=u?bodyAt(i+1):A,rods=A.rods.map((r,k)=>[blend(r[0],B.rods[k][0],u),blend(r[1],B.rods[k][1],u)]),t=start+n*STEP;
+    const x=Math.max(0,n)/2,i=Math.floor(x),u=x-i,A=bodyAt(i),B=u?bodyAt(i+1):A,rods=A.rods.map((r,k)=>[blend(r[0],B.rods[k][0],u),blend(r[1],B.rods[k][1],u)]),t=start+n*STEP,
+      idle=rods.map((r,k)=>k>=BODY.length&&Math.hypot(...sub(A.rods[k][1],bodyAt(i+1).rods[k][1]))>CUT);
     for(const c of S){const {s,p,q,links,f}=c,cols=s.cols,rows=s.rows;
       for(let j=0;j<cols;j++){const w=blend(A.tops[c.k][j],B.tops[c.k][j],u);for(let a=0;a<3;a++){p[j*3+a]=q[j*3+a]=w[a]}}
       // the wind presses on each patch as squarely as the patch faces it, in gusts that travel along the cloth
@@ -65,7 +68,7 @@ function make(sheets,poseAt,start,wind,seed){
         // what a fast move still pulls long is taken back from the held edge down
         if(r===12)for(let i=cols;i<rows*cols;i++){const o=i*3,h=o-cols*3,dx=p[o]-p[h],dy=p[o+1]-p[h+1],dz=p[o+2]-p[h+2],l=Math.hypot(dx,dy,dz),m=c.drop*1.28;if(l>m){const k=m/l;p[o]=p[h]+dx*k;p[o+1]=p[h+1]+dy*k;p[o+2]=p[h+2]+dz*k}}
         if(r%3===1||r===13)for(let i=cols;i<rows*cols;i++){const o=i*3;
-          for(let k=0;k<rods.length;k++){const [a,b]=rods[k],R=BODY[k][3]+.014,ex=b[0]-a[0],ey=b[1]-a[1],ez=b[2]-a[2],w=Math.max(0,Math.min(1,((p[o]-a[0])*ex+(p[o+1]-a[1])*ey+(p[o+2]-a[2])*ez)/(ex*ex+ey*ey+ez*ez))),dx=p[o]-a[0]-ex*w,dy=p[o+1]-a[1]-ey*w,dz=p[o+2]-a[2]-ez*w,l=Math.hypot(dx,dy,dz);
+          for(let k=0;k<rods.length;k++){if(idle[k])continue;const [a,b]=rods[k],R=(k<BODY.length?BODY[k][3]:BLADE)+.014,ex=b[0]-a[0],ey=b[1]-a[1],ez=b[2]-a[2],w=Math.max(0,Math.min(1,((p[o]-a[0])*ex+(p[o+1]-a[1])*ey+(p[o+2]-a[2])*ez)/(ex*ex+ey*ey+ez*ez))),dx=p[o]-a[0]-ex*w,dy=p[o+1]-a[1]-ey*w,dz=p[o+2]-a[2]-ez*w,l=Math.hypot(dx,dy,dz);
             if(l<R&&l>1e-6){const m=(R-l)/l;p[o]+=dx*m;p[o+1]+=dy*m;p[o+2]+=dz*m;for(let e=0;e<3;e++)q[o+e]+=(p[o+e]-q[o+e])*.12}} // it drags a little on what it touches
           if(p[o+1]<.012){p[o+1]=.012;q[o]+=(p[o]-q[o])*.4;q[o+2]+=(p[o+2]-q[o+2])*.4}}}
       if(n>=0&&n%KEEP===0)c.kept[n/KEEP]=Float32Array.from(p)}
