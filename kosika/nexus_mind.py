@@ -25,7 +25,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable
 
-from . import kosi_door, kosi_memory, kosi_voice, nexus_worker, study_site
+from . import kosi_door, kosi_memory, kosi_voice, nexus_news, nexus_worker, study_site
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = Path(__file__).with_name("nexus_worker.py")
@@ -453,6 +453,7 @@ def ask(text: str, emit: Callable[[dict[str, Any]], None] | None = None,
     began = time.time()
     for said, tool, by in ((worked_out(text), "Sum", "Worked out exactly, with no model"),
                            (running(text, health), "Services", "Looked up on this computer just now, with no model"),
+                           (nexus_news.answer(text), "Journal", "Read from my own journal, with no model"),
                            (BESIDE_KOSI if BOTH.search(text) and COMPARED.search(text) else None, "Talk", "Written by hand, with no model")):
         if said:
             plan = {"tools": [tool], "steps": [f"1. {tool}: {text[:120]}"], "on": [True], "by": "word rules", "why": "this needs no model"}

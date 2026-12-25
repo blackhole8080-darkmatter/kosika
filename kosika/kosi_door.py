@@ -138,6 +138,13 @@ def warm() -> None:
     if _body is None and PAGE.is_file() and not _body_file().is_file():
         threading.Thread(target=body, name="kosi-body", daemon=True).start()
     threading.Thread(target=load_programs, name="kosi-programs", daemon=True).start()
+    threading.Thread(target=_nexus_news, name="nexus-news", daemon=True).start()
+
+
+def _nexus_news() -> None:
+    from . import nexus_news
+
+    nexus_news.at_start()
 
 
 def load_programs() -> None:

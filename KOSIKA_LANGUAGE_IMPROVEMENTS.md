@@ -605,7 +605,9 @@ the same format as D1.
   path already exists: `kosika.component/v1`. Revisit after packages.
 - **Self-modification and self-hosting now.** The authoring loop is
   experimental and the language still lacks unions and generics. A language
-  that cannot express `Result` should not be rewriting itself.
+  that cannot express `Result` should not be rewriting itself. (Changed
+  2026-12-24: the owner now wants Kosika to stand alone, so a compiler
+  written in Kosika has started. See `docs/STANDING_ALONE.md`.)
 - **Dynamic typing escape hatches.** Every gap above will tempt a `dynamic`
   type. Refuse it; the whole product is the checked boundary.
 - **Distributed execution.** Keep `sessions.py` and the local sandbox. Multi-

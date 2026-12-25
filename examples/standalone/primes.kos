@@ -1,0 +1,23 @@
+// A program that can stand alone: python compiler/make.py examples/standalone/primes.kos primes
+
+record Answer { primes: Number last: Number }
+fn is_prime(n: Number) -> Bool {
+  if n < 2 { return false }
+  var d = 2
+  while d * d <= n {
+    if n % d == 0 { return false }
+    d += 1
+  }
+  return true
+}
+fn main() -> Answer {
+  var primes = 0
+  var last = 0
+  for n in 1 to 9000 {
+    if is_prime(n) {
+      primes += 1
+      last = n
+    }
+  }
+  return {primes: primes, last: last}
+}

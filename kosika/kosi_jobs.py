@@ -8,7 +8,7 @@ each, what they did, and one summary of it (kosika/app_assets/kosi_jobs.kos).
 
 One yes covers a job until you stop it, and only for the exact terms on its
 card. Change the terms and the yes no longer counts. A job may only name
-steps from STEPS. Merging, deleting, paying, posting, signing in and keys
+steps from STEPS. Merging (but for BY_FILE, which only a merged file gives), deleting, paying, posting, signing in and keys
 are not steps, so no job can be given them; those keep asking each time.
 
 The yes is given on a card of the approval gate (kosi_gate.py), or, for a
@@ -41,6 +41,7 @@ STEPS = {
     "write_code": "write code in its own copy",
     "run_tests": "run tests",
     "push_branch": "push its work to its own branch on GitHub",
+    "merge_own": "merge its own files into Kosika once every check passes",
     "open_pr": "open a pull request for you to review",
     "send_summary": "send you a summary",
 }
@@ -48,6 +49,8 @@ NEVER = "It may not merge, delete, pay, post, sign in or use keys."
 
 #: Jobs whose yes is a file you merged: job -> (branch, file in the repo).
 MERGED = {"nexus-improves": ("origin/studio", "nexus/permission.json")}
+#: Steps only a merged file can give, never a card.
+BY_FILE = ("merge_own",)
 
 STATES = ("done", "found", "stuck")
 MOST_LETTERS = 800
@@ -121,9 +124,9 @@ def offer(job: str, *, who: str, does: str, may: list[str], every: str = "day") 
         if not isinstance(job, str) or not _ID.fullmatch(job):
             raise ValueError("a job's id is small letters, digits and -")
         steps = sorted(set(may)) if isinstance(may, (list, tuple)) and all(isinstance(m, str) for m in may) else []
-        wrong = [m for m in steps if m not in STEPS]
+        wrong = [m for m in steps if m not in STEPS or (m in BY_FILE and job not in MERGED)]
         if wrong or not steps:
-            raise ValueError("a job may only be given: " + ", ".join(STEPS) + (f" (not {', '.join(wrong)})" if wrong else ""))
+            raise ValueError("a job may only be given: " + ", ".join(m for m in STEPS if m not in BY_FILE or job in MERGED) + (f" (not {', '.join(wrong)})" if wrong else ""))
         terms = {"id": job, "who": _words(who, 40, "who"), "does": _words(does, 300, "does"), "may": steps, "every": _words(every, 40, "every")}
         if not terms["who"] or not terms["does"]:
             raise ValueError("a job needs who does it and what it does")

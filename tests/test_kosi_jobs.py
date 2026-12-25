@@ -200,3 +200,8 @@ def test_a_job_on_github_says_where_its_yes_is_given(monkeypatch):
     kosi_jobs.offer("nexus-improves", **NEXUS)
     merged(monkeypatch, "")
     assert "Its yes is a file you merge on GitHub." in kosi_jobs.summary()["text"]
+
+
+def test_only_a_merged_file_can_give_merging():
+    assert not kosi_jobs.offer("some-job", who="Nexus", does="x", may=["merge_own"])["ok"]
+    assert kosi_jobs.offer("nexus-improves", who="Nexus", does="x", may=["merge_own"])["ok"]

@@ -1,0 +1,3847 @@
+[
+ {
+  "name": "a10n",
+  "about": "That thing where \"internationalization\" becomes \"i18n\", what's it called? Abbreviation? Oh wait, no: a10n. (It's actually a form of numeronym_.)",
+  "takes": [
+   {
+    "name": "string",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"abbreviation\""
+    ],
+    "gives": "\"a10n\""
+   },
+   {
+    "args": [
+     "\"internationalization\""
+    ],
+    "gives": "\"i18n\""
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "\"\""
+   }
+  ],
+  "link": "https://github.com/mahmoud/boltons/blob/master/boltons/strutils.py#L342",
+  "licence": "BSD-3-Clause"
+ },
+ {
+  "name": "bytes2human",
+  "about": "Turns an integer value of *nbytes* into a human readable format. Set *ndigits* to control how many digits after the decimal point should be shown (default 0).",
+  "takes": [
+   {
+    "name": "nbytes",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "128991"
+    ],
+    "gives": "\"126K\""
+   },
+   {
+    "args": [
+     "100001221"
+    ],
+    "gives": "\"95M\""
+   },
+   {
+    "args": [
+     "1024"
+    ],
+    "gives": "\"1K\""
+   }
+  ],
+  "link": "https://github.com/mahmoud/boltons/blob/master/boltons/strutils.py#L555",
+  "licence": "BSD-3-Clause"
+ },
+ {
+  "name": "ordinal",
+  "about": "in an ordered sequence such as 1st, 2nd, 3rd, 4th.",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "1"
+    ],
+    "gives": "\"st\""
+   },
+   {
+    "args": [
+     "2"
+    ],
+    "gives": "\"nd\""
+   },
+   {
+    "args": [
+     "1002"
+    ],
+    "gives": "\"nd\""
+   },
+   {
+    "args": [
+     "1003"
+    ],
+    "gives": "\"rd\""
+   },
+   {
+    "args": [
+     "-11"
+    ],
+    "gives": "\"th\""
+   },
+   {
+    "args": [
+     "-1021"
+    ],
+    "gives": "\"st\""
+   }
+  ],
+  "link": "https://github.com/jpvanhal/inflection/blob/master/inflection/__init__.py#L210",
+  "licence": "MIT"
+ },
+ {
+  "name": "ordinalize",
+  "about": "Turn a number into an ordinal string used to denote the position in an ordered sequence such as 1st, 2nd, 3rd, 4th.",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "1"
+    ],
+    "gives": "\"1st\""
+   },
+   {
+    "args": [
+     "2"
+    ],
+    "gives": "\"2nd\""
+   },
+   {
+    "args": [
+     "1002"
+    ],
+    "gives": "\"1002nd\""
+   },
+   {
+    "args": [
+     "1003"
+    ],
+    "gives": "\"1003rd\""
+   },
+   {
+    "args": [
+     "-11"
+    ],
+    "gives": "\"-11th\""
+   },
+   {
+    "args": [
+     "-1021"
+    ],
+    "gives": "\"-1021st\""
+   }
+  ],
+  "link": "https://github.com/jpvanhal/inflection/blob/master/inflection/__init__.py#L242",
+  "licence": "MIT"
+ },
+ {
+  "name": "tableize",
+  "about": "Create the name of a table like Rails does for models to table names. This method uses the :func:pluralize method on the last word in the string.",
+  "takes": [
+   {
+    "name": "word",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"RawScaledScorer\""
+    ],
+    "gives": "\"raw_scaled_scorers\""
+   },
+   {
+    "args": [
+     "\"egg_and_ham\""
+    ],
+    "gives": "\"egg_and_hams\""
+   },
+   {
+    "args": [
+     "\"fancyCategory\""
+    ],
+    "gives": "\"fancy_categories\""
+   }
+  ],
+  "link": "https://github.com/jpvanhal/inflection/blob/master/inflection/__init__.py#L343",
+  "licence": "MIT"
+ },
+ {
+  "name": "titleize",
+  "about": "Capitalize all the words and replace some characters in the string to create a nicer looking title. :func:titleize is meant for creating pretty output.",
+  "takes": [
+   {
+    "name": "word",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"man from the boondocks\""
+    ],
+    "gives": "\"Man From The Boondocks\""
+   },
+   {
+    "args": [
+     "\"x-men: the last stand\""
+    ],
+    "gives": "\"X Men: The Last Stand\""
+   },
+   {
+    "args": [
+     "\"TheManWithoutAPast\""
+    ],
+    "gives": "\"The Man Without A Past\""
+   },
+   {
+    "args": [
+     "\"raiders_of_the_lost_ark\""
+    ],
+    "gives": "\"Raiders Of The Lost Ark\""
+   },
+   {
+    "args": [
+     "\"2ND PART\""
+    ],
+    "gives": "\"2nd Part\""
+   }
+  ],
+  "link": "https://github.com/jpvanhal/inflection/blob/master/inflection/__init__.py#L360",
+  "licence": "MIT"
+ },
+ {
+  "name": "length_conversion",
+  "about": "Conversion between astronomical length units.",
+  "takes": [
+   {
+    "name": "value",
+    "type": "Number"
+   },
+   {
+    "name": "from_type",
+    "type": "Text"
+   },
+   {
+    "name": "to_type",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "1",
+     "\"meter\"",
+     "\"kilometer\""
+    ],
+    "gives": "0.001"
+   },
+   {
+    "args": [
+     "1",
+     "\"meter\"",
+     "\"megametre\""
+    ],
+    "gives": "0.000001"
+   },
+   {
+    "args": [
+     "1",
+     "\"gigametre\"",
+     "\"meter\""
+    ],
+    "gives": "1000000000"
+   },
+   {
+    "args": [
+     "1",
+     "\"gigametre\"",
+     "\"terametre\""
+    ],
+    "gives": "0.001"
+   },
+   {
+    "args": [
+     "1",
+     "\"petametre\"",
+     "\"terametre\""
+    ],
+    "gives": "1000"
+   },
+   {
+    "args": [
+     "1",
+     "\"petametre\"",
+     "\"exametre\""
+    ],
+    "gives": "0.001"
+   },
+   {
+    "args": [
+     "1",
+     "\"terametre\"",
+     "\"zettametre\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "1",
+     "\"yottametre\"",
+     "\"zettametre\""
+    ],
+    "gives": "1000"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/astronomical_length_scale_conversion.py#L46",
+  "licence": "MIT"
+ },
+ {
+  "name": "bisect_left",
+  "about": "Locates the first element in a sorted array that is larger or equal to a given value. It has the same interface as .",
+  "takes": [
+   {
+    "name": "sorted_collection",
+    "type": "Number[]"
+   },
+   {
+    "name": "item",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "6"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "20"
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "[]",
+     "2"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[2, 2, 2]",
+     "2"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[1, 2, 2, 2, 4]",
+     "2"
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/binary_search.py#L17",
+  "licence": "MIT"
+ },
+ {
+  "name": "bisect_right",
+  "about": "Locates the first element in a sorted array that is larger than a given value. It has the same interface as .",
+  "takes": [
+   {
+    "name": "sorted_collection",
+    "type": "Number[]"
+   },
+   {
+    "name": "item",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "15"
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "6"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "[]",
+     "2"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[2, 2, 2]",
+     "2"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "[1, 2, 2, 2, 4]",
+     "2"
+    ],
+    "gives": "4"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/binary_search.py#L65",
+  "licence": "MIT"
+ },
+ {
+  "name": "binary_search",
+  "about": "Pure implementation of a binary search algorithm in Python Be careful collection must be ascending sorted otherwise, the result will be unpredictable",
+  "takes": [
+   {
+    "name": "sorted_collection",
+    "type": "Number[]"
+   },
+   {
+    "name": "item",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "15"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "5"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "6"
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "[1, 2, 4, 4, 4, 6, 7]",
+     "4"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 10, 10]",
+     "10"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "[]",
+     "1"
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "-1"
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "100"
+    ],
+    "gives": "-1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/binary_search.py#L192",
+  "licence": "MIT"
+ },
+ {
+  "name": "binary_search_std_lib",
+  "about": "Pure implementation of a binary search algorithm in Python using stdlib Be careful collection must be ascending sorted otherwise, the result will be unpredictable",
+  "takes": [
+   {
+    "name": "sorted_collection",
+    "type": "Number[]"
+   },
+   {
+    "name": "item",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "15"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "5"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "6"
+    ],
+    "gives": "-1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/binary_search.py#L245",
+  "licence": "MIT"
+ },
+ {
+  "name": "binary_search_with_duplicates",
+  "about": "Pure implementation of a binary search algorithm in Python that supports duplicates. Resources used: The collection must be sorted in ascending order; otherwise the result will be unpredictable. If the target appears multiple times, this function returns a list of all indexes where the target occurs. If the target is not found, this function returns an empty list.",
+  "takes": [
+   {
+    "name": "sorted_collection",
+    "type": "Number[]"
+   },
+   {
+    "name": "item",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number[]",
+  "cases": [
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "0"
+    ],
+    "gives": "[0]"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "15"
+    ],
+    "gives": "[4]"
+   },
+   {
+    "args": [
+     "[1, 2, 2, 2, 3]",
+     "2"
+    ],
+    "gives": "[1, 2, 3]"
+   },
+   {
+    "args": [
+     "[1, 2, 2, 2, 3]",
+     "4"
+    ],
+    "gives": "[]"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/binary_search.py#L273",
+  "licence": "MIT"
+ },
+ {
+  "name": "binary_search_by_recursion",
+  "about": "Pure implementation of a binary search algorithm in Python by recursion Be careful collection must be ascending sorted otherwise, the result will be unpredictable First recursion should be started with left=0 and right=(len(sorted_collection)-1)",
+  "takes": [
+   {
+    "name": "sorted_collection",
+    "type": "Number[]"
+   },
+   {
+    "name": "item",
+    "type": "Number"
+   },
+   {
+    "name": "left",
+    "type": "Number"
+   },
+   {
+    "name": "right",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "0",
+     "0",
+     "4"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "15",
+     "0",
+     "4"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "5",
+     "0",
+     "4"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "6",
+     "0",
+     "4"
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "[1, 2, 4, 4, 4, 6, 7]",
+     "4",
+     "0",
+     "6"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 10, 10]",
+     "10",
+     "0",
+     "5"
+    ],
+    "gives": "3"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/binary_search.py#L348",
+  "licence": "MIT"
+ },
+ {
+  "name": "exponential_search",
+  "about": "Pure implementation of an exponential search algorithm in Python Resources used: Be careful collection must be ascending sorted otherwise, result will be unpredictable",
+  "takes": [
+   {
+    "name": "sorted_collection",
+    "type": "Number[]"
+   },
+   {
+    "name": "item",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "15"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "5"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "6"
+    ],
+    "gives": "-1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/binary_search.py#L403",
+  "licence": "MIT"
+ },
+ {
+  "name": "binary_and",
+  "about": "Take in 2 integers, convert them to binary, return a binary number that is the result of a binary and operation on the integers provided.",
+  "takes": [
+   {
+    "name": "a",
+    "type": "Number"
+   },
+   {
+    "name": "b",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "25",
+     "32"
+    ],
+    "gives": "\"0b000000\""
+   },
+   {
+    "args": [
+     "37",
+     "50"
+    ],
+    "gives": "\"0b100000\""
+   },
+   {
+    "args": [
+     "21",
+     "30"
+    ],
+    "gives": "\"0b10100\""
+   },
+   {
+    "args": [
+     "58",
+     "73"
+    ],
+    "gives": "\"0b0001000\""
+   },
+   {
+    "args": [
+     "0",
+     "255"
+    ],
+    "gives": "\"0b00000000\""
+   },
+   {
+    "args": [
+     "256",
+     "256"
+    ],
+    "gives": "\"0b100000000\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/binary_and_operator.py#L38",
+  "licence": "MIT"
+ },
+ {
+  "name": "alternative_string_arrange",
+  "about": ":return: String",
+  "takes": [
+   {
+    "name": "first_str",
+    "type": "Text"
+   },
+   {
+    "name": "second_str",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"ABCD\"",
+     "\"XY\""
+    ],
+    "gives": "\"AXBYCD\""
+   },
+   {
+    "args": [
+     "\"XY\"",
+     "\"ABCD\""
+    ],
+    "gives": "\"XAYBCD\""
+   },
+   {
+    "args": [
+     "\"AB\"",
+     "\"XYZ\""
+    ],
+    "gives": "\"AXBYZ\""
+   },
+   {
+    "args": [
+     "\"ABC\"",
+     "\"\""
+    ],
+    "gives": "\"ABC\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/alternative_string_arrange.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "binary_coded_decimal",
+  "about": "Find binary coded decimal (bcd) of integer base 10. Each digit of the number is represented by a 4-bit binary.",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "-2"
+    ],
+    "gives": "\"0b0000\""
+   },
+   {
+    "args": [
+     "-1"
+    ],
+    "gives": "\"0b0000\""
+   },
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "\"0b0000\""
+   },
+   {
+    "args": [
+     "3"
+    ],
+    "gives": "\"0b0011\""
+   },
+   {
+    "args": [
+     "2"
+    ],
+    "gives": "\"0b0010\""
+   },
+   {
+    "args": [
+     "12"
+    ],
+    "gives": "\"0b00010010\""
+   },
+   {
+    "args": [
+     "987"
+    ],
+    "gives": "\"0b100110000111\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/binary_coded_decimal.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "imply_gate",
+  "about": "Calculate IMPLY of the input values",
+  "takes": [
+   {
+    "name": "input_1",
+    "type": "Number"
+   },
+   {
+    "name": "input_2",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "0",
+     "1"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "1",
+     "1"
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/boolean_algebra/imply_gate.py#L20",
+  "licence": "MIT"
+ },
+ {
+  "name": "recursive_imply_list",
+  "about": "Recursively calculates the implication of a list. Strictly the implication is applied consecutively left to right: ( (a -> b) -> c ) -> d ...",
+  "takes": [
+   {
+    "name": "input_list",
+    "type": "Number[]"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 0]"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 1]"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[1, 0]"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[1, 1]"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 0, 0]"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 0, 1]"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 1, 0]"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 1, 1]"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[1, 0, 0]"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[1, 0, 1]"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[1, 1, 0]"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[1, 1, 1]"
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/boolean_algebra/imply_gate.py#L36",
+  "licence": "MIT"
+ },
+ {
+  "name": "aliquot_sum",
+  "about": "Finds the aliquot sum of an input integer, where the aliquot sum of a number n is defined as the sum of all natural numbers less than n that divide n evenly. For example, the aliquot sum of 15 is 1 + 3 + 5 = 9. This is a simple O(n) implementation.",
+  "takes": [
+   {
+    "name": "input_num",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "15"
+    ],
+    "gives": "9"
+   },
+   {
+    "args": [
+     "6"
+    ],
+    "gives": "6"
+   },
+   {
+    "args": [
+     "12"
+    ],
+    "gives": "16"
+   },
+   {
+    "args": [
+     "1"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "19"
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/maths/aliquot_sum.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "bin_to_base64",
+  "about": "Convert a binary value to its base64 equivalent",
+  "takes": [
+   {
+    "name": "bin_str",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"000001\""
+    ],
+    "gives": "\"AB\""
+   },
+   {
+    "args": [
+     "\"0\""
+    ],
+    "gives": "\"A\""
+   },
+   {
+    "args": [
+     "\"1\""
+    ],
+    "gives": "\"B\""
+   },
+   {
+    "args": [
+     "\"-1\""
+    ],
+    "gives": "\"-B\""
+   },
+   {
+    "args": [
+     "\" -000001 \""
+    ],
+    "gives": "\"-AB\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/binary_to_base64.py#L77",
+  "licence": "MIT"
+ },
+ {
+  "name": "double_linear_search",
+  "about": "Iterate through the array from both sides to find the index of search_item.",
+  "takes": [
+   {
+    "name": "array",
+    "type": "Number[]"
+   },
+   {
+    "name": "search_item",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[1, 5, 5, 10]",
+     "1"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[1, 5, 5, 10]",
+     "5"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[1, 5, 5, 10]",
+     "100"
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "[1, 5, 5, 10]",
+     "10"
+    ],
+    "gives": "3"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/double_linear_search.py#L4",
+  "licence": "MIT"
+ },
+ {
+  "name": "binary_count_setbits",
+  "about": "Take in 1 integer, return a number that is the number of 1's in binary representation of that number.",
+  "takes": [
+   {
+    "name": "a",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "25"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "36"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "16"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "58"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "4294967295"
+    ],
+    "gives": "32"
+   },
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/binary_count_setbits.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "bin_to_decimal",
+  "about": "Convert a binary value to its decimal equivalent",
+  "takes": [
+   {
+    "name": "bin_string",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "\"101\""
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "\" 1010   \""
+    ],
+    "gives": "10"
+   },
+   {
+    "args": [
+     "\"-11101\""
+    ],
+    "gives": "-29"
+   },
+   {
+    "args": [
+     "\"0\""
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/binary_to_decimal.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "search",
+  "about": "Iterate through the array to find the index of key using recursion.",
+  "takes": [
+   {
+    "name": "list_data",
+    "type": "Number[]"
+   },
+   {
+    "name": "key",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[1, 2, 4, 5, 3]",
+     "4"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "[1, 2, 4, 5, 3]",
+     "6"
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "[5]",
+     "5"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[]",
+     "1"
+    ],
+    "gives": "-1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/double_linear_search_recursion.py#L15",
+  "licence": "MIT"
+ },
+ {
+  "name": "binary_count_trailing_zeros",
+  "about": "Take in 1 integer, return the number of trailing zeros in binary representation.",
+  "takes": [
+   {
+    "name": "a",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "25"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "36"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "16"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "58"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "4294967296"
+    ],
+    "gives": "32"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/binary_count_trailing_zeros.py#L4",
+  "licence": "MIT"
+ },
+ {
+  "name": "mux",
+  "about": "Implement a 2-to-1 Multiplexer.",
+  "takes": [
+   {
+    "name": "input0",
+    "type": "Number"
+   },
+   {
+    "name": "input1",
+    "type": "Number"
+   },
+   {
+    "name": "select",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "1",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "0",
+     "1",
+     "1"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1",
+     "0",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1",
+     "0",
+     "1"
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/boolean_algebra/multiplexer.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "bragg_angle",
+  "about": "Calculate the Bragg diffraction angle using the formula: sin(θ) = (n * λ) / (2 * d)",
+  "takes": [
+   {
+    "name": "distance",
+    "type": "Number"
+   },
+   {
+    "name": "order",
+    "type": "Number"
+   },
+   {
+    "name": "wavelength",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "1",
+     "0"
+    ],
+    "gives": "30.0"
+   },
+   {
+    "args": [
+     "0",
+     "2",
+     "0"
+    ],
+    "gives": "11.5"
+   },
+   {
+    "args": [
+     "0",
+     "1",
+     "0"
+    ],
+    "gives": "30.0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/physics/bragg_angle.py#L4",
+  "licence": "MIT"
+ },
+ {
+  "name": "nand_gate",
+  "about": "Calculate NAND of the input values",
+  "takes": [
+   {
+    "name": "input_1",
+    "type": "Number"
+   },
+   {
+    "name": "input_2",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "0",
+     "1"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1",
+     "1"
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/boolean_algebra/nand_gate.py#L18",
+  "licence": "MIT"
+ },
+ {
+  "name": "surface_area_cuboid",
+  "about": "Calculate the Surface Area of a Cuboid.",
+  "takes": [
+   {
+    "name": "length",
+    "type": "Number"
+   },
+   {
+    "name": "breadth",
+    "type": "Number"
+   },
+   {
+    "name": "height",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "1",
+     "2",
+     "3"
+    ],
+    "gives": "22"
+   },
+   {
+    "args": [
+     "0",
+     "0",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "1.6",
+     "2.6",
+     "3.6"
+    ],
+    "gives": "38.56"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/maths/area.py#L31",
+  "licence": "MIT"
+ },
+ {
+  "name": "area_rectangle",
+  "about": "Calculate the area of a rectangle.",
+  "takes": [
+   {
+    "name": "length",
+    "type": "Number"
+   },
+   {
+    "name": "width",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "10",
+     "20"
+    ],
+    "gives": "200"
+   },
+   {
+    "args": [
+     "1.6",
+     "2.6"
+    ],
+    "gives": "4.16"
+   },
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/maths/area.py#L291",
+  "licence": "MIT"
+ },
+ {
+  "name": "area_triangle",
+  "about": "Calculate the area of a triangle given the base and height.",
+  "takes": [
+   {
+    "name": "base",
+    "type": "Number"
+   },
+   {
+    "name": "height",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "10",
+     "10"
+    ],
+    "gives": "50.0"
+   },
+   {
+    "args": [
+     "1.6",
+     "2.6"
+    ],
+    "gives": "2.08"
+   },
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "0.0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/maths/area.py#L339",
+  "licence": "MIT"
+ },
+ {
+  "name": "area_parallelogram",
+  "about": "Calculate the area of a parallelogram.",
+  "takes": [
+   {
+    "name": "base",
+    "type": "Number"
+   },
+   {
+    "name": "height",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "10",
+     "20"
+    ],
+    "gives": "200"
+   },
+   {
+    "args": [
+     "1.6",
+     "2.6"
+    ],
+    "gives": "4.16"
+   },
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/maths/area.py#L415",
+  "licence": "MIT"
+ },
+ {
+  "name": "area_rhombus",
+  "about": "Calculate the area of a rhombus.",
+  "takes": [
+   {
+    "name": "diagonal_1",
+    "type": "Number"
+   },
+   {
+    "name": "diagonal_2",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "10",
+     "20"
+    ],
+    "gives": "100.0"
+   },
+   {
+    "args": [
+     "1.6",
+     "2.6"
+    ],
+    "gives": "2.08"
+   },
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "0.0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/maths/area.py#L537",
+  "licence": "MIT"
+ },
+ {
+  "name": "fibonacci",
+  "about": "Finds fibonacci number in index k.",
+  "takes": [
+   {
+    "name": "k",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "2"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "5"
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "15"
+    ],
+    "gives": "610"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/fibonacci_search.py#L18",
+  "licence": "MIT"
+ },
+ {
+  "name": "logical_left_shift",
+  "about": "Take in 2 positive integers. 'number' is the integer to be logically left shifted 'shift_amount' times. i.e. (number << shift_amount)",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   },
+   {
+    "name": "shift_amount",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "1"
+    ],
+    "gives": "\"0b00\""
+   },
+   {
+    "args": [
+     "1",
+     "1"
+    ],
+    "gives": "\"0b10\""
+   },
+   {
+    "args": [
+     "1",
+     "5"
+    ],
+    "gives": "\"0b100000\""
+   },
+   {
+    "args": [
+     "17",
+     "2"
+    ],
+    "gives": "\"0b1000100\""
+   },
+   {
+    "args": [
+     "1983",
+     "4"
+    ],
+    "gives": "\"0b111101111110000\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/binary_shifts.py#L6",
+  "licence": "MIT"
+ },
+ {
+  "name": "logical_right_shift",
+  "about": "Take in positive 2 integers. 'number' is the integer to be logically right shifted 'shift_amount' times. i.e. (number >>> shift_amount)",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   },
+   {
+    "name": "shift_amount",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "1"
+    ],
+    "gives": "\"0b0\""
+   },
+   {
+    "args": [
+     "1",
+     "1"
+    ],
+    "gives": "\"0b0\""
+   },
+   {
+    "args": [
+     "1",
+     "5"
+    ],
+    "gives": "\"0b0\""
+   },
+   {
+    "args": [
+     "17",
+     "2"
+    ],
+    "gives": "\"0b100\""
+   },
+   {
+    "args": [
+     "1983",
+     "4"
+    ],
+    "gives": "\"0b1111011\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/binary_shifts.py#L36",
+  "licence": "MIT"
+ },
+ {
+  "name": "arithmetic_right_shift",
+  "about": "Take in 2 integers. 'number' is the integer to be arithmetically right shifted 'shift_amount' times. i.e. (number >> shift_amount)",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   },
+   {
+    "name": "shift_amount",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "1"
+    ],
+    "gives": "\"0b00\""
+   },
+   {
+    "args": [
+     "1",
+     "1"
+    ],
+    "gives": "\"0b00\""
+   },
+   {
+    "args": [
+     "-1",
+     "1"
+    ],
+    "gives": "\"0b11\""
+   },
+   {
+    "args": [
+     "17",
+     "2"
+    ],
+    "gives": "\"0b000100\""
+   },
+   {
+    "args": [
+     "-17",
+     "2"
+    ],
+    "gives": "\"0b111011\""
+   },
+   {
+    "args": [
+     "-1983",
+     "4"
+    ],
+    "gives": "\"0b111110000100\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/binary_shifts.py#L68",
+  "licence": "MIT"
+ },
+ {
+  "name": "nimply_gate",
+  "about": "Calculate NIMPLY of the input values",
+  "takes": [
+   {
+    "name": "input_1",
+    "type": "Number"
+   },
+   {
+    "name": "input_2",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "0",
+     "1"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "1",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1",
+     "1"
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/boolean_algebra/nimply_gate.py#L20",
+  "licence": "MIT"
+ },
+ {
+  "name": "calculate_waitingtime",
+  "about": "Calculate the waiting time of each processes",
+  "takes": [
+   {
+    "name": "arrival_time",
+    "type": "Number[]"
+   },
+   {
+    "name": "burst_time",
+    "type": "Number[]"
+   },
+   {
+    "name": "no_of_processes",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number[]",
+  "cases": [
+   {
+    "args": [
+     "[0, 1, 2]",
+     "[10, 5, 8]",
+     "3"
+    ],
+    "gives": "[0, 9, 13]"
+   },
+   {
+    "args": [
+     "[1, 2, 2, 4]",
+     "[4, 6, 3, 1]",
+     "4"
+    ],
+    "gives": "[0, 7, 4, 1]"
+   },
+   {
+    "args": [
+     "[0, 0, 0]",
+     "[12, 2, 10]",
+     "3"
+    ],
+    "gives": "[12, 0, 2]"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/scheduling/non_preemptive_shortest_job_first.py#L13",
+  "licence": "MIT"
+ },
+ {
+  "name": "calculate_turnaroundtime",
+  "about": "Calculate the turnaround time of each process.",
+  "takes": [
+   {
+    "name": "burst_time",
+    "type": "Number[]"
+   },
+   {
+    "name": "no_of_processes",
+    "type": "Number"
+   },
+   {
+    "name": "waiting_time",
+    "type": "Number[]"
+   }
+  ],
+  "gives": "Number[]",
+  "cases": [
+   {
+    "args": [
+     "[0, 1, 2]",
+     "3",
+     "[0, 10, 15]"
+    ],
+    "gives": "[0, 11, 17]"
+   },
+   {
+    "args": [
+     "[1, 2, 2, 4]",
+     "4",
+     "[1, 8, 5, 4]"
+    ],
+    "gives": "[2, 10, 7, 8]"
+   },
+   {
+    "args": [
+     "[0, 0, 0]",
+     "3",
+     "[12, 0, 2]"
+    ],
+    "gives": "[12, 0, 2]"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/scheduling/non_preemptive_shortest_job_first.py#L70",
+  "licence": "MIT"
+ },
+ {
+  "name": "gray_to_binary",
+  "about": "Convert a Gray Code number to its binary equivalent. The algorithm works by repeatedly XORing the gray code with itself right-shifted, until the right-shifted value becomes 0.",
+  "takes": [
+   {
+    "name": "gray_number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "1"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "3"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "2"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "6"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "4"
+    ],
+    "gives": "7"
+   },
+   {
+    "args": [
+     "15"
+    ],
+    "gives": "10"
+   },
+   {
+    "args": [
+     "8"
+    ],
+    "gives": "15"
+   },
+   {
+    "args": [
+     "128"
+    ],
+    "gives": "255"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/binary_to_gray_code.py#L61",
+  "licence": "MIT"
+ },
+ {
+  "name": "decimal_to_gray",
+  "about": "Convert a decimal number to its Gray Code representation as a binary string.",
+  "takes": [
+   {
+    "name": "decimal_number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "\"0\""
+   },
+   {
+    "args": [
+     "1"
+    ],
+    "gives": "\"1\""
+   },
+   {
+    "args": [
+     "2"
+    ],
+    "gives": "\"11\""
+   },
+   {
+    "args": [
+     "3"
+    ],
+    "gives": "\"10\""
+   },
+   {
+    "args": [
+     "4"
+    ],
+    "gives": "\"110\""
+   },
+   {
+    "args": [
+     "10"
+    ],
+    "gives": "\"1111\""
+   },
+   {
+    "args": [
+     "15"
+    ],
+    "gives": "\"1000\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/binary_to_gray_code.py#L117",
+  "licence": "MIT"
+ },
+ {
+  "name": "gray_to_decimal",
+  "about": "Convert a Gray Code binary string to its decimal equivalent.",
+  "takes": [
+   {
+    "name": "gray_string",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "\"0\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"1\""
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "\"11\""
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "\"10\""
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"110\""
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "\"1111\""
+    ],
+    "gives": "10"
+   },
+   {
+    "args": [
+     "\"1000\""
+    ],
+    "gives": "15"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/binary_to_gray_code.py#L156",
+  "licence": "MIT"
+ },
+ {
+  "name": "twos_complement",
+  "about": "Take in a negative integer 'number'.",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "\"0b0\""
+   },
+   {
+    "args": [
+     "-1"
+    ],
+    "gives": "\"0b11\""
+   },
+   {
+    "args": [
+     "-5"
+    ],
+    "gives": "\"0b1011\""
+   },
+   {
+    "args": [
+     "-17"
+    ],
+    "gives": "\"0b101111\""
+   },
+   {
+    "args": [
+     "-207"
+    ],
+    "gives": "\"0b100110001\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/binary_twos_complement.py#L4",
+  "licence": "MIT"
+ },
+ {
+  "name": "boyer_moore_horspool_search",
+  "about": "or -1 if the pattern does not appear. An empty pattern matches at position 0 (the same convention used by :py:meth:str.find).",
+  "takes": [
+   {
+    "name": "text",
+    "type": "Text"
+   },
+   {
+    "name": "pattern",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "\"ABAAABCD\"",
+     "\"ABC\""
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "\"hello world\"",
+     "\"world\""
+    ],
+    "gives": "6"
+   },
+   {
+    "args": [
+     "\"hello world\"",
+     "\"Python\""
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "\"aaaaa\"",
+     "\"aa\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"anything\"",
+     "\"\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"\"",
+     "\"x\""
+    ],
+    "gives": "-1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/boyer_moore_horspool.py#L41",
+  "licence": "MIT"
+ },
+ {
+  "name": "boyer_moore_horspool_search_all",
+  "about": "Overlapping matches are reported (e.g. \"aaa\" contains \"aa\" at indices 0 and 1). An empty pattern matches at every position from 0 to len(text) inclusive, mirroring :py:meth:str.find and :py:func:re.finditer conventions.",
+  "takes": [
+   {
+    "name": "text",
+    "type": "Text"
+   },
+   {
+    "name": "pattern",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number[]",
+  "cases": [
+   {
+    "args": [
+     "\"ababcabab\"",
+     "\"ab\""
+    ],
+    "gives": "[0, 2, 5, 7]"
+   },
+   {
+    "args": [
+     "\"aaaa\"",
+     "\"aa\""
+    ],
+    "gives": "[0, 1, 2]"
+   },
+   {
+    "args": [
+     "\"abcdef\"",
+     "\"gh\""
+    ],
+    "gives": "[]"
+   },
+   {
+    "args": [
+     "\"abc\"",
+     "\"\""
+    ],
+    "gives": "[0, 1, 2, 3]"
+   },
+   {
+    "args": [
+     "\"\"",
+     "\"abc\""
+    ],
+    "gives": "[]"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/boyer_moore_horspool.py#L86",
+  "licence": "MIT"
+ },
+ {
+  "name": "bin_to_hexadecimal",
+  "about": "Converting a binary string into hexadecimal using Grouping Method",
+  "takes": [
+   {
+    "name": "binary_str",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"101011111\""
+    ],
+    "gives": "\"0x15f\""
+   },
+   {
+    "args": [
+     "\" 1010   \""
+    ],
+    "gives": "\"0x0a\""
+   },
+   {
+    "args": [
+     "\"-11101\""
+    ],
+    "gives": "\"-0x1d\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/binary_to_hexadecimal.py#L21",
+  "licence": "MIT"
+ },
+ {
+  "name": "find_minimum_change",
+  "about": "Find the minimum change from the given denominations and value",
+  "takes": [
+   {
+    "name": "denominations",
+    "type": "Number[]"
+   },
+   {
+    "name": "value",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number[]",
+  "cases": [
+   {
+    "args": [
+     "[1, 5, 10, 20, 50, 100, 200, 500, 1000, 2000]",
+     "18745"
+    ],
+    "gives": "[2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 2000, 500, 200, 20, 20, 5]"
+   },
+   {
+    "args": [
+     "[1, 2, 5, 10, 20, 50, 100, 500, 2000]",
+     "987"
+    ],
+    "gives": "[500, 100, 100, 100, 100, 50, 20, 10, 5, 2]"
+   },
+   {
+    "args": [
+     "[1, 2, 5, 10, 20, 50, 100, 500, 2000]",
+     "0"
+    ],
+    "gives": "[]"
+   },
+   {
+    "args": [
+     "[1, 2, 5, 10, 20, 50, 100, 500, 2000]",
+     "-98"
+    ],
+    "gives": "[]"
+   },
+   {
+    "args": [
+     "[1, 5, 100, 500, 1000]",
+     "456"
+    ],
+    "gives": "[100, 100, 100, 100, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 1]"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/greedy_methods/minimum_coin_change.py#L44",
+  "licence": "MIT"
+ },
+ {
+  "name": "convert_small_number",
+  "about": "Converts small, non-negative integers with irregular constructions in English (i.e., numbers under 100) into words.",
+  "takes": [
+   {
+    "name": "num",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "\"zero\""
+   },
+   {
+    "args": [
+     "5"
+    ],
+    "gives": "\"five\""
+   },
+   {
+    "args": [
+     "10"
+    ],
+    "gives": "\"ten\""
+   },
+   {
+    "args": [
+     "15"
+    ],
+    "gives": "\"fifteen\""
+   },
+   {
+    "args": [
+     "20"
+    ],
+    "gives": "\"twenty\""
+   },
+   {
+    "args": [
+     "25"
+    ],
+    "gives": "\"twenty-five\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/convert_number_to_words.py#L95",
+  "licence": "MIT"
+ },
+ {
+  "name": "convert_number",
+  "about": "Converts an integer to English words.",
+  "takes": [
+   {
+    "name": "num",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "\"zero\""
+   },
+   {
+    "args": [
+     "1"
+    ],
+    "gives": "\"one\""
+   },
+   {
+    "args": [
+     "100"
+    ],
+    "gives": "\"one hundred\""
+   },
+   {
+    "args": [
+     "-100"
+    ],
+    "gives": "\"negative one hundred\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/convert_number_to_words.py#L137",
+  "licence": "MIT"
+ },
+ {
+  "name": "linear_search",
+  "about": "A pure Python implementation of a linear search algorithm",
+  "takes": [
+   {
+    "name": "sequence",
+    "type": "Number[]"
+   },
+   {
+    "name": "target",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "15"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "5"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 5, 7, 10, 15]",
+     "6"
+    ],
+    "gives": "-1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/linear_search.py#L12",
+  "licence": "MIT"
+ },
+ {
+  "name": "rec_linear_search",
+  "about": "A pure Python implementation of a recursive linear search algorithm",
+  "takes": [
+   {
+    "name": "sequence",
+    "type": "Number[]"
+   },
+   {
+    "name": "low",
+    "type": "Number"
+   },
+   {
+    "name": "high",
+    "type": "Number"
+   },
+   {
+    "name": "target",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[0, 30, 500, 100, 700]",
+     "0",
+     "4",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "[0, 30, 500, 100, 700]",
+     "0",
+     "4",
+     "700"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[0, 30, 500, 100, 700]",
+     "0",
+     "4",
+     "30"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "[0, 30, 500, 100, 700]",
+     "0",
+     "4",
+     "-6"
+    ],
+    "gives": "-1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/linear_search.py#L36",
+  "licence": "MIT"
+ },
+ {
+  "name": "get_1s_count",
+  "about": "Count the number of set bits in a 32 bit integer using Brian Kernighan's way. Ref -",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "25"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "37"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "21"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "58"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "256"
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/count_1s_brian_kernighan_method.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "optimal_merge_pattern",
+  "about": "Function to merge all the files with optimum cost",
+  "takes": [
+   {
+    "name": "files",
+    "type": "Number[]"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[2, 3, 4]"
+    ],
+    "gives": "14"
+   },
+   {
+    "args": [
+     "[5, 10, 20, 30, 30]"
+    ],
+    "gives": "205"
+   },
+   {
+    "args": [
+     "[8, 8, 8, 8, 8]"
+    ],
+    "gives": "96"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/greedy_methods/optimal_merge_pattern.py#L23",
+  "licence": "MIT"
+ },
+ {
+  "name": "camel_to_snake_case",
+  "about": "Transforms a camelCase (or PascalCase) string to snake_case",
+  "takes": [
+   {
+    "name": "input_str",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"someRandomString\""
+    ],
+    "gives": "\"some_random_string\""
+   },
+   {
+    "args": [
+     "\"SomeRandomStr#ng\""
+    ],
+    "gives": "\"some_random_str_ng\""
+   },
+   {
+    "args": [
+     "\"123someRandom123String123\""
+    ],
+    "gives": "\"123_some_random_123_string_123\""
+   },
+   {
+    "args": [
+     "\"123SomeRandom123String123\""
+    ],
+    "gives": "\"123_some_random_123_string_123\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/camel_case_to_snake_case.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "decimal_to_any",
+  "about": "Convert a positive integer to another base as str.",
+  "takes": [
+   {
+    "name": "num",
+    "type": "Number"
+   },
+   {
+    "name": "base",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "2"
+    ],
+    "gives": "\"0\""
+   },
+   {
+    "args": [
+     "5",
+     "4"
+    ],
+    "gives": "\"11\""
+   },
+   {
+    "args": [
+     "20",
+     "3"
+    ],
+    "gives": "\"202\""
+   },
+   {
+    "args": [
+     "58",
+     "16"
+    ],
+    "gives": "\"3A\""
+   },
+   {
+    "args": [
+     "243",
+     "17"
+    ],
+    "gives": "\"E5\""
+   },
+   {
+    "args": [
+     "34923",
+     "36"
+    ],
+    "gives": "\"QY3\""
+   },
+   {
+    "args": [
+     "10",
+     "11"
+    ],
+    "gives": "\"A\""
+   },
+   {
+    "args": [
+     "16",
+     "16"
+    ],
+    "gives": "\"10\""
+   },
+   {
+    "args": [
+     "36",
+     "36"
+    ],
+    "gives": "\"10\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/decimal_to_any.py#L8",
+  "licence": "MIT"
+ },
+ {
+  "name": "median_of_five",
+  "about": ":return: median of arr",
+  "takes": [
+   {
+    "name": "arr",
+    "type": "Number[]"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[2, 4, 5, 7, 899]"
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "[5, 7, 899, 54, 32]"
+    ],
+    "gives": "32"
+   },
+   {
+    "args": [
+     "[5, 4, 3, 2]"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[3, 5, 7, 10, 2]"
+    ],
+    "gives": "5"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/median_of_medians.py#L12",
+  "licence": "MIT"
+ },
+ {
+  "name": "median_of_medians",
+  "about": "Median of medians of input data",
+  "takes": [
+   {
+    "name": "arr",
+    "type": "Number[]"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[2, 4, 5, 7, 899, 54, 32]"
+    ],
+    "gives": "54"
+   },
+   {
+    "args": [
+     "[5, 7, 899, 54, 32]"
+    ],
+    "gives": "32"
+   },
+   {
+    "args": [
+     "[5, 4, 3, 2]"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[3, 5, 7, 10, 2, 12]"
+    ],
+    "gives": "12"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/median_of_medians.py#L31",
+  "licence": "MIT"
+ },
+ {
+  "name": "quick_select",
+  "about": "Two way partition the data into smaller and greater lists, in relationship to the pivot",
+  "takes": [
+   {
+    "name": "arr",
+    "type": "Number[]"
+   },
+   {
+    "name": "target",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[2, 4, 5, 7, 899, 54, 32]",
+     "5"
+    ],
+    "gives": "32"
+   },
+   {
+    "args": [
+     "[2, 4, 5, 7, 899, 54, 32]",
+     "1"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "[5, 4, 3, 2]",
+     "2"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "[3, 5, 7, 10, 2, 12]",
+     "3"
+    ],
+    "gives": "5"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/searches/median_of_medians.py#L61",
+  "licence": "MIT"
+ },
+ {
+  "name": "get_set_bits_count_using_brian_kernighans_algorithm",
+  "about": "Count the number of set bits in a 32 bit integer",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "25"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "37"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "21"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "58"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "256"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1023"
+    ],
+    "gives": "10"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/count_number_of_one_bits.py#L4",
+  "licence": "MIT"
+ },
+ {
+  "name": "get_set_bits_count_using_modulo_operator",
+  "about": "Count the number of set bits in a 32 bit integer",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "25"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "37"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "21"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "58"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "256"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1024"
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/count_number_of_one_bits.py#L35",
+  "licence": "MIT"
+ },
+ {
+  "name": "xnor_gate",
+  "about": "Calculate XOR of the input values",
+  "takes": [
+   {
+    "name": "input_1",
+    "type": "Number"
+   },
+   {
+    "name": "input_2",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "0",
+     "1"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "1",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "1",
+     "1"
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/boolean_algebra/xnor_gate.py#L19",
+  "licence": "MIT"
+ },
+ {
+  "name": "sliding_window",
+  "about": "This function takes a string and returns the length of the longest substring without repeating characters using the sliding window algorithm. It runs in O(n) time, where n is the length of the string. The sliding window approach ensures that each character is processed at most twice.",
+  "takes": [
+   {
+    "name": "input_string",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "\"abcabcbb\""
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"bbbbb\""
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "\"pwwkew\""
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"abcdefg\""
+    ],
+    "gives": "7"
+   },
+   {
+    "args": [
+     "\"abccba\""
+    ],
+    "gives": "3"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/greedy_methods/sliding_window.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "decimal_to_binary_iterative",
+  "about": "Convert an Integer Decimal Number to a Binary Number as str.",
+  "takes": [
+   {
+    "name": "num",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "\"0b0\""
+   },
+   {
+    "args": [
+     "2"
+    ],
+    "gives": "\"0b10\""
+   },
+   {
+    "args": [
+     "7"
+    ],
+    "gives": "\"0b111\""
+   },
+   {
+    "args": [
+     "35"
+    ],
+    "gives": "\"0b100011\""
+   },
+   {
+    "args": [
+     "-2"
+    ],
+    "gives": "\"-0b10\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/decimal_to_binary.py#L4",
+  "licence": "MIT"
+ },
+ {
+  "name": "decimal_to_binary_recursive",
+  "about": "Take an integer value and raise ValueError for wrong inputs, call the function above and return the output with prefix \"0b\" & \"-0b\" for positive and negative integers respectively.",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "\"0b0\""
+   },
+   {
+    "args": [
+     "40"
+    ],
+    "gives": "\"0b101000\""
+   },
+   {
+    "args": [
+     "-40"
+    ],
+    "gives": "\"-0b101000\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/decimal_to_binary.py#L74",
+  "licence": "MIT"
+ },
+ {
+  "name": "excess_3_code",
+  "about": "Find excess-3 code of integer base 10. Add 3 to all digits in a decimal number then convert to a binary-coded decimal.",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "\"0b0011\""
+   },
+   {
+    "args": [
+     "3"
+    ],
+    "gives": "\"0b0110\""
+   },
+   {
+    "args": [
+     "2"
+    ],
+    "gives": "\"0b0101\""
+   },
+   {
+    "args": [
+     "20"
+    ],
+    "gives": "\"0b01010011\""
+   },
+   {
+    "args": [
+     "120"
+    ],
+    "gives": "\"0b010001010011\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/excess_3_code.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "xor_gate",
+  "about": "calculate xor of the input values",
+  "takes": [
+   {
+    "name": "input_1",
+    "type": "Number"
+   },
+   {
+    "name": "input_2",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0",
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "0",
+     "1"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "1",
+     "1"
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/boolean_algebra/xor_gate.py#L18",
+  "licence": "MIT"
+ },
+ {
+  "name": "decimal_to_hexadecimal",
+  "about": "take integer decimal value, return hexadecimal representation as str beginning with 0x",
+  "takes": [
+   {
+    "name": "decimal",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "5"
+    ],
+    "gives": "\"0x5\""
+   },
+   {
+    "args": [
+     "15"
+    ],
+    "gives": "\"0xf\""
+   },
+   {
+    "args": [
+     "37"
+    ],
+    "gives": "\"0x25\""
+   },
+   {
+    "args": [
+     "255"
+    ],
+    "gives": "\"0xff\""
+   },
+   {
+    "args": [
+     "4096"
+    ],
+    "gives": "\"0x1000\""
+   },
+   {
+    "args": [
+     "999098"
+    ],
+    "gives": "\"0xf3eba\""
+   },
+   {
+    "args": [
+     "-256"
+    ],
+    "gives": "\"-0x100\""
+   },
+   {
+    "args": [
+     "17.0"
+    ],
+    "gives": "\"0x11\""
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/decimal_to_hexadecimal.py#L24",
+  "licence": "MIT"
+ },
+ {
+  "name": "decimal_to_negative_base_2",
+  "about": "This function returns the number negative base 2 of the decimal number of the input data.",
+  "takes": [
+   {
+    "name": "num",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "-19"
+    ],
+    "gives": "111101"
+   },
+   {
+    "args": [
+     "4"
+    ],
+    "gives": "100"
+   },
+   {
+    "args": [
+     "7"
+    ],
+    "gives": "11011"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/maths/base_neg2_conversion.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "straight_line_depreciation",
+  "about": "Calculate the depreciation expenses over the given period",
+  "takes": [
+   {
+    "name": "useful_years",
+    "type": "Number"
+   },
+   {
+    "name": "purchase_value",
+    "type": "Number"
+   },
+   {
+    "name": "residual_value",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number[]",
+  "cases": [
+   {
+    "args": [
+     "10",
+     "1100.0",
+     "100.0"
+    ],
+    "gives": "[100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0]"
+   },
+   {
+    "args": [
+     "6",
+     "1250.0",
+     "50.0"
+    ],
+    "gives": "[200.0, 200.0, 200.0, 200.0, 200.0, 200.0]"
+   },
+   {
+    "args": [
+     "11",
+     "380.0",
+     "50.0"
+    ],
+    "gives": "[30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0, 30.0]"
+   },
+   {
+    "args": [
+     "1",
+     "4985",
+     "100"
+    ],
+    "gives": "[4885.0]"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/financial/straight_line_depreciation.py#L32",
+  "licence": "MIT"
+ },
+ {
+  "name": "count_vowels",
+  "about": "Count the number of vowels in a given string.",
+  "takes": [
+   {
+    "name": "s",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "\"hello world\""
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"HELLO WORLD\""
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"123 hello world\""
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"a quick brown fox\""
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "\"the quick BROWN fox\""
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "\"PYTHON\""
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/count_vowels.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "find_unique_number",
+  "about": "Given a list of integers where every element appears twice except for one, this function returns the element that appears only once using bitwise XOR.",
+  "takes": [
+   {
+    "name": "arr",
+    "type": "Number[]"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[1, 1, 2, 2, 3]"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "[4, 5, 4, 6, 6]"
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "[7]"
+    ],
+    "gives": "7"
+   },
+   {
+    "args": [
+     "[10, 20, 10]"
+    ],
+    "gives": "20"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/find_unique_number.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "count_vowels_and_consonants",
+  "about": "Count the number of vowels and consonants in a given string. This function ignores non-alphabetic characters.",
+  "takes": [
+   {
+    "name": "text",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number[]",
+  "cases": [
+   {
+    "args": [
+     "\"Hello World\""
+    ],
+    "gives": "[3, 7]"
+   },
+   {
+    "args": [
+     "\"AEIOU\""
+    ],
+    "gives": "[5, 0]"
+   },
+   {
+    "args": [
+     "\"bcdf\""
+    ],
+    "gives": "[0, 4]"
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "[0, 0]"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/count_vowels_consonants.py#L1",
+  "licence": "MIT"
+ },
+ {
+  "name": "minimum_waiting_time",
+  "about": "This function takes a list of query times and returns the minimum waiting time for all queries to be completed.",
+  "takes": [
+   {
+    "name": "queries",
+    "type": "Number[]"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "[3, 2, 1, 2, 6]"
+    ],
+    "gives": "17"
+   },
+   {
+    "args": [
+     "[3, 2, 1]"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "[1, 2, 3, 4]"
+    ],
+    "gives": "10"
+   },
+   {
+    "args": [
+     "[5, 5, 5, 5]"
+    ],
+    "gives": "30"
+   },
+   {
+    "args": [
+     "[]"
+    ],
+    "gives": "0"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/greedy_methods/minimum_waiting_time.py#L16",
+  "licence": "MIT"
+ },
+ {
+  "name": "get_set_bits_count_using_lookup_table",
+  "about": "Count the number of set bits in a 32-bit integer using a precomputed lookup table. I see similar approach in GeeksforGeeks, but the implementation is different. Link to Code:",
+  "takes": [
+   {
+    "name": "number",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "25"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "37"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "21"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "58"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "0"
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "256"
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/bit_manipulation/count_number_of_one_bits.py#L67",
+  "licence": "MIT"
+ },
+ {
+  "name": "can_string_be_rearranged_as_palindrome",
+  "about": "A Palindrome is a String that reads the same forward as it does backwards.",
+  "takes": [
+   {
+    "name": "input_str",
+    "type": "Text"
+   }
+  ],
+  "gives": "Bool",
+  "cases": [
+   {
+    "args": [
+     "\"Momo\""
+    ],
+    "gives": "true"
+   },
+   {
+    "args": [
+     "\"Mother\""
+    ],
+    "gives": "false"
+   },
+   {
+    "args": [
+     "\"Father\""
+    ],
+    "gives": "false"
+   }
+  ],
+  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/can_string_be_rearranged_as_palindrome.py#L29",
+  "licence": "MIT"
+ }
+]

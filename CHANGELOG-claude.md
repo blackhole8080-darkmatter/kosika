@@ -894,6 +894,25 @@ limits: `benchmarks/experts/README.md`.
 Not done: functions held in a name, matrices, workflows and agents, and reading
 Python or Go back into Kosika.
 
+## 2026-12-25 · The first Kosika programs that need no engine
+
+Changed: `compiler/` is a small compiler written in Kosika. It turns a program of whole numbers into a
+Linux file that runs with no Python, no Go and no engine: `python compiler/make.py FILE.kos OUT`. It
+still needs an engine to run the compiler, and it cannot build texts, lists, decimals, agents or models
+yet. `docs/STANDING_ALONE.md` maps what still depends on each engine and the way on from here.
+
+Fixed, found by its random programs: a whole number too large for a decimal, divided or mixed with one,
+gave a raw Python error in one engine and crashed the other. Both now say "The number is too large to be
+a decimal".
+
+Checked: 1,000 random programs against both engines: 368 same answer, 233 same failure, 388 stopped at
+a number past 64 bits, 0 wrong. In the other 11 the engines differed (3) or the program was not fair or
+too slow (8). Full suite: 3,086 passed and 4 failed. One was a test that cut a token line at an unusual
+character; mended, it passes. The other 3 fail in this container before the change too. Go tests pass.
+
+Not fixed: the Python engine cannot write a number of more than 4,300 digits, and the Go engine can.
+Untested: any processor other than 64-bit Intel or AMD, and any system other than Linux.
+
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 
 Added: `kosika translate FILE --to python|go`, `std/expert.kos` (writes the
