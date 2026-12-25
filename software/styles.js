@@ -193,6 +193,9 @@ void main(){vec3 n=normalize(vN),E=normalize(eye-vW),c=vC;if(dot(n,E)<0.&&vK<1.5
       float ex=abs(h.x),line=max(.048+.78*max(0.,.060-h.z),.0735-2.4*max(0.,ex-.0235)),up=h.y-line;vec2 st=strandAt(h);
       float hair=vn(vec2(st.x*95.,h.y*70.+st.x*20.))+.25*vn(vec2(st.x*230.,h.y*50.));float edge=smoothstep(.0,.03,h.z+.02);
       c=mix(c,mix(c,matC[5],.72),see*edge*smoothstep(0.,.10,hair*1.02-up/.0125-.18)*step(-.004,up)*look.z*(1.-F.z));c=mix(c,mix(c,matC[5],.22),see*edge*look.z*smoothstep(.020,.0,up)*(1.-F.z));}
+  } else if(vK>.2&&vK<.3&&vU.x>.9){ // a blade of hair: dark where it leaves the head, its own tone, and a few finer hairs along it
+    float v=vU.y,tone=vU.x-1.,see=1.-smoothstep(.002,.007,fine);c*=mix(.70,1.05,smoothstep(.0,.42,v))*(.78+.55*tone);c=mix(c,c*1.35+vec3(.045,.030,.024),smoothstep(.55,1.,v)*.5);
+    vec3 a=normalize(vR);float g=vn(vec2(atan(a.x,a.z)*26.+tone*61.,v*2.+tone*9.));c*=1.+see*(g-.5)*.55;
   } else if(vK>.2&&vK<.3&&fine<.009){float see=1.-smoothstep(.0025,.009,fine);vec2 st=strandAt(h);float w=st.x*(h.y<.09&&h.z>.02?1.7:1.);
     float a=vn(vec2(w*34.,st.y*9.)),b=vn(vec2(w*92.+3.,st.y*16.)),v=a*.6+b*.4;c*=1.+see*(v-.5)*.9;c=mix(c,c*1.7+vec3(.075,.050,.038),see*smoothstep(.60,.78,v)*.85);
     vec3 side=normalize(cross(n,dFdx(vW)*.7+dFdy(vW)+1e-6));n=normalize(n+side*(b-.5)*.30*see);}

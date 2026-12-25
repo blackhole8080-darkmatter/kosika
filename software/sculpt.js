@@ -231,7 +231,7 @@ function build(parts,opt={}){
   const offGold=(s,Q)=>{if(s[0]!==4)return false;const q=local(Q.chest,s[1]);
     if(!J.includes('necklace')&&q[1]>0.36&&Math.abs(q[0])<0.12)return true;
     if(!J.includes('armbands')&&(Math.abs(q[0])>0.17||q[1]<-0.1)&&q[1]>-0.5)return true;return false};
-  const film=look.film?window.KosikaFigure:null,base=film?(look.long_beard?.13:look.hair==='long'||look.hair==='braid'?.075:.02):.02; // how far under the head's joint its finer mesh begins
+  const film=look.film?window.KosikaFigure:null,base=film?(look.long_beard?.13:.02):.02; // how far under the head's joint its finer mesh begins
   const all=Q=>film?film.shapes(Q,look,war):KP.shapes(Q,0,costume,null).filter(s=>!loose(s,Q)&&!offGold(s,Q)).map(grow).concat(anatomy(Q,costume,look));
   const P=restPose(parts),S=all(P),own=owners(parts,P,costume,all);
   const hairC=look.hair==='none'||look.hair==='spiky'?[]:KP.hair(look.hair==='long'?'warrior':'jacket').map(h=>cone(h[0],h[1],h[2],h[3]));
@@ -273,7 +273,6 @@ function build(parts,opt={}){
       near=blocksNear(x0,y0,z0,x1,y1,z1,0.04);
       const inHead=head&&!(x1<headLo[0]||x0>headHi[0]||y1<headLo[1]||y0>headHi[1]||z1<headLo[2]||z0>headHi[2]);
       if(!near.length&&!inHead)continue;
-      if(inHead&&film)film.near([x0-hT[0],y0-hT[1],z0-hT[2]],[x1-hT[0],y1-hT[1],z1-hT[2]],look);
       const cd=evalAt((x0+x1)/2,(y0+y1)/2,(z0+z1)/2)[0];
       if(Math.abs(cd)>B*step*0.9){for(let k=bk;k<Math.min(nz,bk+B+1);k++)for(let j=bj;j<Math.min(ny,bj+B+1);j++)for(let i=bi;i<Math.min(nx,bi+B+1);i++){const at=idx(i,j,k);field[at]=cd;sure[at]=0}continue}
       for(let c=-1;c<2;c++)for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const I=bi/B+a,J=bj/B+b,K=bk/B+c;if(I>=0&&J>=0&&K>=0&&I<bx_&&J<by_&&K*B<nz)live[(K*by_+J)*bx_+I]=1} // this block and those round it
@@ -333,7 +332,7 @@ function build(parts,opt={}){
   let cell='';
   for(let v=0;v<nv;v++){
     const x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];{const a=Math.floor(x*20),b=Math.floor(y*20),c=Math.floor(z*20),key=a+','+b+','+c+','+poolOf[v];if(key!==cell){cell=key;pool=poolOf[v];among=C;among=blocksNear(a/20,b/20,c/20,(a+1)/20,(b+1)/20,(c+1)/20,.081)}} // neighbours share a short list
-    withHead=!!stepOf[v];pool=poolOf[v];if(film&&withHead)film.near([x-hT[0],y-hT[1],z-hT[2]],[x-hT[0],y-hT[1],z-hT[2]],look);const e=(withHead?hs*.5:pool>2?step*.23:step*(film?1.1:.5));
+    withHead=!!stepOf[v];pool=poolOf[v];const e=(withHead?hs*.5:pool>2?step*.23:step*(film?1.1:.5));
     near=blocksNear(x,y,z,x,y,z,0.08);
     const dx=evalAt(x+e,y,z)[0]-evalAt(x-e,y,z)[0],dy=evalAt(x,y+e,z)[0]-evalAt(x,y-e,z)[0],dz=evalAt(x,y,z+e)[0]-evalAt(x,y,z-e)[0];
     const l=Math.hypot(dx,dy,dz)||1;nrm[v*3]=dx/l;nrm[v*3+1]=dy/l;nrm[v*3+2]=dz/l;
@@ -342,7 +341,7 @@ function build(parts,opt={}){
     ao[v]=Math.min(1,Math.max(0,.45+evalAt(x+nrm[v*3]*.06,y+nrm[v*3+1]*.06,z+nrm[v*3+2]*.06)[0]*9));
     // the head and its hair follow the head; the neck blends into it
     if(x>headLo[0]&&x<headHi[0]&&z>headLo[2]&&z<headHi[2]&&y>hT[1]-.01-base&&((here[1]===1&&y>hT[1]-.03)||here[1]===5||(film&&y>hT[1]+.2)||(film&&look.turban&&here[1]===2&&(y>hT[1]+.09||z<hT[2]-.105)))&&(!film||here[1]===5||Math.abs(x-hT[0])<.10||y>hT[1]+.05)){
-      const w=here[1]===5&&film?1:Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;if(film){const q=film.looseJaw(x-hT[0],y-hT[1],z-hT[2]);swing.set(q[1]>0||here[1]!==5?q:film.looseHair(x-hT[0],y-hT[1],z-hT[2],look),v*2)}continue}
+      const w=here[1]===5&&film?1:Math.min(1,Math.max(0,(y-hT[1]+.03)/.05));bone[v*2]=bi('head');bone[v*2+1]=bi('chest');wgt[v]=w;if(film){const q=film.looseJaw(x-hT[0],y-hT[1],z-hT[2]);swing.set(q,v*2)}continue}
     if(pool>2){const s=pool===3?'l':'r',F=P['fore_'+s],q=film.handSkin(s,local(F,[x,y,z]));bone[v*2]=bi(q[0]);bone[v*2+1]=bi(q[1]);wgt[v]=q[2];continue}
     if(pool)swing.set(film.looseCloth(pool,y-rT[1]),v*2);
     if(pool===2&&look.wear){const q=local(P.root,[x,y,z]),s=q[0]>0?'thigh_l':'thigh_r',e=(a,b,v)=>{const u=Math.max(0,Math.min(1,(v-a)/(b-a)));return u*u*(3-2*u)}; // a hem leaves the hip little by little, and hangs from it between the legs
@@ -361,7 +360,7 @@ function build(parts,opt={}){
   const X={mat:[],nrm:[],ao:[],bone:[],wgt:[],loose:[],cloth:[]};
   if(film){const cut=new Map(),out=[];
     const seam=(a,b)=>{const key=a<b?a*nv+b:b*nv+a,o=cut.get(key);if(o)return a<b?o:[o[1],o[0]];
-      const [p,q]=a<b?[a,b]:[b,a],P0=[pos[p*3],pos[p*3+1],pos[p*3+2]],P1=[pos[q*3],pos[q*3+1],pos[q*3+2]];withHead=!!stepOf[p];pool=poolOf[p];near=blocksNear(P0[0],P0[1],P0[2],P0[0],P0[1],P0[2],.06);if(withHead)film.near(V.sub(P0,hT),V.sub(P0,hT),look);
+      const [p,q]=a<b?[a,b]:[b,a],P0=[pos[p*3],pos[p*3+1],pos[p*3+2]],P1=[pos[q*3],pos[q*3+1],pos[q*3+2]];withHead=!!stepOf[p];pool=poolOf[p];near=blocksNear(P0[0],P0[1],P0[2],P0[0],P0[1],P0[2],.06);
       let lo=0,hi=1;const at=t=>P0.map((v,i)=>v+(P1[i]-v)*t);for(let i=0;i<7;i++){const t=(lo+hi)/2,w=at(t);if(evalAt(w[0],w[1],w[2])[1]===mat[p])lo=t;else hi=t}
       const t=Math.min(.97,Math.max(.03,(lo+hi)/2)),c=at(t),n=[0,1,2].map(i=>nrm[p*3+i]*(1-t)+nrm[q*3+i]*t),l=Math.hypot(...n)||1,near_=t<.5?p:q,r=[];
       for(const m of [mat[p],mat[q]]){r.push(pos.length/3);pos.push(...c);X.mat.push(m);X.nrm.push(n[0]/l,n[1]/l,n[2]/l);X.ao.push(ao[p]*(1-t)+ao[q]*t);X.bone.push(bone[near_*2],bone[near_*2+1]);X.wgt.push(wgt[near_]);const lp=swing[p*2+1]>swing[q*2+1]?p:q;X.loose.push(swing[lp*2],swing[lp*2+1]*.5);X.cloth.push(...(withHead?[0,9,0]:film.clothAt(P,m,pool>2?0:pool,names[bone[(m===mat[p]?p:q)*2]],c,look)))}
@@ -371,7 +370,10 @@ function build(parts,opt={}){
       if(A===E)[a,b,c]=[b,c,a];else if(A===B)[a,b,c]=[c,a,b]; // a is now the odd one out
       const [ab,ba]=seam(a,b),[ac,ca]=seam(a,c);out.push(a,ab,ac,ba,b,c,ba,c,ca)}
     tri.length=0;for(const v of out)tri.push(v)}
-  if(film)film.near(null);
+  // the hair itself: blades that grow from the scalp and follow the head (software/figure.js)
+  if(film){const h=film.strands(look),off=pos.length/3,n=h.pos.length/3,head_=bi('head'),chest=bi('chest');
+    for(let v=0;v<n;v++){const p=h.pos.slice(v*3,v*3+3),q=h.nrm.slice(v*3,v*3+3);pos.push(...ap(H,p));X.nrm.push(...ap({r:H.r,t:[0,0,0]},q));X.mat.push(5);X.ao.push(h.ao[v]);X.bone.push(head_,chest);X.wgt.push(1);X.loose.push(h.loose[v*2],h.loose[v*2+1]);X.cloth.push(h.along[v*2],h.along[v*2+1],0)}
+    for(const i of h.tri)tri.push(i+off)}
   pool=0;
   const join=(a,b)=>{if(!b.length)return a;const o=new Float32Array(a.length+b.length);o.set(a);o.set(b,a.length);return o};
   const all_={nrm:join(nrm,X.nrm),ao:join(ao,X.ao),mat:join(mat,X.mat),bone:join(bone,X.bone),wgt:join(wgt,X.wgt),...(film?{loose:join(swing,X.loose),cloth:join(cloth,X.cloth)}:{})},nAll=pos.length/3;

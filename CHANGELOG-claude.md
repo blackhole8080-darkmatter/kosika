@@ -62,6 +62,20 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Hair in fine blades
+
+Changed: `software/figure.js`, `sculpt.js`, `styles.js`. In the six film styles each lock of hair was one
+round tube, so hair read as rope. Now every cut grows from the scalp as layered clumps of thin, tapered
+blades with a few stray hairs. Each blade has its own tone and a darker root, and swings from root to
+tip. The braid is a real three-strand plait. A figure builds about a third faster, because the hair is
+no longer worked out from distances (measured on a cloud machine: 7.8 s to 4.4 s for the spiky hero).
+
+Tests run: `tests/test_software_page.py` 34, with a new one: every cut is whole, the same each time,
+held at the root, never over the eyes, and no blade is wider than 35 mm. The comic, painted and grey
+looks draw the same pixels as before in the two frames compared.
+
+Untested: live playback on a laptop. Hair can still pass through shoulders and cloth.
+
 ## 2026-12-25 · Steps between ways of standing
 
 New: `std/software_steps.kos`. A figure goes from stance to stance on its feet: it walks, turns round

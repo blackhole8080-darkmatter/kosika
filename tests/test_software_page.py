@@ -425,6 +425,32 @@ console.log(JSON.stringify([1.9,2.1,2.8,3.1].map(at)));
         self.assertTrue(early["age"] < late["age"] < 1)
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_hair_grows_from_the_scalp_in_fine_blades_and_never_over_the_eyes(self) -> None:
+        script = r"""
+const fs=require('fs'),path=require('path'),dir=process.argv[1];global.window={KosikaPainted:{shapes:()=>[],hair:()=>[]}};
+for(const f of ['sculpt.js','figure.js'])(0,eval)(fs.readFileSync(path.join(dir,f),'utf8'));
+const S=window.KosikaSculpt,F=window.KosikaFigure,Z=F.SIZE,out={};
+for(const cut of ['spiky hair','short hair','long hair','braid','topknot','turban','bald']){const look=S.words('film, anime, '+cut),h=F.strands(look),n=h.pos.length/3,ring=6;
+  let eyes=0,far=0,thick=0,free=1,whole=[h.pos,h.nrm,h.ao,h.loose,h.along].every(a=>a.every(isFinite))&&h.tri.every(i=>i>=0&&i<n);
+  for(let v=0;v<n;v++){const [x,y,z]=[0,1,2].map(k=>h.pos[v*3+k]/Z);if(Math.abs(x)>.020&&Math.abs(x)<.050&&y>.112&&y<.128&&z>.07)eyes++;
+    if(h.along[v*2+1]===0){far=Math.max(far,F.head(x*Z,y*Z,z*Z,look)[0]);free=Math.min(free,h.loose[v*2+1]===0?1:0)}
+    if(v%ring===0)for(let k=1;k<ring;k++)thick=Math.max(thick,Math.hypot(...[0,1,2].map(q=>h.pos[v*3+q]-h.pos[(v+k)*3+q])))}
+  out[cut]={n,eyes,far,thick,held:free,whole,same:JSON.stringify(F.strands(look))===JSON.stringify(h)}}
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent)], capture_output=True, text=True, encoding="utf-8", check=True)
+        got = json.loads(run.stdout)
+        self.assertEqual(got.pop("bald")["n"], 0)
+        for cut, hair in got.items():
+            self.assertTrue(hair["whole"] and hair["same"], cut)  # the same head grows the same hair every time
+            self.assertEqual(hair["eyes"], 0, cut)
+            self.assertEqual(hair["held"], 1, cut)  # a root does not swing
+            self.assertLess(hair["thick"], 0.035, cut)  # a blade is never a rope: it is under half as wide as the round locks it took the place of
+            self.assertLess(hair["n"], 45000, cut)
+            if cut not in ("topknot", "braid"):  # the knot's tail and the plait start clear of the skull
+                self.assertLess(hair["far"], 0.03, cut)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_modern_clothes_come_from_words_and_every_garment_is_cut_whole(self) -> None:
         script = r"""
 const fs=require('fs'),path=require('path'),dir=process.argv[1];global.window={KosikaPainted:{shapes:()=>[],hair:()=>[]}};
