@@ -73,6 +73,19 @@ func (f *field) dot(x, y, r, power float64) {
 	}
 }
 
+// line adds a thin line of light.
+func (f *field) line(x0, y0, x1, y1, r, power float64) {
+	if power <= 0.004 {
+		return
+	}
+	step := math.Max(1, 1.5*r)
+	n := int(math.Min(600, math.Hypot(x1-x0, y1-y0)*f.scale/step)) + 1
+	for i := 0; i <= n; i++ {
+		u := float64(i) / float64(n)
+		f.dot(x0+(x1-x0)*u, y0+(y1-y0)*u, r, power)
+	}
+}
+
 // glow adds a wide soft light, straight to the blurred picture.
 func (f *field) glow(x, y, r, power float64) {
 	k := f.scale / softBy

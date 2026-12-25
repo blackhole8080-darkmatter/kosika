@@ -19,6 +19,10 @@ type holoBody struct {
 	Ways     [][]float64   `json:"ways"`  // orbit radius, angle, size, tilt
 	Problems []string      `json:"problems"`
 	Error    string        `json:"error,omitempty"`
+
+	nodes  []int    // the points of the large sphere that shine more
+	nodeAt []int    // for each point, its place in nodes, or -1
+	links  [][2]int // which of the nodes are joined, by their place in nodes
 }
 
 // The forms of the large sphere.
@@ -61,6 +65,48 @@ func (b *holoBody) check() string {
 		}
 	}
 	return ""
+}
+
+// nodeEvery is how many points there are for each node.
+const nodeEvery = 17
+
+// join picks the nodes of the large sphere and joins each to its nearest two,
+// so that at rest it is a net and not only a cloud. It is done once.
+func (b *holoBody) join() {
+	if b.nodeAt != nil {
+		return
+	}
+	rest := b.Forms[atRest]
+	b.nodeAt = make([]int, len(rest))
+	for i := range rest {
+		b.nodeAt[i] = -1
+		if grain(i+3000)*nodeEvery < 1 { // scattered, not in step with the shape
+			b.nodeAt[i] = len(b.nodes)
+			b.nodes = append(b.nodes, i)
+		}
+	}
+	seen := map[[2]int]bool{}
+	for i, n := range b.nodes {
+		one, two, d1, d2 := -1, -1, 0.5, 0.5 // no link is longer than this
+		for j, m := range b.nodes {
+			if i == j {
+				continue
+			}
+			p, q := rest[n], rest[m]
+			switch d := math.Sqrt((p[0]-q[0])*(p[0]-q[0]) + (p[1]-q[1])*(p[1]-q[1]) + (p[2]-q[2])*(p[2]-q[2])); {
+			case d < d1:
+				one, two, d1, d2 = j, one, d, d1
+			case d < d2:
+				two, d2 = j, d
+			}
+		}
+		for _, j := range []int{one, two} {
+			if l := [2]int{min(i, j), max(i, j)}; j >= 0 && !seen[l] {
+				seen[l] = true
+				b.links = append(b.links, l)
+			}
+		}
+	}
 }
 
 // holoView is everything that moves the hologram from one frame to the next.
@@ -188,6 +234,8 @@ func paintSphere(f *field, b *holoBody, v *holoView, spots []spot) {
 	cl, sl := math.Cos(lean), math.Sin(lean)
 	hear, say := v.Form[listening], v.Form[answering]
 	come := stage(v.Boot, 0, 0.75)
+	b.join()
+	net := make([]struct{ x, y, power, far float64 }, len(b.nodes))
 	for i := range b.Forms[0] {
 		var x, y, z, br float64
 		for k, w := range v.Form {
@@ -231,7 +279,37 @@ func paintSphere(f *field, b *holoBody, v *holoView, spots []spot) {
 				power *= 1 + 1.4*u
 			}
 		}
-		f.dot(sx, sy, size, power*(1+0.35*v.Think)*(0.15+0.85*come))
+		power *= (1 + 0.35*v.Think) * (0.15 + 0.85*come)
+		if at := b.nodeAt[i]; at >= 0 {
+			// a node twinkles, and shines in its own small glow
+			shine := power * (0.7 + 0.6*g)
+			f.dot(sx, sy, 2.6*size, 0.3*shine)
+			f.dot(sx, sy, 1.7*size, 1.5*shine)
+			n := &net[at]
+			n.x, n.y, n.power, n.far = sx, sy, power, math.Sqrt(x*x+y*y+z*z)
+			continue
+		}
+		f.dot(sx, sy, size, power)
+	}
+	// the net holds while the sphere is at rest, and lets go when
+	// it takes another form
+	hold := (v.Form[atRest] + 0.5*v.Form[listening]) * come * come
+	if hold < 0.02 {
+		return
+	}
+	for _, l := range b.links {
+		p, q := net[l[0]], net[l[1]]
+		f.line(p.x, p.y, q.x, q.y, 0.8*v.PX, 0.42*hold*math.Sqrt(p.power*q.power))
+	}
+	// spokes: a pulse of light runs out along each from the core
+	for i := 0; i < len(net); i += 11 {
+		n := net[i]
+		if n.far < 0.7 {
+			continue
+		}
+		f.line(v.CX+(n.x-v.CX)*0.24, v.CY+(n.y-v.CY)*0.24, n.x, n.y, 0.8*v.PX, 0.2*hold*(0.4+n.power))
+		u := 0.24 + 0.76*math.Mod(v.Time*(0.18+0.14*grain(i))+grain(i+77), 1)
+		f.dot(v.CX+(n.x-v.CX)*u, v.CY+(n.y-v.CY)*u, 2*v.PX, 0.9*hold*n.power)
 	}
 }
 

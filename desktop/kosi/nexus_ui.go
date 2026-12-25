@@ -158,6 +158,13 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	// the stage: blue-black, lit from the core
 	paint.FillShape(gtx.Ops, ink, clip.Rect{Max: size}.Op())
 	paintPicture(gtx.Ops, bluePool(), v.CX, v.CY, math.Max(areaW, H)*0.72)
+	grid, step := fade(gold, 0.016), dp(48) // a fine grid over the whole window
+	for x := size.X / 2 % step; x < size.X; x += step {
+		paint.FillShape(gtx.Ops, grid, clip.Rect(image.Rect(x, 0, x+1, size.Y)).Op())
+	}
+	for y := size.Y / 2 % step; y < size.Y; y += step {
+		paint.FillShape(gtx.Ops, grid, clip.Rect(image.Rect(0, y, size.X, y+1)).Op())
+	}
 	sky := buildSky(w.sky, view{Time: t, W: areaW, H: H, FullW: W, CenterY: 0.4, Thinking: w.think})
 	var dust []point2 // only the stars: the web and the galaxies are Kosi's
 	for _, s := range sky.Stars {
