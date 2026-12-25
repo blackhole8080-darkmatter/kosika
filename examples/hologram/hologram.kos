@@ -1,0 +1,15 @@
+// A hologram from a plain ask: "a gearbox", "a fusion reactor", "the Hopf
+// circles". tools/hologram.py runs this and writes the page.
+import "std/hologram_lab.kos"
+
+record Ask { text: Text font: Text }
+record Page { html: Text problems: Text[] }
+
+fn draw(ask: Ask) -> Page {
+  let scene = hl_for(ask.text)
+  return {html: hl_page(scene, ask.font), problems: hl_problems(scene)}
+}
+
+workflow main(ask: Ask) -> Page {
+  page = draw(ask)
+}

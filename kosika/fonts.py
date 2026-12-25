@@ -1,7 +1,8 @@
-"""The two typefaces Kosika carries with it.
+"""The typefaces Kosika carries with it.
 
 EB Garamond, a bookish serif, is for names and headings. Figtree, a clean
-sans, is for everything else. Both are under the SIL Open Font License,
+sans, is for everything else. The hologram style brings three more: wide
+Michroma for titles, Barlow for words, IBM Plex Mono for states. All are under the SIL Open Font License,
 whose text sits beside each file, so they may be shipped with Kosika and
 work with no internet and nothing installed.
 """
@@ -17,6 +18,12 @@ DISPLAY = "EB Garamond"
 TEXT = "Figtree"
 #: The file each family is in. Each holds every weight of its family.
 FILES = {DISPLAY: "EBGaramond.ttf", TEXT: "Figtree.ttf"}
+#: The hologram style's files, which only its pages ask for.
+HOLOGRAM = (
+    "Barlow-Regular.ttf",
+    "Barlow-SemiBold.ttf",
+    "ShareTechMono.ttf",
+)
 
 
 def font_path(family: str) -> Path | None:
@@ -32,7 +39,7 @@ def served(name: str) -> bytes | None:
     """A font file by its file name, for Studio's page to ask for. Only the
     files listed above are ever given out."""
 
-    if name not in FILES.values():
+    if name not in FILES.values() and name not in HOLOGRAM:
         return None
     try:
         return (FOLDER / name).read_bytes()

@@ -1,0 +1,12 @@
+// The machine on MayaOS's desktop, as a part of its page.
+// tools/hologram.py --maya runs this and puts it in kosika/app_assets/mayaos.html.
+import "std/hologram_lab.kos"
+
+record Ask { name: Text }
+record Part { html: Text }
+
+fn build(ask: Ask) -> Part { return {html: hl_fragment(hl_station(), ask.name)} }
+
+workflow main(ask: Ask) -> Part {
+  part = build(ask)
+}
