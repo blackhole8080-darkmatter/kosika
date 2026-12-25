@@ -216,6 +216,7 @@ type kosiSun struct {
 	skin   []skinPoint
 	skinOf *body // the body the skin was spread over
 	field  sunField
+	seen   []seenPoint
 	form   [sunForms]float64 // how much of each shape the halo has now
 	busy   float64           // 0 resting .. 1 doing something
 	lit    []float64         // how strongly each helper shines
@@ -223,9 +224,12 @@ type kosiSun struct {
 	clock  float64           // the sun's own time, which stands still when motion is off
 	still  bool
 	moving bool
-	fine   float64 // the share of the points a slow computer draws, 1 for all
+	level  int     // which of skinLevels this computer draws in time
 	cost   float64 // seconds one picture takes, evened out
 }
+
+// seenPoint is a point of the surface on screen; r is 0 when it is not seen.
+type seenPoint struct{ x, y, z, power, r float64 }
 
 // skinPoint is one point of the surface: where it sits in its cell.
 type skinPoint struct {
@@ -240,17 +244,12 @@ type skinPoint struct {
 func spread(b *body, n int) []skinPoint {
 	cells := b.Shapes[0].Cells
 	out := make([]skinPoint, 0, n)
-	// taken in this order, any first share of the points is spread evenly too
-	step := int(float64(n)*0.6180339887) | 1
-	for gcd(step, n) != 1 {
-		step += 2
-	}
 	for i := 0; i < n; i++ {
-		at := i * step % n
-		y := 1 - 2*(float64(at)+0.5)/float64(n)
-		r, a := math.Sqrt(1-y*y), float64(at)*2.399963229728653
+		k := float64(i) + 0.5
+		y := 1 - 2*k/float64(n)
+		r, a := math.Sqrt(1-y*y), k*2.399963229728653
 		p := vec3{r * math.Cos(a), y, r * math.Sin(a)}
-		s := skinPoint{cell: -1, ball: p, own: math.Mod(float64(i)*0.7548776662, 1)}
+		s := skinPoint{cell: -1, ball: p, own: math.Mod(k*0.7548776662, 1)}
 		near := math.Inf(-1)
 		for c := range cells {
 			if d := dot3(p, toVec(cells[c].C)); d > near {
@@ -276,13 +275,6 @@ func spread(b *body, n int) []skinPoint {
 		out = append(out, s)
 	}
 	return out
-}
-
-func gcd(a, b int) int {
-	for b != 0 {
-		a, b = b, a%b
-	}
-	return a
 }
 
 func cross(a, b vec3) vec3 {
@@ -354,18 +346,21 @@ func (s *kosiSun) settle(doing int, lit func(string) bool) {
 	s.still = was
 }
 
+// skinLevels is how many points the surface may have, finest first. Each has
+// its own even spread: leaving points out of one spread drew stripes.
+var skinLevels = [...]int{skinPoints, 11000, 8000, 5500}
+
 // paced draws fewer points where a picture takes too long, and more again
 // where there is plenty of time.
 func (s *kosiSun) paced(took time.Duration) {
-	if s.fine == 0 {
-		s.fine = 1
-	}
 	s.cost += (took.Seconds() - s.cost) * 0.1
 	switch {
-	case s.cost > 0.012 && s.fine > 0.35:
-		s.fine, s.cost = math.Max(0.35, s.fine*0.7), 0.008
-	case s.cost < 0.004 && s.fine < 1:
-		s.fine = math.Min(1, s.fine*1.05)
+	case s.cost > 0.012 && s.level < len(skinLevels)-1:
+		s.level++
+		s.cost = 0.008
+	case s.cost < 0.004 && s.level > 0:
+		s.level--
+		s.cost = 0.008
 	}
 }
 
@@ -374,8 +369,8 @@ func (s *kosiSun) ready(b *body) bool {
 	if !golden || s.body == nil || b == nil {
 		return false
 	}
-	if s.skinOf != b {
-		s.skin, s.skinOf = spread(b, skinPoints), b
+	if n := skinLevels[s.level]; s.skinOf != b || len(s.skin) != n {
+		s.skin, s.skinOf = spread(b, n), b
 	}
 	return len(s.skin) > 0
 }
@@ -479,22 +474,22 @@ func (s *kosiSun) paintSkin(f *sunField, b *body, v view, at *sunView) {
 	cs, sn := math.Cos(s.spun), math.Sin(s.spun)
 	t := s.clock
 	n := len(s.skin)
-	if s.fine > 0 {
-		n = int(float64(n) * s.fine)
-	}
 	// what one point covers grows as there are fewer of them
 	size := 0.025 * at.R * at.Skin / 0.8 * math.Sqrt(float64(skinPoints)/float64(max(1, n)))
 	size = math.Max(size, 1.1*at.PX)
 	heave := 0.05 * (1 + 0.6*v.Thinking)
-	type seen struct{ x, y, z, power, r float64 }
-	pts := make([]seen, 0, n)
+	if cap(s.seen) < n {
+		s.seen = make([]seenPoint, n)
+	}
+	pts := s.seen[:n]
 	ball := round(from) && round(to)
-	for i := 0; i < n; i++ {
+	work := func(i int) {
 		q := &s.skin[i]
+		pts[i].r = 0
 		if ball { // the far side of a ball is never seen, so it costs nothing
 			p := vec3{q.ball[0]*cs + q.ball[2]*sn, q.ball[1], -q.ball[0]*sn + q.ball[2]*cs}
 			if at.turn[6]*p[0]+at.turn[7]*p[1]+at.turn[8]*p[2] < -0.05 {
-				continue
+				return
 			}
 		}
 		var p vec3
@@ -514,19 +509,30 @@ func (s *kosiSun) paintSkin(f *sunField, b *body, v view, at *sunView) {
 		p = scaleVec(p, at.Skin*(1+heave*hot))
 		p[0], p[2] = p[0]*cs+p[2]*sn, -p[0]*sn+p[2]*cs
 		x, y, z, k := at.project(p)
-		f.cover(x, y, z)
-		pts = append(pts, seen{x, y, z, 0.05 + 0.6*rise(-0.5, 0.95, hot) + 0.3*math.Pow(rise(0.25, 1.1, hot), 2), size * k * (0.8 + 0.5*q.own)})
+		pts[i] = seenPoint{x, y, z, 0.05 + 0.6*rise(-0.5, 0.95, hot) + 0.3*math.Pow(rise(0.25, 1.1, hot), 2), size * k * (0.8 + 0.5*q.own)}
+	}
+	split(n, func(from, to int) {
+		for i := from; i < to; i++ {
+			work(i)
+		}
+	})
+	for i := range pts {
+		if p := &pts[i]; p.r > 0 {
+			f.cover(p.x, p.y, p.z)
+		}
 	}
 	slack := 0.3 * at.Skin
-	for i := range pts {
-		p := &pts[i]
-		if f.behind(p.x, p.y, p.z, slack) {
-			continue
+	split(f.h, func(top, foot int) {
+		for i := range pts {
+			p := &pts[i]
+			if p.r == 0 || f.behind(p.x, p.y, p.z, slack) {
+				continue
+			}
+			// the edge is seen through more of them, so each gives less there
+			face := 0.45 + 0.55*math.Max(0, math.Min(1, p.z/at.Skin))
+			f.dotIn(top, foot, goldLight, p.x, p.y, p.r, p.power*face)
 		}
-		// the edge is seen through more of them, so each gives less there
-		face := 0.45 + 0.55*math.Max(0, math.Min(1, p.z/at.Skin))
-		f.dot(goldLight, p.x, p.y, p.r, p.power*face)
-	}
+	})
 }
 
 // molten is how hot the metal is at one place of the sphere now, about -1 to

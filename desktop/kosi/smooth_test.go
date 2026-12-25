@@ -1,0 +1,90 @@
+package kosi
+
+import (
+	"image/color"
+	"math"
+	"testing"
+	"time"
+)
+
+// A long list of steps must not push what the tools said off the card.
+func TestStepsLeaveRoomForTheAnswer(t *testing.T) {
+	for _, c := range []struct{ n, room, rows, more int }{
+		{3, 5, 3, 0}, {5, 5, 5, 0}, {19, 5, 4, 15}, {19, 1, 0, 19}, {19, -2, 0, 19}, {1, 0, 1, 0}, {0, 0, 0, 0},
+	} {
+		if rows, more := stepRows(c.n, c.room); rows != c.rows || more != c.more {
+			t.Errorf("%d steps in %d rows: %d listed and %d counted, want %d and %d", c.n, c.room, rows, more, c.rows, c.more)
+		}
+	}
+}
+
+func TestMotionOffRestsTheWindow(t *testing.T) {
+	w := &Window{body: tiny(), ansAt: -9, planAt: -9, askAt: -9, morphBegan: -9}
+	if got := w.pace(w.motion()); got != restFrame {
+		t.Fatalf("at rest it waits %v", got)
+	}
+	w.sun.still = true
+	if got := w.pace(w.motion()); got != stillFrame {
+		t.Fatalf("with motion off it waits %v", got)
+	}
+	w.asking = true
+	if got := w.pace(w.motion()); got != 0 {
+		t.Fatalf("with motion off an ask still shows at once, not after %v", got)
+	}
+}
+
+// A slow computer draws fewer points, and each number of them has its own
+// even spread: every part of the ball gets its share.
+func TestFewerPointsAreStillSpreadEvenly(t *testing.T) {
+	s := kosiSun{body: tinySun(8)}
+	b := tiny()
+	useLook("gold")
+	for level, n := range skinLevels {
+		s.level = level
+		if !s.ready(b) || len(s.skin) != n {
+			t.Fatalf("level %d has %d points, want %d", level, len(s.skin), n)
+		}
+		// twenty caps of a tenth of the ball each
+		for k := 0; k < 20; k++ {
+			y := 1 - 2*(float64(k)+0.5)/20
+			r, a := math.Sqrt(1-y*y), float64(k)*2.4
+			mid, in := vec3{r * math.Cos(a), y, r * math.Sin(a)}, 0
+			for i := range s.skin {
+				if dot3(s.skin[i].ball, mid) > 0.8 {
+					in++
+				}
+			}
+			if share := float64(in) / float64(n); math.Abs(share-0.1) > 0.003 {
+				t.Fatalf("level %d: %.4f of the points in a tenth of the ball", level, share)
+			}
+		}
+	}
+	s.level = 0
+	for i := 0; i < 1000; i++ {
+		s.paced(20 * time.Millisecond)
+	}
+	if s.level != len(skinLevels)-1 {
+		t.Fatalf("a slow computer stays at level %d", s.level)
+	}
+	for i := 0; i < 1000; i++ {
+		s.paced(time.Millisecond)
+	}
+	if s.level != 0 {
+		t.Fatalf("a quick computer stays at level %d", s.level)
+	}
+}
+
+func TestAStarMovesByLessThanAPixel(t *testing.T) {
+	light := func(x float64) (left, right uint8) {
+		var f skyField
+		f.fit(20, 20)
+		f.disc(x, 10.5, 0.8, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+		at := 10*f.sharp.Stride + 9*4
+		return f.sharp.Pix[at+3], f.sharp.Pix[at+8+3]
+	}
+	l0, r0 := light(10.5)
+	l1, r1 := light(10.8)
+	if l0 != r0 || l1 >= l0 || r1 <= r0 {
+		t.Fatalf("beside it: %d and %d, then %d and %d", l0, r0, l1, r1)
+	}
+}

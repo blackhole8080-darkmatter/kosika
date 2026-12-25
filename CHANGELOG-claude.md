@@ -2,6 +2,18 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Kosi's window is lighter to draw, and shows the answer
+
+Changed: a trial on the laptop gave 12 to 18 frames a second, stripes on the sun, and an answer lost
+under 19 steps. The sky is now one picture instead of thousands of shapes for the GPU; the sun's work
+is split over a few cores; each number of points has its own even spread; "Motion: off" draws once a
+second; and a long list of steps is cut short so that what the tools said always has its room.
+
+Tests run: `go test ./kosi`, `go vet` for Linux and Windows. The sun takes 6.5 ms a picture in the
+cloud (8.9 before).
+
+Untested: the frame rate on the laptop with this change.
+
 ## 2026-12-25 · Kosi's window shows a sun of molten gold
 
 Changed: in the gold look Kosi's body is now the hologram sun of `std/hologram_agents.kos`, worked

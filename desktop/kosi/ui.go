@@ -199,10 +199,11 @@ type Window struct {
 	away        bool // the window is in the background: draw slowly
 	bodyAsked   bool
 	sky         *cosmos
-	shipOn      bool    // Kosi's form is the ship
-	ship        float64 // eases toward shipOn
-	travel      float64 // how far the ship has flown
-	sun         kosiSun // Kosi's body in the gold look (sun.go)
+	skyLight    skyField // the sky's picture (sky_light.go)
+	shipOn      bool     // Kosi's form is the ship
+	ship        float64  // eases toward shipOn
+	travel      float64  // how far the ship has flown
+	sun         kosiSun  // Kosi's body in the gold look (sun.go)
 	stillBtn    widget.Clickable
 }
 
@@ -434,8 +435,9 @@ func fitWindow(width, height, screenW, screenH int) (int, int) {
 // Typing, clicks and Studio's answers still draw at once: Gio wakes the
 // window for each of them.
 const (
-	restFrame = time.Second / 30
-	awayFrame = time.Second / 10
+	restFrame  = time.Second / 30
+	awayFrame  = time.Second / 10
+	stillFrame = time.Second // with motion off nothing moves by itself
 )
 
 // motion is every value that eases toward a target, so a frame can tell
@@ -462,6 +464,8 @@ func (w *Window) pace(before [9]float64) time.Duration {
 	switch {
 	case moving:
 		return 0
+	case w.sun.still && !w.nx.on && w.body != nil && w.waiting == "" && w.loading == "":
+		return stillFrame
 	case w.away:
 		return awayFrame
 	default:
@@ -1222,7 +1226,7 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	w.sun.tick(dt, w.think, doing, w.used)
 	v := view{Time: w.sun.clock, From: w.from, To: w.to, Morph: (t - w.morphBegan) / 0.9, Zoom: zoom, Thinking: w.think, W: areaW, H: H, CenterY: cy, Scale: scale, Ship: w.ship, Travel: w.travel, FullW: W}
 	paintBackdrop(gtx, W, H, areaW/2, H*cy, w.think)
-	paintSky(gtx.Ops, buildSky(w.sky, v), w.think)
+	w.skyLight.paint(gtx.Ops, buildSky(w.sky, v), W, H)
 
 	switch {
 	case w.body != nil:
@@ -1468,7 +1472,17 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 		for _, s := range a.Steps {
 			most = math.Max(most, s.Ms)
 		}
-		for i, s := range a.Steps {
+		// what the tools said matters more than every step: once all steps
+		// have lit, they leave it its room
+		rows, more := len(a.Steps), 0
+		if t > w.revealEnd() {
+			room := bottom - y
+			for _, l := range a.said() {
+				room -= w.textHeight(gtx, l, width, 13, saidLines) + dp(6)
+			}
+			rows, more = stepRows(len(a.Steps), room/dp(22))
+		}
+		for i, s := range a.Steps[:rows] {
 			if y > bottom-dp(20) {
 				break
 			}
@@ -1485,6 +1499,14 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 			w.label(gtx, label, x+dp(80), y, width-dp(80), 12, fade(white, 0.8*al), text.Start, 1)
 			y += dp(22)
 		}
+		if more > 0 {
+			word := fmt.Sprintf("and %d more steps", more)
+			if rows == 0 {
+				word = fmt.Sprintf("%d steps", more)
+			}
+			w.label(gtx, word, x+dp(80), y, width-dp(80), 12, fade(white, 0.5), text.Start, 1)
+			y += dp(22)
+		}
 	}
 	// 3. what the tools said
 	if t > w.revealEnd() {
@@ -1492,11 +1514,25 @@ func (w *Window) drawPlan(gtx layout.Context, t float64, x, y, width, bottom int
 			if y > bottom-dp(20) {
 				break
 			}
-			w.label(gtx, l, x, y, width, 13, white, text.Start, 2)
-			y += dp(22)
+			w.label(gtx, l, x, y, width, 13, white, text.Start, saidLines)
+			y += w.textHeight(gtx, l, width, 13, saidLines) + dp(6)
 		}
 	}
 	return y
+}
+
+// saidLines is how many lines each tool's words may take under an ask; the
+// panel beside it has them in full.
+const saidLines = 3
+
+// stepRows says how many of n steps to list where there is room for that many
+// rows, and how many are then only counted, in one more row.
+func stepRows(n, room int) (rows, more int) {
+	if n <= max(1, room) {
+		return n, 0
+	}
+	rows = max(0, room-1)
+	return rows, n - rows
 }
 
 // drawTalk shows the talk: Kosi's newest words in full, and as many of the
@@ -2071,6 +2107,18 @@ func (w *Window) label(gtx layout.Context, s string, x, y, width int, sp float32
 	off.Pop()
 }
 
+// textHeight is how tall text is in width, as label draws it.
+func (w *Window) textHeight(gtx layout.Context, s string, width int, sp float32, lines int) int {
+	hidden := op.Record(gtx.Ops)
+	g := gtx
+	g.Constraints = layout.Constraints{Max: image.Pt(width, gtx.Constraints.Max.Y)}
+	l := material.Label(w.th, unit.Sp(sp), s)
+	l.MaxLines = lines
+	d := l.Layout(g)
+	hidden.Stop()
+	return d.Size.Y
+}
+
 // textWidth is how wide one line of text is, as label draws it.
 func (w *Window) textWidth(gtx layout.Context, s string, sp float32) int {
 	hidden := op.Record(gtx.Ops)
@@ -2206,53 +2254,6 @@ func segment(ops *op.Ops, a, b point2, width float32, c color.NRGBA) {
 func dot(ops *op.Ops, x, y, r float64, c color.NRGBA) {
 	rect := image.Rect(int(x-r), int(y-r), int(x+r), int(y+r))
 	paint.FillShape(ops, c, clip.Ellipse(rect).Op(ops))
-}
-
-// paintSky draws the universe behind Kosi: the web's threads, the galaxies,
-// then the stars, which streak when Kosi flies.
-func paintSky(ops *op.Ops, s skyFrame, think float64) {
-	web := byLook(color.NRGBA{R: 150, G: 156, B: 176}, color.NRGBA{R: 190, G: 150, B: 90}) // the cosmic web, faint behind Kosi
-	for _, n := range s.Nodes {
-		for i := 3; i >= 1; i-- {
-			c := web
-			c.A = uint8(1 + 1*n.Bright)
-			dot(ops, n.P.X, n.P.Y, n.R*float64(i)/3, c)
-		}
-	}
-	for _, t := range s.Web {
-		c := web
-		c.A = uint8(3 + 9*t.Bright)
-		strokeOpen(ops, t.Pts, 0.8, c)
-		c.A = uint8(1 + 2*t.Bright)
-		strokeOpen(ops, t.Pts, 6, c)
-	}
-	gal := byLook(color.NRGBA{R: 226, G: 230, B: 242}, color.NRGBA{R: 255, G: 232, B: 196})
-	for _, g := range s.Galaxies {
-		c := gal
-		c.A = uint8(math.Min(255, 60+190*g.Bright))
-		if g.Bright > 0.85 {
-			// the core
-			glow := gal
-			glow.A = 18
-			dot(ops, g.P.X, g.P.Y, 9, glow)
-			dot(ops, g.P.X, g.P.Y, 4, fade(gal, 0.35))
-		}
-		dot(ops, g.P.X, g.P.Y, math.Max(1, g.R), c)
-	}
-	warm := byLook(color.NRGBA{R: 196, G: 208, B: 240, A: 255}, mix(flame, color.NRGBA{R: 255, G: 214, B: 150, A: 255}, 0.4)) // a tint for some stars
-	for _, st := range s.Stars {
-		c := mix(white, warm, st.Warm)
-		c.A = uint8(math.Min(255, 255*st.Bright))
-		if st.Streak != st.P {
-			segment(ops, st.Streak, st.P, float32(math.Max(1, st.R)), fade(c, 0.55))
-		}
-		if st.R > 1.4 {
-			halo := c
-			halo.A = uint8(float64(c.A) * 0.18)
-			dot(ops, st.P.X, st.P.Y, st.R*2.4, halo)
-		}
-		dot(ops, st.P.X, st.P.Y, math.Max(0.8, st.R), c)
-	}
 }
 
 // paintShip draws the ship's trail and the half of its ring behind Kosi

@@ -148,7 +148,7 @@ func TestTheSunIsSpreadOverKosisCells(t *testing.T) {
 		t.Fatalf("%d points", len(skin))
 	}
 	used := map[int]int{}
-	for i := range skin[:2000] { // a first half covers every cell as well
+	for i := range skin {
 		used[skin[i].cell]++
 	}
 	if len(used) != len(b.Shapes[0].Cells) {
@@ -170,7 +170,7 @@ func sunFrame(b *body, sun *sunBody, W, H int) func() {
 	s.settle(sunThinking, func(string) bool { return true })
 	v := view{Time: 3, W: float64(W), H: float64(H), CenterY: 0.36, Scale: 0.8, Morph: 1}
 	return func() {
-		s.fine, s.cost = 1, 0.008
+		s.level, s.cost = 0, 0.008
 		s.tick(0.016, 1, sunThinking, func(string) bool { return true })
 		var ops op.Ops
 		s.paint(&ops, b, v, s.place(build(b, v), 0, float64(W), float64(H), 1), image.Rect(0, 0, W, H))

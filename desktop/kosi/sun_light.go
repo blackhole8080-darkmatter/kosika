@@ -8,11 +8,10 @@ package kosi
 import (
 	"image"
 	"math"
+	"runtime"
+	"sync"
 
-	"gioui.org/f32"
 	"gioui.org/op"
-	"gioui.org/op/clip"
-	"gioui.org/op/paint"
 )
 
 const (
@@ -40,7 +39,6 @@ type sunField struct {
 	far    []int32 // the wide one
 	depth  []float32
 	dw, dh int
-	line   []int32
 }
 
 // fit makes the picture ready for r of the window, dark.
@@ -58,7 +56,6 @@ func (f *sunField) fit(r image.Rectangle) {
 		f.near, f.far = make([]int32, sw*sh*sunLights), make([]int32, sw*sh*sunLights)
 		f.dw, f.dh = fw/depthBy+1, fh/depthBy+1
 		f.depth = make([]float32, f.dw*f.dh)
-		f.line = make([]int32, max(sw, sh))
 	} else {
 		clear(f.light)
 	}
@@ -70,15 +67,21 @@ func (f *sunField) fit(r image.Rectangle) {
 // dot adds a point of light at (x, y) in the window's pixels; r is its radius
 // there and power its light, 1 for a full point.
 func (f *sunField) dot(which int, x, y, r, power float64) {
+	f.dotIn(0, f.h, which, x, y, r, power)
+}
+
+// dotIn is dot for the picture's rows top to foot alone, so that several
+// hands can each light their own part of it.
+func (f *sunField) dotIn(top, foot, which int, x, y, r, power float64) {
 	if power <= 0.004 {
 		return
 	}
 	x, y, r = (x-float64(f.at.X))*f.scale, (y-float64(f.at.Y))*f.scale, math.Max(0.75, r*f.scale)
-	if x+r < 0 || y+r < 0 || x-r >= float64(f.w) || y-r >= float64(f.h) {
+	if x+r < 0 || y+r < float64(top) || x-r >= float64(f.w) || y-r >= float64(foot) {
 		return
 	}
-	x0, y0 := max(0, int(x-r)), max(0, int(y-r))
-	x1, y1 := min(f.w-1, int(x+r)), min(f.h-1, int(y+r))
+	x0, y0 := max(0, int(x-r)), max(top, int(y-r))
+	x1, y1 := min(f.w-1, int(x+r)), min(foot-1, int(y+r))
 	full, in := power*sunFull, 1/(r*r)
 	for j := y0; j <= y1; j++ {
 		dy := float64(j) + 0.5 - y
@@ -143,36 +146,40 @@ var sunHue = [sunLights][1024][3]int32{
 func (f *sunField) tint(img *image.RGBA, light []int32, gain int32) {
 	const top = int32(len(sunHue[0]) - 1)
 	pix := img.Pix
-	for i, n := 0, len(light)/sunLights; i < n; i++ {
-		g, c := light[i*sunLights+goldLight], light[i*sunLights+cyanLight]
-		p := pix[i*4 : i*4+4 : i*4+4]
-		if g|c == 0 {
-			p[0], p[1], p[2], p[3] = 0, 0, 0, 0
-			continue
+	split(len(light)/sunLights, func(from, to int) {
+		for i := from; i < to; i++ {
+			g, c := light[i*sunLights+goldLight], light[i*sunLights+cyanLight]
+			p := pix[i*4 : i*4+4 : i*4+4]
+			if g|c == 0 {
+				p[0], p[1], p[2], p[3] = 0, 0, 0, 0
+				continue
+			}
+			a := &sunHue[goldLight][min(g*gain/4, top)]
+			red, green, blue := a[0], a[1], a[2]
+			if c > 0 {
+				b := &sunHue[cyanLight][min(c*gain/4, top)]
+				red, green, blue = min(255, red+b[0]), min(255, green+b[1]), min(255, blue+b[2])
+			}
+			p[0], p[1], p[2], p[3] = uint8(red), uint8(green), uint8(blue), uint8(max(red, green, blue))
 		}
-		a := &sunHue[goldLight][min(g*gain/4, top)]
-		red, green, blue := a[0], a[1], a[2]
-		if c > 0 {
-			b := &sunHue[cyanLight][min(c*gain/4, top)]
-			red, green, blue = min(255, red+b[0]), min(255, green+b[1]), min(255, blue+b[2])
-		}
-		p[0], p[1], p[2], p[3] = uint8(red), uint8(green), uint8(blue), uint8(max(red, green, blue))
-	}
+	})
 }
 
 // show paints the picture where fit put it: the wide glow, then the points.
 func (f *sunField) show(ops *op.Ops) {
 	sw, sh := f.soft.Rect.Dx(), f.soft.Rect.Dy()
 	clear(f.near)
-	for j := 0; j < f.h; j++ {
-		row := f.light[j*f.w*sunLights : (j+1)*f.w*sunLights]
-		out := f.near[(j/sunSoftBy)*sw*sunLights:]
-		for i, l := range row {
-			if l > 0 {
-				out[i/sunLights/sunSoftBy*sunLights+i%sunLights] += min(l, 3*sunFull)
+	split(sh, func(from, to int) { // whole rows of the glow, so no two hands share one
+		for j := from * sunSoftBy; j < min(f.h, to*sunSoftBy); j++ {
+			row := f.light[j*f.w*sunLights : (j+1)*f.w*sunLights]
+			out := f.near[(j/sunSoftBy)*sw*sunLights:]
+			for i, l := range row {
+				if l > 0 {
+					out[i/sunLights/sunSoftBy*sunLights+i%sunLights] += min(l, 3*sunFull)
+				}
 			}
 		}
-	}
+	})
 	for i := range f.near {
 		f.near[i] /= sunSoftBy * sunSoftBy
 	}
@@ -187,45 +194,62 @@ func (f *sunField) show(ops *op.Ops) {
 	f.tint(f.soft, f.near, 3)
 	f.tint(f.sharp, f.light, 3)
 	defer op.Offset(f.at).Push(ops).Pop()
-	for _, l := range []struct {
-		img *image.RGBA
-		k   float64
-	}{{f.soft, sunSoftBy / f.scale}, {f.sharp, 1 / f.scale}} {
-		func() {
-			defer op.Affine(f32.Affine2D{}.Scale(f32.Point{}, f32.Pt(float32(l.k), float32(l.k)))).Push(ops).Pop()
-			defer clip.Rect(l.img.Rect).Push(ops).Pop()
-			paint.NewImageOp(l.img).Add(ops)
-			paint.PaintOp{}.Add(ops)
-		}()
-	}
+	showPicture(ops, f.soft, sunSoftBy/f.scale)
+	showPicture(ops, f.sharp, 1/f.scale)
 }
 
 // smooth blurs a picture of light by r pixels each way, along and then down.
 func (f *sunField) smooth(px []int32, w, h, r int) {
-	pass := func(start, step, n int) {
+	pass := func(line []int32, start, step, n int) {
 		sum, wide := int32(0), int32(2*r+1)
 		for i := 0; i < n; i++ {
-			f.line[i] = px[start+i*step]
+			line[i] = px[start+i*step]
 		}
 		for i := 0; i <= min(r, n-1); i++ {
-			sum += f.line[i]
+			sum += line[i]
 		}
 		for i := 0; i < n; i++ {
 			px[start+i*step] = sum / wide
 			if i+r+1 < n {
-				sum += f.line[i+r+1]
+				sum += line[i+r+1]
 			}
 			if i-r >= 0 {
-				sum -= f.line[i-r]
+				sum -= line[i-r]
 			}
 		}
 	}
-	for c := 0; c < sunLights; c++ {
-		for j := 0; j < h; j++ {
-			pass(j*w*sunLights+c, sunLights, w)
+	split(h, func(from, to int) {
+		line := make([]int32, w)
+		for j := from; j < to; j++ {
+			for c := 0; c < sunLights; c++ {
+				pass(line, j*w*sunLights+c, sunLights, w)
+			}
 		}
-		for i := 0; i < w; i++ {
-			pass(i*sunLights+c, w*sunLights, h)
+	})
+	split(w, func(from, to int) {
+		line := make([]int32, h)
+		for i := from; i < to; i++ {
+			for c := 0; c < sunLights; c++ {
+				pass(line, i*sunLights+c, w*sunLights, h)
+			}
 		}
+	})
+}
+
+// split gives the numbers 0 to n to a few of the processor's cores at once.
+func split(n int, part func(from, to int)) {
+	hands := min(4, runtime.GOMAXPROCS(0))
+	if n < 2*hands || hands < 2 {
+		part(0, n)
+		return
 	}
+	var all sync.WaitGroup
+	for k := 0; k < hands; k++ {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			part(n*k/hands, n*(k+1)/hands)
+		}()
+	}
+	all.Wait()
 }

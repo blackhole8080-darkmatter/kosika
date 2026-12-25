@@ -20,12 +20,14 @@ other pages.
   working on its steps, answering. The status bar says it in a word, in amber
   only when Kosi needs your yes. A helper that took part in the answer shines.
   "Motion: off" makes it stand still (`motion.txt`); until you choose, Windows'
-  own "Animation effects" setting decides. A computer that takes too long over a
-  picture draws fewer points. The white-line look keeps the line orb.
+  own "Animation effects" setting decides. With motion off the window draws once
+  a second, and at once when something happens. A computer that takes too long
+  over a picture draws fewer points, each number with its own even spread. The white-line look keeps the line orb.
 - The sky behind Kosi (stars in three depths, spiral galaxies, the cosmic web)
   and the ship's ring and trail: `kosika/app_assets/kosi_cosmos.kos`, from
   Studio's `GET /api/kosi/cosmos` or the engine, kept likewise. Far stars
   barely move as Kosi turns, near ones drift; as a ship they streak past.
+  The whole sky is put in one picture (`sky_light.go`), not a shape a star.
 - Asks: Studio's `POST /api/kosi/ask`. The window shows **how Kosi planned**
   (the tools it picked, each connected or not, by the Brain or word rules, and
   why), then **each step as it was done**, with its time, then what the tools said.
