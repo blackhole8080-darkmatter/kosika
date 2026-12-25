@@ -1205,6 +1205,7 @@ func (w *Window) layout(gtx layout.Context, t float64) {
 	}
 	if w.nx.on {
 		w.nx.tick(t, dt, w.think)
+		w.nx.become(w.holoForm(t), dt)
 		w.drawNexus(gtx, t, areaW, H, wide, dp)
 		w.drawOver(gtx, areaW, H, wide, dp)
 		if w.question != nil {

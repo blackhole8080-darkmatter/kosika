@@ -39,7 +39,7 @@ func Shot(o Options, s ShotSpec) error {
 	w.loadBody()
 	if s.Nexus {
 		w.loadNexus()
-		if w.nx.engine == nil {
+		if w.nx.body == nil {
 			return fmt.Errorf("%s", w.nx.problem)
 		}
 	}

@@ -1,6 +1,6 @@
 package kosi
 
-// Nexus's side of the window: the engine in the middle, this computer on
+// Nexus's side of the window: the hologram in the middle, this computer on
 // the left, what happened on the right, and the ask bar below. The plan, the
 // parts, the approval card and the run trace are the ones Kosi uses.
 
@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"sort"
 	"time"
 
 	"gioui.org/f32"
@@ -25,8 +26,8 @@ import (
 	"gioui.org/widget/material"
 )
 
-// nexusEvents turns the engine by dragging, pulls it apart by scrolling and
-// opens a part when its ring is clicked.
+// nexusEvents turns the hologram by dragging, flies closer by scrolling and
+// opens a part when its sphere is clicked.
 func (w *Window) nexusEvents(gtx layout.Context) {
 	w.triesEvents(gtx)
 	for {
@@ -40,16 +41,18 @@ func (w *Window) nexusEvents(gtx layout.Context) {
 		if !ok {
 			continue
 		}
-		reach := float64(gtx.Dp(10))
+		reach := float64(gtx.Dp(8))
+		w.nx.mx, w.nx.my = float64(e.Position.X), float64(e.Position.Y)
+		w.nx.over = e.Kind != pointer.Leave && e.Kind != pointer.Cancel
 		switch e.Kind {
 		case pointer.Move:
-			w.nx.hover = ringAt(w.nx.rims, float64(e.Position.X), float64(e.Position.Y), reach)
+			w.nx.hover = spotAt(w.nx.spots, float64(e.Position.X), float64(e.Position.Y), reach)
 		case pointer.Leave:
 			w.nx.hover = -1
 		case pointer.Press:
 			w.nx.dragging, w.nx.moved = true, false
 			w.nx.px, w.nx.py = e.Position.X, e.Position.Y
-			w.nx.hover = ringAt(w.nx.rims, float64(e.Position.X), float64(e.Position.Y), reach)
+			w.nx.hover = spotAt(w.nx.spots, float64(e.Position.X), float64(e.Position.Y), reach)
 		case pointer.Drag:
 			dx, dy := float64(e.Position.X-w.nx.px), float64(e.Position.Y-w.nx.py)
 			if !w.nx.moved && math.Hypot(dx, dy) < float64(gtx.Dp(4)) {
@@ -96,7 +99,7 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	W := float64(size.X)
 	px := float64(gtx.Metric.PxPerDp)
 
-	// the columns need room beside the engine
+	// the columns need room beside the hologram
 	left, right := 0, 0
 	if areaW >= float64(dp(820)) {
 		left = dp(232)
@@ -104,47 +107,64 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	if areaW >= float64(dp(1060)) && w.panelOpen < 0.05 {
 		right = dp(248)
 	}
-	// the stage is what is left for the engine and the talk
+	f := ease(w.focus)
+	making := w.ans == nil && len(w.tries()) > 0
+	talks := w.ans != nil || making
+	// on a wide window an answer opens beside the hologram, else below it
+	beside := areaW-float64(left) >= float64(dp(900)) && w.panelOpen < 0.05
 	midX, midW := left, int(areaW)-left-right
-	barLines := partLines(w.nexusBarWidths(dp), dp(2), int(areaW)-dp(48))
-	barTop := int(H) - dp(14) - len(barLines)*dp(28)
 	boxW := min(dp(720), midW-dp(40))
 	boxX := midX + (midW-boxW)/2
 	boxH := dp(24) + w.askHeight(gtx, boxW-dp(100), dp)
-	boxY := barTop - dp(16) - boxH
+	boxY := int(H) - dp(34) - boxH
+	lineY := boxY - dp(74)
 
-	// an answer needs room above the ask bar; the engine moves up for it
-	f := ease(w.focus)
 	var card op.CallOp
-	cardH := 0
-	making := w.ans == nil && len(w.tries()) > 0
-	if (w.ans != nil || making) && w.focus > 0.02 {
-		most := boxY - dp(210)
+	var cardAt image.Rectangle
+	stageX0, stageX1 := float64(midX), float64(midX+midW)
+	if talks && w.focus > 0.02 {
+		cardW, most := boxW, boxY-dp(300)
+		if beside {
+			cardW, most = min(dp(620), (int(areaW)-left)*54/100), lineY-dp(110)
+		}
 		rec := op.Record(gtx.Ops)
+		cardH := 0
 		if making {
-			cardH = w.drawTries(gtx, t, 0, 0, boxW-dp(36), most, dp) + dp(26)
+			cardH = w.drawTries(gtx, t, 0, 0, cardW-dp(36), most, dp) + dp(26)
 		} else {
-			cardH = w.drawPlan(gtx, t, 0, 0, boxW-dp(36), most, dp) + dp(26)
+			cardH = w.drawPlan(gtx, t, 0, 0, cardW-dp(36), most, dp) + dp(26)
 		}
 		card = rec.Stop()
+		if beside {
+			x := int(areaW) - dp(36) - cardW
+			y := dp(70) + max(0, (lineY-dp(90)-cardH)/2)
+			cardAt = image.Rect(x, y, x+cardW, y+cardH)
+			stageX1 = lerp(stageX1, float64(x-dp(6)), f)
+		} else {
+			y := boxY - dp(12) - cardH
+			cardAt = image.Rect(boxX, y, boxX+boxW, y+cardH)
+			lineY -= int(float64(cardH+dp(6)) * f)
+		}
 	}
-	lineY := boxY - dp(74)
-	if cardH > 0 {
-		lineY -= int(float64(cardH+dp(6)) * f)
-	}
-	stageTop, stageFoot := float64(dp(44)), float64(lineY-dp(8))
-	floor := stageFoot - float64(dp(16)) // where the light on the floor is
+	stageTop, stageFoot := float64(dp(48)), float64(lineY-dp(8))
 	boot := w.nx.boot(t)
-	v := nexusView{Time: t, Yaw: w.nx.yaw, Pitch: w.nx.pitch, Spread: w.zoom, Think: w.think, Turned: w.nx.turned, Spun: w.nx.spun,
-		CX: float64(midX) + float64(midW)/2, CY: (stageTop + stageFoot) / 2}
-	if w.nx.engine != nil {
-		v = v.fit(w.nx.engine, float64(midX+dp(12)), stageTop, float64(midX+midW-dp(12)), floor-float64(dp(10)))
-		v.Coming = 1 - boot
+	v := holoView{Time: t, Yaw: w.nx.yaw, Pitch: w.nx.pitch, Near: w.zoom, Think: w.think, Turned: w.nx.turned, Spun: w.nx.spun,
+		Boot: boot, Form: w.nx.form, Lit: w.litParts(), Shares: w.nx.gauges.shares(), PX: px}
+	v.fit(stageX0+float64(dp(10)), stageTop, stageX1-float64(dp(10)), stageFoot)
+	if w.nx.over && !w.nx.dragging {
+		v.MX, v.MY, v.Reach = w.nx.mx, w.nx.my, 0.42*v.R
 	}
 
 	// the stage: blue-black, lit from the core
 	paint.FillShape(gtx.Ops, ink, clip.Rect{Max: size}.Op())
 	paintPicture(gtx.Ops, bluePool(), v.CX, v.CY, math.Max(areaW, H)*0.72)
+	grid, step := fade(gold, 0.016), dp(48) // a fine grid over the whole window
+	for x := size.X / 2 % step; x < size.X; x += step {
+		paint.FillShape(gtx.Ops, grid, clip.Rect(image.Rect(x, 0, x+1, size.Y)).Op())
+	}
+	for y := size.Y / 2 % step; y < size.Y; y += step {
+		paint.FillShape(gtx.Ops, grid, clip.Rect(image.Rect(0, y, size.X, y+1)).Op())
+	}
 	sky := buildSky(w.sky, view{Time: t, W: areaW, H: H, FullW: W, CenterY: 0.4, Thinking: w.think})
 	var dust []point2 // only the stars: the web and the galaxies are Kosi's
 	for _, s := range sky.Stars {
@@ -153,10 +173,10 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 		}
 	}
 	squares(gtx.Ops, dust, 0.6*px, fade(goldPale, 0.32))
-	paintProjector(gtx.Ops, v.CX, floor, math.Min(v.Size*1.15, float64(midW)*0.3), stageTop, w.nx.turned, stage(boot, 0, 0.35), w.think, px)
 
-	// the engine takes the pointer over the whole stage
-	area := clip.Rect(image.Rect(midX, int(stageTop), midX+midW, int(stageFoot))).Push(gtx.Ops)
+	// the hologram takes the pointer over the whole stage
+	stageAt := image.Rect(int(stageX0), 0, int(stageX1), int(stageFoot)+dp(26))
+	area := clip.Rect(stageAt).Push(gtx.Ops)
 	event.Op(gtx.Ops, &w.nx.tag)
 	if w.nx.hover >= 0 {
 		pointer.CursorPointer.Add(gtx.Ops)
@@ -165,14 +185,19 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 	}
 	area.Pop()
 	switch {
-	case w.nx.engine != nil && v.Size > 8:
-		lit := w.litRings()
-		w.nx.rims = paintNexus(gtx.Ops, w.nx.engine, v, lit, px)
-		paintScan(gtx.Ops, image.Rect(midX, int(stageTop), midX+midW, int(floor)), w.nx.turned, boot, px)
-		w.nameRings(gtx, v, lit, image.Rect(midX+dp(8), int(stageTop), midX+midW-dp(8), int(stageFoot)), dp)
+	case w.nx.body != nil && v.R > 12:
+		w.nx.field.fit(stageAt.Dx(), stageAt.Dy())
+		in := v // the field starts at the stage's corner
+		in.CX, in.MX = v.CX-stageX0, v.MX-stageX0
+		w.nx.spots = paintHologram(&w.nx.field, w.nx.body, &in)
+		for i := range w.nx.spots {
+			w.nx.spots[i].X += stageX0
+		}
+		w.nx.field.show(gtx.Ops, stageAt.Min)
+		w.nameSpots(gtx, &v, image.Rect(int(stageX0)+dp(6), dp(20), int(stageX1)-dp(6), int(stageFoot)), dp)
 	case w.nx.problem != "":
 		w.say(gtx, w.nx.problem, midX+dp(20), int(v.CY), midW-dp(40), 14, font.Normal, red, text.Middle, 3)
-	case w.nx.engine == nil:
+	case w.nx.body == nil:
 		w.spinner(gtx, v.CX, v.CY, t)
 	}
 
@@ -199,8 +224,7 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 		}
 		w.say(gtx, quiet, boxX, lineY+dp(38), boxW, 14, font.Normal, fade(c, float64(c.A)/255*stage(boot, 0.6, 1)), text.Middle, 1)
 	}
-	if cardH > 0 {
-		y := boxY - dp(12) - cardH
+	if !cardAt.Empty() {
 		if making && w.nx.cardAsk != w.askAt {
 			w.nx.cardAsk, w.nx.cardAt = w.askAt, t
 		}
@@ -209,27 +233,29 @@ func (w *Window) drawNexus(gtx layout.Context, t, areaW, H float64, wide bool, d
 				w.nx.cardAt = t
 			}
 		}
-		r := image.Rect(boxX, y, boxX+boxW, y+cardH)
-		opening(gtx.Ops, r, stage(t-w.nx.cardAt, 0.15, 0.85), px, func() {
-			w.plate(gtx, r, dp)
-			defer op.Offset(image.Pt(boxX+dp(18), y+dp(14))).Push(gtx.Ops).Pop()
+		opening(gtx.Ops, cardAt, stage(t-w.nx.cardAt, 0.15, 0.85), px, func() {
+			w.plate(gtx, cardAt, dp)
+			defer op.Offset(cardAt.Min.Add(image.Pt(dp(18), dp(14)))).Push(gtx.Ops).Pop()
 			card.Add(gtx.Ops)
 		})
 	}
 	if w.waiting == "" {
 		w.nexusBox(gtx, image.Rect(boxX, boxY, boxX+boxW, boxY+boxH), dp)
-		w.nexusBar(gtx, barLines, int(areaW), barTop, dp)
 	}
 
 	// the columns
 	if left > 0 {
-		w.drawReadings(gtx, now, dp(28), dp(22), left-dp(44), int(H), stage(boot, 0.45, 1), dp)
+		w.drawReadings(gtx, now, dp(28), dp(22), left-dp(44), stage(boot, 0.45, 1), dp)
 	} else {
 		w.say(gtx, now.Format("15:04"), dp(28), dp(16), dp(120), 22, font.Light, white, text.Start, 1)
 	}
-	if right > 0 {
-		op := paint.PushOpacity(gtx.Ops, float32(stage(boot, 0.45, 1)))
-		w.drawLog(gtx, int(areaW)-right+dp(12), dp(66), right-dp(40), barTop-dp(10), dp)
+	logUp := stage(boot, 0.45, 1)
+	if talks && beside {
+		logUp *= 1 - f // the answer takes its place
+	}
+	if right > 0 && logUp > 0.01 {
+		op := paint.PushOpacity(gtx.Ops, float32(logUp))
+		w.drawLog(gtx, int(areaW)-right+dp(12), dp(66), right-dp(40), boxY+boxH, dp)
 		op.Pop()
 	}
 	func() {
@@ -270,7 +296,7 @@ func (w *Window) askHeight(gtx layout.Context, width int, dp func(float64) int) 
 
 func (w *Window) nexusBox(gtx layout.Context, r image.Rectangle, dp func(float64) int) {
 	w.glass(gtx, r, dp(12))
-	lightBorder(gtx.Ops, r, float64(dp(12)), float64(gtx.Metric.PxPerDp), 1, stage(w.nx.boot(w.last), 0.4, 0.95), w.nx.turned/8, 1, mix(whiteLight, amber, 0.6*w.think))
+	lightBorder(gtx.Ops, r, float64(dp(12)), float64(gtx.Metric.PxPerDp), 1, stage(w.nx.boot(w.last), 0.4, 0.95), w.nx.turned/8, 1, mix(whiteLight, gold, 0.8*w.think))
 	w.say(gtx, "Enter", r.Max.X-dp(70), r.Min.Y+dp(16), dp(52), 13, font.Normal, muted, text.End, 1)
 	defer op.Offset(image.Pt(r.Min.X+dp(18), r.Min.Y+dp(12))).Push(gtx.Ops).Pop()
 	gtx.Constraints = layout.Exact(image.Pt(r.Dx()-dp(100), r.Dy()-dp(24)))
@@ -280,119 +306,53 @@ func (w *Window) nexusBox(gtx layout.Context, r image.Rectangle, dp func(float64
 	ed.Layout(gtx)
 }
 
-func (w *Window) nexusBarWidths(dp func(float64) int) []int {
-	widths := make([]int, len(partNames))
-	for i, p := range partNames {
-		widths[i] = dp(20) + int(float64(len(p.Name))*6.6*float64(dp(1)))
+// nameSpots writes each part's name under its sphere: the ones in use first,
+// then from the front to the back, and none over another.
+func (w *Window) nameSpots(gtx layout.Context, v *holoView, in image.Rectangle, dp func(float64) int) {
+	order := make([]int, len(w.nx.spots))
+	for i := range order {
+		order[i] = i
 	}
-	return widths
-}
-
-// nexusBar is the row of Studio's parts, for the hand that knows where it is
-// going. A part is lit here when its ring is lit.
-func (w *Window) nexusBar(gtx layout.Context, lines [][]int, areaW, top int, dp func(float64) int) {
-	widths := w.nexusBarWidths(dp)
-	h := dp(26)
-	for li, line := range lines {
-		total := 0
-		for _, i := range line {
-			total += widths[i] + dp(2)
-		}
-		x, y := (areaW-total+dp(2))/2, top+li*dp(28)
-		for _, i := range line {
-			func() {
-				defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
-				g := gtx
-				g.Constraints = layout.Exact(image.Pt(widths[i], h))
-				w.parts[i].Layout(g, func(layout.Context) layout.Dimensions { return layout.Dimensions{Size: image.Pt(widths[i], h)} })
-			}()
-			c := muted
-			open := w.panel != nil && w.panel.View == partNames[i].View
-			if open || w.parts[i].Hovered() || w.nx.hover == i {
-				c = goldPale
-			}
-			if open {
-				paint.FillShape(gtx.Ops, gold, clip.Rect(image.Rect(x+dp(8), y+h-dp(2), x+widths[i]-dp(8), y+h)).Op())
-			}
-			w.say(gtx, partNames[i].Name, x, y+dp(4), widths[i], 13, font.Normal, c, text.Middle, 1)
-			x += widths[i] + dp(2)
-		}
-	}
-}
-
-// nameRings writes the names of the lit rings beside them, and of every
-// ring once the engine is pulled apart.
-func (w *Window) nameRings(gtx layout.Context, v nexusView, lit []float64, in image.Rectangle, dp func(float64) int) {
-	all := math.Max(0, (w.zoom-0.45)/0.55) * (1 - ease(w.focus)) // too small to name them all beside an answer
-	taken := []image.Rectangle{}
-	h := dp(20)
-	order := make([]int, 0, len(lit)) // lit rings choose their place first
-	for _, want := range []bool{true, false} {
-		for i := range lit {
-			if (lit[i] > 0) == want {
-				order = append(order, i)
-			}
-		}
-	}
+	rank := func(i int) float64 { return 10*v.Lit[i] + w.nx.spots[i].Z }
+	sort.SliceStable(order, func(a, b int) bool { return rank(order[a]) > rank(order[b]) })
+	var taken []image.Rectangle
+	h := dp(18)
 	for _, i := range order {
-		a := math.Max(lit[i], 0.75*ease(all))
-		if a < 0.05 {
+		s, lit := w.nx.spots[i], v.Lit[i]
+		up := stage(v.Boot, 0.7, 1)
+		if up < 0.02 || s.R < 4 || lit < 0.1 && v.R < 125*v.PX { // a small hologram names only what is in use
 			continue
 		}
-		rim := w.nx.rims[i]
-		// the names of one half hang below the engine, of the other above
-		below := i < len(lit)/2
-		tip := rim[0]
-		for _, p := range rim {
-			if (p.Y > tip.Y) == below && p.Y != tip.Y {
-				tip = p
-			}
-		}
 		name := partNames[i].Name
-		width := dp(18) + int(float64(len(name))*7.4*float64(dp(1)))
-		dir := -1
-		if below {
-			dir = 1
+		width := dp(16) + int(float64(len(name))*7*float64(dp(1)))
+		x, y := int(s.X)-width/2, int(s.Y+s.R)+dp(5)
+		r := image.Rect(x, y, x+width, y+h)
+		if !r.In(in) {
+			continue
 		}
-		var r image.Rectangle
-		placed := false
-		for try := 0; try < 16 && !placed; try++ {
-			y := int(tip.Y) + dir*(dp(14)+try*dp(17))
-			x := int(tip.X) - dir*(dp(6)+try*dp(9))
-			if dir < 0 {
-				y -= h
-			} else {
-				x -= width
-			}
-			x = max(in.Min.X, min(in.Max.X-width, x))
-			y = max(in.Min.Y, min(in.Max.Y-h, y))
-			r = image.Rect(x, y, x+width, y+h)
-			placed = true
-			for _, o := range taken {
-				if r.Overlaps(o) {
-					placed = false
-				}
-			}
+		free := true
+		for _, o := range taken {
+			free = free && !r.Overlaps(o)
 		}
-		if !placed {
-			continue // no room: the row below still names it
+		if !free {
+			continue
+		}
+		// a name behind the large sphere is left to the sphere
+		if s.Z < 0 && math.Hypot(float64(x+width/2)-v.CX, float64(y+h/2)-v.CY) < 1.02*v.R && lit < 0.1 {
+			continue
 		}
 		taken = append(taken, r)
-		c := mix(gold, goldPale, lit[i])
-		from := point2{float64(r.Min.X + dp(6)), float64(r.Max.Y)}
-		if below {
-			from = point2{float64(r.Max.X - dp(6)), float64(r.Min.Y)}
+		a := up * math.Max(lit, 0.38+0.4*share(0.5+s.Z/3))
+		if lit > 0.05 {
+			paint.FillShape(gtx.Ops, fade(ink, 0.6*lit), clip.Rect(r).Op())
 		}
-		segment(gtx.Ops, tip, from, float32(dp(1)), fade(c, 0.5*a))
-		dot(gtx.Ops, tip.X, tip.Y, float64(dp(2.4)), fade(c, a))
-		paint.FillShape(gtx.Ops, fade(ink, 0.72*a), clip.Rect(r).Op())
-		w.say(gtx, name, r.Min.X+dp(6), r.Min.Y+dp(1), width-dp(8), 14, font.Medium, fade(c, a), text.Start, 1)
+		w.say(gtx, name, x, y, width, 13, font.Medium, fade(mix(gold, white, lit), a), text.Middle, 1)
 	}
 }
 
 // drawReadings is the left column: the time, this computer, and what is
 // connected. A thing that could not be read says so instead of showing 0.
-func (w *Window) drawReadings(gtx layout.Context, now time.Time, x, y, width, H int, up float64, dp func(float64) int) {
+func (w *Window) drawReadings(gtx layout.Context, now time.Time, x, y, width int, up float64, dp func(float64) int) {
 	if up < 1 {
 		defer paint.PushOpacity(gtx.Ops, float32(up)).Pop()
 	}
@@ -402,40 +362,13 @@ func (w *Window) drawReadings(gtx layout.Context, now time.Time, x, y, width, H 
 	w.say(gtx, "This computer", x, y, width, 14, font.Medium, gold, text.Start, 1)
 	y += dp(26)
 	g := w.nx.gauges
-	dial := H >= dp(700) // a short window keeps the bars, which need less room
-	if dial {
-		r := float64(dp(70))
-		cx, cy := float64(x)+r, float64(y)+r
-		shares := []float64{g.CPU, g.Mem}
-		if g.Battery >= 0 {
-			shares = append(shares, g.Battery)
-		}
-		if !g.Read {
-			shares = []float64{-1, -1}
-		}
-		paintDial(gtx.Ops, cx, cy, r, shares, w.nx.turned, up, float64(gtx.Metric.PxPerDp))
-		big := "–"
-		if g.Read && g.CPU >= 0 {
-			big = fmt.Sprintf("%d%%", int(g.CPU*100+0.5))
-		}
-		w.say(gtx, big, int(cx)-dp(35), int(cy)-dp(15), dp(70), 21, font.Light, white, text.Middle, 1)
-		y += int(2*r) + dp(12)
-	}
 	row := func(name, value string, share float64) {
 		c := gold
 		if share > 0.9 && name != "Battery" || name == "Battery" && share >= 0 && share < 0.15 {
 			c = amber
 		}
-		tint := muted
-		if dial { // each name in the colour of its arc
-			tint = map[string]color.NRGBA{"Processor": whiteLight, "Memory": gold, "Battery": dialDeep}[name]
-		}
-		w.say(gtx, name, x, y, width, 13, font.Normal, tint, text.Start, 1)
+		w.say(gtx, name, x, y, width, 13, font.Normal, muted, text.Start, 1)
 		w.say(gtx, value, x, y, width, 13, font.Medium, white, text.End, 1)
-		if dial {
-			y += dp(23)
-			return
-		}
 		y += dp(20)
 		paint.FillShape(gtx.Ops, fade(gold, 0.16), clip.Rect(image.Rect(x, y, x+width, y+dp(2))).Op())
 		if share > 0 {
@@ -518,7 +451,7 @@ func (w *Window) drawLog(gtx layout.Context, x, y, width, bottom int, dp func(fl
 	if len(w.nx.log) == 0 {
 		w.say(gtx, "Nothing yet. Asks, answers and anything you approve are listed here.", x, y, width, 13, font.Normal, muted, text.Start, 4)
 		y += dp(56)
-		w.say(gtx, "Click a ring to open that part. Scroll to pull the engine apart, drag to turn it.", x, y, width, 13, font.Normal, muted, text.Start, 4)
+		w.say(gtx, "Click a sphere to open that part of Studio. Drag to turn the hologram, scroll to fly closer.", x, y, width, 13, font.Normal, muted, text.Start, 4)
 		return
 	}
 	for i := len(w.nx.log) - 1; i >= 0 && y < bottom-dp(40); i-- {

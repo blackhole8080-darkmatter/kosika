@@ -1,0 +1,56 @@
+// Nexus's body: a hologram of points of light, worked out by Kosika.
+//
+// In the middle is one large sphere that takes another form for each thing
+// Nexus does. Around it, on two orbits, is one small sphere for each of
+// Studio's parts, no two neighbours built the same way. All the shapes come
+// from std/hologram.kos, which any other program can use too; the window only
+// moves the points and adds up their light.
+//
+// Run from the repo root:
+//   kosika-native run kosika/app_assets/nexus_hologram.kos --workflow nexus_hologram --input in.json
+// with in.json = {"o":{"orbs":17,"points":4200,"small":300,"seed":11}}
+
+import "std/hologram.kos"
+
+record HologramAsk { orbs: Number points: Number small: Number seed: Number }
+
+// forms: the large sphere at rest, listening, thinking, building and
+//        answering, each with the same number of points [x, y, z, brightness]
+// orbs:  one small sphere for each part, its points one after the other
+// ways:  [orbit radius, angle in degrees, size, tilt] for each small sphere
+record NexusHologram { forms: Number[][][] orbs: Number[][][] kinds: Text[] ways: Number[][] problems: Text[] }
+
+// the small spheres' shapes; the step keeps neighbours apart
+fn nh_kind(i: Number) -> Text {
+  let kinds = ho_kinds()
+  return kinds[1 + (i * 4) % (kinds.length() - 1)]
+}
+
+// four of ten go on the near orbit, the rest on the far one
+fn nh_way(i: Number, count: Number, seed: Number) -> Number[] {
+  let near = (count * 0.4).round()
+  let size = ho_round(0.2 + 0.06 * ho_hash(seed + i))
+  if i < near { return [1.62, ho_round(360 * i / near + 24), size, 9] }
+  return [2.42, ho_round(360 * (i - near) / (count - near)), ho_round(size * 1.2), 0 - 5]
+}
+
+fn nh_made(o: HologramAsk) -> NexusHologram {
+  let forms = for kind in ["shell", "petals", "gyro", "lattice", "bands"] { ho_orb(kind, o.points, o.seed) }
+  let kinds = for i in 0 until o.orbs { nh_kind(i) }
+  let orbs = for i in 0 until o.orbs { ho_orb(nh_kind(i), o.small, o.seed + i) }
+  let wrong = for form in forms where not ho_problems(form, o.points).is_empty() { "a form cannot be drawn" }
+  let bad = for orb in orbs where not ho_problems(orb, o.small).is_empty() { "a small sphere cannot be drawn" }
+  return { forms: forms, orbs: orbs, kinds: kinds, ways: for i in 0 until o.orbs { nh_way(i, o.orbs, o.seed) }, problems: wrong.concat(bad) }
+}
+
+workflow nexus_hologram(o: HologramAsk) -> NexusHologram {
+  made = nh_made(o)
+}
+
+test "each part has a sphere, and neighbours differ" {
+  made = nexus_hologram({ orbs: 5, points: 60, small: 24, seed: 11 })
+  expect made.forms.length() == 5
+  expect made.orbs.length() == 5 and made.ways.length() == 5
+  expect made.problems == []
+  expect nh_kind(3) != nh_kind(4)
+}

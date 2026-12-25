@@ -38,13 +38,17 @@ time (`face.txt`), and whatever was open, asked or waiting for a yes stays.
 
 - Nexus is a second face of this window, not a second app: the same Studio,
   parts, tools and approval gate. Nothing it shows can run without the same Yes.
-- Its body is an engine with one ring for each of Studio's parts around a
-  burning core, worked out by `kosika/app_assets/nexus_engine.kos` (from
-  Studio's `GET /api/kosi/nexus-engine`, or the engine beside the launcher).
-  Click a ring to open its part, drag to turn the engine, scroll to pull it
-  apart and see every name. The rings a plan uses light up while it works.
-- Its borders are white light, and the engine stands in a hologram's beam
-  (`nexus_light.go`). Everything is drawn from the clock and keeps to the
+- Its body is a hologram of points of light: a large sphere, and a small one
+  for each of Studio's parts on two orbits around it. The large one takes
+  another form while you type, while it thinks, while it writes a program and
+  while it answers. Click a small sphere to open its part, drag to turn the
+  hologram, scroll to fly closer. The spheres a plan uses send light to the
+  middle. The arcs round the large one are the processor, memory and battery.
+- `kosika/app_assets/nexus_hologram.kos` works out the shapes from the
+  reusable `std/hologram.kos`, run by the engine beside the launcher or asked
+  from Studio's `GET /api/kosi/nexus-hologram`. `nexus_hologram.go` moves them
+  and `nexus_light_field.go` adds up their light on the processor.
+- Its borders are white light (`nexus_light.go`). Everything is drawn from the clock and keeps to the
   window's frame pacing, so at rest it draws no more often than Kosi.
 - `KOSI_FRAMES=file` writes how many frames a second the window draws, for
   measuring on a laptop.
