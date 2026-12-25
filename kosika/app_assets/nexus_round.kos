@@ -7,8 +7,10 @@
 // kind of act has to be added here, in a change a person merges. In plain words:
 // read_web is reading the sites in kosika/nexus_sources.py; write_code is one
 // small function at a time, for std/found.kos only; run_tests is Kosika's own
-// tests; push_branch is Nexus's own branch, nexus/work; send_summary is one
-// comment in Nexus's work log on GitHub.
+// tests; push_branch is Nexus's own branch, nexus/work; merge_own is adding that
+// branch to studio when it changes nothing but Nexus's own files and all of
+// Kosika's checks pass (merge, anyone else's work, stays on the never list);
+// send_summary is one comment in Nexus's work log on GitHub.
 
 export [NrAct, NrFind, NrFinds, NrPapers, NrPick, NrPaper, NrIdea, NrBuilt, NrLeft, NrRound, NrTold, NrChosen, NrIdeas, NrAnswer,
         nr_may_list, nr_never_list, nr_may, nr_topics_of, nr_choose, nr_ideas, nr_tell, may, choose, ideas, tell]
@@ -33,7 +35,7 @@ record NrTopic { name: Text weight: Number words: Text[] }
 // ------------------------------------------------------------ permission
 
 fn nr_may_list() -> Text[] {
-  return ["read_web", "write_code", "run_tests", "push_branch", "send_summary"]
+  return ["read_web", "write_code", "run_tests", "push_branch", "merge_own", "send_summary"]
 }
 
 fn nr_never_list() -> Text[] {
@@ -152,7 +154,7 @@ fn nr_tell(r: NrRound) -> NrTold {
     for i in r.ideas { lines = lines.append("- " + i.title + " (" + i.shared.take(3).join(", ") + ") " + i.link) }
   }
   for n in r.news { lines = lines.append(n) }
-  lines = lines.append("I read " + nr_count(r.read, "new page", "new pages") + ". " + (if r.built.is_empty() { "Nothing in Kosika changed." } else { r.saved }))
+  lines = lines.append("I read " + nr_count(r.read, "new page", "new pages") + ". " + (if r.saved.is_empty() { "Nothing in Kosika changed." } else { r.saved }))
   return {title: nr_title(r), text: lines.join("\n")}
 }
 

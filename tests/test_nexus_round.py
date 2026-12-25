@@ -196,3 +196,89 @@ def test_nexus_tells_what_it_built(monkeypatch, tmp_path):
     said = nexus_news.answer("What have you done today?", lambda: json.dumps(row) + "\nnot a row\n") or ""
     assert "1 function in 1 round" in said and "count_vowels" in said and "Threw 1 away" in said
     assert "count_vowels" in (nexus_news.answer("what have you built", offline) or "")
+
+
+@pytest.fixture
+def shared(tmp_path, monkeypatch):
+    """A checkout with a studio to push to, one new function ahead of it."""
+
+    def git(*command, cwd=tmp_path / "work"):
+        return subprocess.run(["git", *command], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    subprocess.run(["git", "init", "-q", "--bare", str(tmp_path / "hub")], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "studio", str(tmp_path / "work")], check=True)
+    root = tmp_path / "work"
+    git("config", "user.name", "t")
+    git("config", "user.email", "t@t")
+    git("remote", "add", "origin", str(tmp_path / "hub"))
+    for name, text in ((nexus_round.PERMISSION, json.dumps({"given": True, "may": list(nexus_round.NEEDS)})),
+                       (nexus_round.MINE[-1], json.dumps({"other.kos": ["1"]})), ("kosika/cli.py", "x")):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    git("add", "-A")
+    git("commit", "-qm", "start")
+    git("push", "-q", "origin", "studio")
+    (root / nexus_round.FOUND).parent.mkdir(parents=True)
+    (root / nexus_round.FOUND).write_text("new")
+    (root / nexus_round.MINE[-1]).write_text(json.dumps({"other.kos": ["1"], nexus_round.FOUND: ["2"]}))
+    git("add", "-A")
+    git("commit", "-qm", "built")
+    monkeypatch.setattr(nexus_round, "stopped", lambda repo: False)
+    monkeypatch.setattr(nexus_round, "checked", lambda repo, sha, wait: "")
+    return root, git
+
+
+def test_its_own_work_is_merged_when_the_checks_pass(shared):
+    root, git = shared
+    assert nexus_round.merge("a/b", root) == ""
+    assert git("rev-parse", "studio", cwd=root.parent / "hub") == git("rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("case", ["checks", "other file", "other hash", "closed", "moved", "taken back"])
+def test_nothing_else_is_merged(shared, monkeypatch, case):
+    root, git = shared
+    if case == "checks":
+        monkeypatch.setattr(nexus_round, "checked", lambda repo, sha, wait: "Kosika checks did not pass")
+    if case == "closed":
+        monkeypatch.setattr(nexus_round, "stopped", lambda repo: True)
+    if case in ("other file", "other hash"):
+        name, text = {"other file": ("kosika/cli.py", "y"), "other hash": (nexus_round.MINE[-1], json.dumps({"other.kos": ["9"]}))}[case]
+        (root / name).write_text(text)
+        git("commit", "-qam", "more")
+    if case in ("moved", "taken back"):
+        mine = git("rev-parse", "HEAD")
+        git("checkout", "-q", "origin/studio")
+        (root / nexus_round.PERMISSION).write_text(json.dumps({"given": case == "moved", "may": list(nexus_round.NEEDS), "x": 1}))
+        git("commit", "-qam", "studio moves on")
+        git("push", "-q", "origin", "HEAD:studio")
+        git("update-ref", "refs/remotes/origin/studio", "HEAD~1")
+        git("checkout", "-q", mine)
+    before = git("rev-parse", "studio", cwd=root.parent / "hub")
+    if case == "taken back":
+        with pytest.raises(nexus_round.Refused):
+            nexus_round.merge("a/b", root)
+    else:
+        assert nexus_round.merge("a/b", root)
+    assert git("rev-parse", "studio", cwd=root.parent / "hub") == before
+
+
+def test_every_check_must_pass_on_the_same_commit(monkeypatch):
+    def runs(second, sha="s"):
+        def do(*command, given=None, **_):
+            if command[2].endswith("/dispatches"):
+                assert json.loads(given) == {"ref": nexus_round.BRANCH}
+                return ""
+            good = "manifest" in command[2]
+            return json.dumps({"workflow_runs": [{"name": "Windows installer", "head_sha": sha, "status": "completed", "conclusion": "success" if good else second}]})
+        return do
+
+    waits = []
+    for second, sha, said in (("success", "s", ""), ("failure", "s", "Windows installer did not pass"), ("cancelled", "s", "Windows installer did not pass"),
+                              ("success", "older", "the checks did not finish in time")):
+        monkeypatch.setattr(nexus_round, "_do", runs(second, sha))
+        assert nexus_round.checked("a/b", "s", waits.append) == said
+
+
+def test_the_permission_in_this_repository_is_exact():
+    said = json.loads((ROOT / nexus_round.PERMISSION).read_text(encoding="utf-8"))
+    assert said["given"] is True and set(said["may"]) == set(nexus_round.NEEDS) and said["job"] == nexus_news.JOB

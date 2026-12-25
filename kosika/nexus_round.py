@@ -1,13 +1,16 @@
 """One round of Nexus improving Kosika by itself.
 
     python -m kosika.nexus_round work       read, choose, write, test
-    python -m kosika.nexus_round publish    save on nexus/work and write the summary
+    python -m kosika.nexus_round publish    save on nexus/work, merge, write the summary
 
 A round reads open libraries (nexus_sources.py), takes small functions that
 come with published examples, has Nexus's own mind write them in Kosika
 (nexus_mind.py: the model writes, Kosika tests), and keeps one only when both
 engines give every published example, a third of which the model never saw.
-What is kept goes to std/found.kos on the branch nexus/work, never to studio.
+What is kept goes to std/found.kos on the branch nexus/work. It is added to
+studio only when it changes nothing but the files in MINE and when "Kosika
+checks" and "Windows installer" pass on that very commit, as branch protection
+asks of everyone. A studio that moved meanwhile is left alone until next round.
 
 What a round may do is decided in app_assets/nexus_round.kos, asked before
 every act, and only while nexus/permission.json on studio says that its owner
@@ -49,8 +52,11 @@ PERMISSION = "nexus/permission.json"
 #: The only files a round may change. publish() refuses anything else.
 MINE = (FOUND, COPY, JOURNAL, SHELF, "tests/hash_baseline.json")
 #: What a round does; the permission must name exactly these.
-NEEDS = ("read_web", "write_code", "run_tests", "push_branch", "send_summary")
+NEEDS = ("read_web", "write_code", "run_tests", "push_branch", "merge_own", "send_summary")
 BRANCH = "nexus/work"
+#: Kosika's own checks; all of them must pass on a commit before it is merged.
+CHECKS = ("kosika-manifest-check.yml", "desktop.yml")
+PATIENCE = 60 * 60  # seconds to wait for them
 LOG = "Nexus's work log"
 HEAD = """// std/found.kos: small functions Nexus found in open libraries and wrote again
 // in Kosika.
@@ -377,14 +383,17 @@ def work(root: Path = ROOT, *, given: bool | None = None, think: Think | None = 
     return row
 
 
-def summary(row: dict[str, Any]) -> dict[str, str]:
-    """The round in plain words, by nexus_round.kos."""
+def summary(row: dict[str, Any], saved: str | None = None) -> dict[str, str]:
+    """The round in plain words, by nexus_round.kos. saved is what became of it."""
+
+    if saved is None:
+        saved = f"What I built is saved on my own branch, {BRANCH}. Nothing was merged." if row["built"] else ""
 
     at = dt.datetime.fromisoformat(row["at"])
     return rule("tell", {"day": f"{at.day} {at:%B}", "read": len(row["read"]), "has": row["has"], "ideas": row["ideas"], "news": row["news"],
                          "built": [{k: b[k] for k in ("name", "about", "why", "link", "examples", "hidden")} for b in row["built"]],
                          "left": [{"name": x["name"], "why": x["why"]} for x in row["left"]], "trouble": row["trouble"],
-                         "saved": f"What I built is saved on my own branch, {BRANCH}. Nothing was merged."})
+                         "saved": saved})
 
 
 # ------------------------------------------------------------- on GitHub
@@ -413,8 +422,64 @@ def changed(root: Path = ROOT) -> list[str]:
     return [row[3:] for row in out.split("\0") if row]
 
 
-def publish(repo: str, owner: str, root: Path = ROOT) -> str:
-    """Save the round on nexus/work and tell its owner in the work log."""
+def ahead(root: Path = ROOT) -> list[str]:
+    """The files in which this commit differs from studio."""
+
+    return _do("git", "diff", "--name-only", "origin/studio", "HEAD", root=root).split()
+
+
+def only_mine(root: Path = ROOT) -> str:
+    """"" when merging this commit changes nothing but Nexus's own work."""
+
+    other = [name for name in ahead(root) if name not in MINE]
+    if other:
+        return f"it would change files that are not mine ({', '.join(other[:3])})"
+    was, now = ({k: v for k, v in json.loads(_do("git", "show", f"{at}:{MINE[-1]}", root=root)).items() if k not in (FOUND, COPY)}
+                for at in ("origin/studio", "HEAD"))
+    return "" if was == now else "it would change the recorded hash of a program that is not mine"
+
+
+def checked(repo: str, sha: str, wait: Callable[[float], None] = time.sleep) -> str:
+    """Run Kosika's checks on the branch; "" when every one passed on sha."""
+
+    for name in CHECKS:
+        _do("gh", "api", f"repos/{repo}/actions/workflows/{name}/dispatches", "--input", "-", given=json.dumps({"ref": BRANCH}))
+    for _ in range(PATIENCE // 60):
+        wait(60)
+        for name in CHECKS:
+            runs = json.loads(_do("gh", "api", f"repos/{repo}/actions/workflows/{name}/runs?event=workflow_dispatch&head_sha={sha}&per_page=1"))["workflow_runs"]
+            if not runs or runs[0]["head_sha"] != sha or runs[0]["status"] != "completed":
+                break
+            if runs[0]["conclusion"] != "success":
+                return f"{runs[0]['name']} did not pass"
+        else:
+            return ""
+    return "the checks did not finish in time"
+
+
+def merge(repo: str, root: Path = ROOT, wait: Callable[[float], None] = time.sleep) -> str:
+    """Add this commit to studio; "" when it is there, else why it is not.
+    The push is never forced, so GitHub refuses it when studio moved on or when
+    a required check has not passed."""
+
+    may("merge_own", permitted(root))
+    why = only_mine(root) or checked(repo, _do("git", "rev-parse", "HEAD", root=root).strip(), wait)
+    if why:
+        return why
+    _do("git", "fetch", "-q", "origin", "studio", root=root)
+    may("merge_own", permitted(root))  # the checks take a while: it may have been taken back
+    if stopped(repo):
+        return "the work log was closed meanwhile"
+    try:
+        _do("git", "push", "-q", "origin", "HEAD:refs/heads/studio", root=root)
+    except RuntimeError:
+        return "Kosika changed while the checks ran, or GitHub refused it"
+    return ""
+
+
+def publish(repo: str, owner: str, root: Path = ROOT, wait: Callable[[float], None] = time.sleep) -> str:
+    """Save the round on nexus/work, merge it when something was built, and
+    tell its owner in the work log."""
 
     given = permitted(root)
     may("push_branch", given)
@@ -425,11 +490,19 @@ def publish(repo: str, owner: str, root: Path = ROOT) -> str:
     if other:
         raise Refused(f"the round changed files that are not mine: {', '.join(other[:5])}")
     row = journal(root)[-1]
-    told = summary(row)
+    told, saved = summary(row), ""
     _do("git", "add", "--", *(name for name in MINE if (root / name).exists()), root=root)
     _do("git", "commit", "-q", "-m", told["title"], "-m", "Written by Nexus in an unattended round; see nexus/journal.jsonl.", root=root)
     _do("git", "push", "-q", "origin", f"HEAD:refs/heads/{BRANCH}", root=root)
-    body = f"@{owner} **{told['title']}**\n\n{told['text']}\n\n[See the code](https://github.com/{repo}/compare/studio...{BRANCH})"
+    if FOUND in ahead(root):  # this round's functions, or an earlier round's that still wait
+        try:
+            why = merge(repo, root, wait)
+        except (Refused, RuntimeError) as exc:
+            why = plain(str(exc), 200)
+        saved = (f"What I built is not in Kosika yet: {why}. It waits on my own branch, {BRANCH}, and I try again next round." if why else
+                 "All of Kosika's checks passed, so I merged what I built into Kosika.")
+        told = summary(row, saved)
+    body = f"@{owner} **{told['title']}**\n\n{told['text']}\n\n[See the code](https://github.com/{repo}/commit/{_do('git', 'rev-parse', 'HEAD', root=root).strip()})"
     issue = log_issue(repo)
     if issue is None:
         first = ("Nexus writes here after each round: what it read, built and threw away.\n\n**To stop the rounds, close this issue.** "

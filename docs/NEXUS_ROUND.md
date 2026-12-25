@@ -11,8 +11,11 @@ off. GitHub starts scheduled work when it has room, so the hour varies.
 3. **Write.** A free model on that machine (qwen3 4B) writes each one in Kosika.
 4. **Test.** The examples the original authors published are the exam. The
    model never sees every third one. Both engines must get all of them right.
-5. **Tell.** What passed goes to `std/found.kos` on the branch `nexus/work`. A
-   summary goes to the issue "Nexus's work log", and GitHub sends it to your
+5. **Merge.** What passed goes to `std/found.kos` on the branch `nexus/work`. All
+   of Kosika's tests and the Windows installer check run on that commit. If every
+   one passes, Nexus adds it to `studio`. If Kosika changed meanwhile, it tries
+   again next round.
+6. **Tell.** A summary goes to the issue "Nexus's work log", and GitHub sends it to your
    phone and laptop.
 
 Papers and new versions are only told. Nexus does not act on them.
@@ -24,14 +27,14 @@ that file only from `studio`, so it cannot give itself anything.
 
 | Nexus may, without asking | Nexus may not |
 | --- | --- |
-| read the sites on its list | merge anything into `studio` |
+| read the sites on its list | merge anyone else's work, or skip a check |
 | write small functions in `std/found.kos` | change any other part of Kosika |
 | run Kosika's tests | install anything on your laptop or phone |
-| push to its own branch, `nexus/work` | spend money or use a paid service |
+| push to its own branch, and merge its own files once every check passes | spend money or use a paid service |
 | write one public summary after each round | post anywhere else, sign in, or read private things |
 | run once a day on GitHub | delete anything, or change its own permission |
 
-The branch limit is kept by Nexus's own code. GitHub's key for the job could
+The limit to its own files is kept by Nexus's own code. GitHub's key for the job could
 write to other branches too, so the steps where the model works never get it.
 
 ## Stop it

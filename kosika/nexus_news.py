@@ -20,13 +20,13 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Callable
 
-from .nexus_round import BRANCH, JOURNAL, LOG, NEEDS, permitted
+from .nexus_round import BRANCH, FOUND, JOURNAL, LOG, NEEDS, permitted
 
 REPO = "blackhole8080-darkmatter/kosika"
 ADDRESS = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/{JOURNAL}"
-WORK = f"https://github.com/{REPO}/compare/studio...{BRANCH}"
+WORK = f"https://github.com/{REPO}/blob/{BRANCH}/{FOUND}"
 JOB = "nexus-improves"
-DOES = "Reads open libraries, writes small functions for Kosika, tests them in both engines and keeps them on its own branch."
+DOES = "Reads open libraries, writes small functions for Kosika, tests them in both engines and merges its own when every check passes."
 #: Whole asks only, so "what have you built for the brain in my file" stays Nexus's.
 ASKED = re.compile(r"^(hey |so |nexus )*(tell me |show me )?what (have|did) you (done|do|built|build|made|make|added|add|been doing|been up to|achieved|achieve)"
                    r"( for kosika| to kosika| by yourself| on your own)*( today| yesterday| lately| recently| so far| last night)?$")
@@ -115,4 +115,4 @@ def answer(text: str, fetch: Callable[[], str] = _fetch) -> str | None:
     lines = [f"{dt.datetime.fromisoformat(r['at']).astimezone():%d %b, %H:%M}: {did(r)}" for r in rows[-5:][::-1]]
     built = sum(len(r["built"]) for r in rows)
     return (f"{built} {'function' if built == 1 else 'functions'} in {len(rows)} {'round' if len(rows) == 1 else 'rounds'}. "
-            f"They wait on my own branch for your merge: {WORK}\n" + "\n".join(lines))
+            f"Each one is merged once all of Kosika's checks pass: {WORK}\n" + "\n".join(lines))
