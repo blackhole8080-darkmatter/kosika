@@ -915,6 +915,26 @@
   "d31f6d82e5fd68d9d73249290b107d3e2cf4b7e203908a7a542cd5034e2f9837",
   "0131e6aa90a3398814140e11a5a7c54e7aa1f9bffe3fecfeeff42ed679f6cff0"
  ],
+ "examples/science/algebra.kos": [
+  "9a101018c0a0d7df4799e2430b8909e8382eeafbe69d0a6c8dd56039b0287863",
+  "5e5c1bf5f202a41524244c23b560794aec3c85699ba221f6cce9b9e8315c28bf"
+ ],
+ "examples/science/closed_basin.kos": [
+  "64124ff904f4ccb9786d34cc7a7c3892348269d9b4db49afa0b603a97f2f5dba",
+  "9208c0204a9f30ebe3f4d57048c7f21f5d2e58a1252bc39db4fff08d4fb93854"
+ ],
+ "examples/science/orbs.kos": [
+  "586f41af08bc1d4f6478bdac66423dbc46fda4c4de51fb12b0632cf0b11b0d46",
+  "9421051f624c49186bb03b31b5ab7646c1daa4cbad3e362dfab5e263c5b54c5e"
+ ],
+ "examples/science/projector.kos": [
+  "5edc4b6b001616b69e72980a0b8718f35766797187d4943bb407e8efe2b386c0",
+  "884fceefa70eed17b5743aad8d7ed7b52def8dcf64dc96bc143434fc231255d9"
+ ],
+ "examples/science/science-agents.kos": [
+  "13e3cc6694d91a4c7860ab4ab2be261385db2d878b748bbd045c4c727c8b8e13",
+  "65e95632f2ad9e92c0b01ba8b80a29afc05986e248536ebca67b5fb8e89ef326"
+ ],
  "examples/software/bind_person.kos": [
   "7a07bcc84c4bad0a2b24eef0201089da951b2d9b6c2fd16334edf15cb3c3736c",
   "9661171f2833f2c5e6a1319cb328fa5a9cd71895bd4e617da2cb35096fff92aa"
