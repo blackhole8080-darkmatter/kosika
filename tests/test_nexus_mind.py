@@ -500,6 +500,15 @@ test "marks" { expect marks("a'b", ["x"]) == 1 }"""
     assert nexus_worker.tidied(fine) == (fine, [])
 
 
+def test_a_slice_with_no_end_and_a_fence_inside_a_text():
+    source = 'fn rest(t: Text, n: Number) -> Text { return t.slice(n + 1) }\ntest "rest" { expect rest("abc", 0) == "bc" }\n'
+    mended, notes = nexus_worker.tidied(source)
+    assert notes and run_program_tests({"source": mended})["ok"], mended
+    program = 'fn fence(t: Text) -> Bool {\n  return t.starts_with("```") or t.contains("\\n  ```")\n}\n'
+    for reply in (f"Here:\n```kosika\n{program}```\nDone.", f"```kosika\n{program.strip()}```", f"```kosika\n{program}"):
+        assert nexus_worker.program_in(reply) == program
+
+
 def test_a_question_asked_the_wrong_way_round_is_named():
     turned = """fn kind(declared: Text) -> Text {
   let low = declared.lower()
