@@ -265,7 +265,7 @@ def meant(wish: str, ways: dict[str, Any]) -> list[str]:
 
 
 #: Words that ask for something to be pointed out, which a page of all of them does not.
-POINTS = re.compile(r"\b(flag\w*|highlight\w*|point out|running (?:low|out)|low on|spot)\b", re.I)
+POINTS = re.compile(r"\b(flag\w*|highlight\w*|point out|running (?:low|out)|low on|spot|(?:show|tell|see|know)(?: me)? (?:which|when|what|who))\b", re.I)
 SAID_AS = {"streak": "days in a row", "missed": "missed days", "timer": "a timer", "cards": "cards", "spread": "a plan over the days", "pick": "a pick at random"}
 
 

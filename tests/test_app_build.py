@@ -135,6 +135,11 @@ def test_what_comes_up_often_is_counted_by_that_and_not_by_month():
     assert got["account"][0]["parts"] == [1]
 
 
+def test_to_be_shown_which_ones_is_more_than_a_page_of_all():
+    assert app_reader.POINTS.search("It should also show me which days I’ve been running behind")
+    assert not app_reader.POINTS.search("keep a simple log of which patients I’ve seen")
+
+
 def test_half_a_wish_is_not_called_built():
     missed = {"does": "missed", "limit": ""}
     assert app_reader.unmet("flag any days I skipped meals or gone over budget", [missed]) == ["a goal or limit"]
