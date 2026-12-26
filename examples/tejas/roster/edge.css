@@ -1,0 +1,9 @@
+#agentLight[data-role]{--edge-rate:1.85s}#agentLight[data-role=kosi]{--edge-rate:1.15s}#agentLight[data-role=medic]{--edge-rate:2.10s}#agentLight[data-role=nexus]{--edge-rate:2.55s}
+#agentLight[data-role]:not([data-role='']){animation:rim-breathe var(--edge-rate) ease-in-out infinite alternate}
+@keyframes rim-breathe{from{filter:brightness(.81)}to{filter:brightness(1.23)}}
+#agentLight[data-overlap=true]{opacity:1;--edge-rate:2.15s;background:none;box-shadow:none;border-width:0;animation:rim-breathe var(--edge-rate) ease-in-out infinite alternate;overflow:hidden}
+#agentLight[data-overlap=true]::before,#agentLight[data-overlap=true]::after{content:'';position:absolute;inset:0;background:var(--multi-edge,none);pointer-events:none}
+#agentLight[data-overlap=true]::before{mask:linear-gradient(#fff 0 0) padding-box,linear-gradient(#fff 0 0);padding:2px;mask-composite:exclude}
+#agentLight[data-overlap=true]::after{mask:linear-gradient(#fff,transparent) top/100% var(--rim-width) no-repeat,linear-gradient(transparent,#fff) bottom/100% var(--rim-width) no-repeat,linear-gradient(to right,#fff,transparent) left/var(--rim-width) 100% no-repeat,linear-gradient(to left,#fff,transparent) right/var(--rim-width) 100% no-repeat;opacity:.27}
+#previewOverlap{margin-top:9px;padding-inline:12px;min-height:32px}
+@media(prefers-reduced-motion:reduce){#agentLight,#agentLight[data-overlap=true],#agentLight[data-role]{animation:none!important;transition:none}}

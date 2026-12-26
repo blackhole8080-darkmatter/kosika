@@ -1,0 +1,69 @@
+// Two independently sampled particle fields, each with a stable point index.
+record TejasRoster { nexus: Number[][][] medic: Number[][][] }
+fn fraction(v: Number) -> Number { return v-v.floor() }
+fn short(v: Number) -> Number { return (v*1000).round()/1000 }
+fn nx_diamond(i: Number, phase: Number) -> Number[] {
+ let u = fraction(i*0.618034)
+ let v = 2*fraction(i*0.394512)-1
+ let a = (i%4)*90+45
+ let y = 0.55*v
+ let r = 0.42*(1-v.abs())*(0.80+0.20*u)
+ return [short(r*a.cos()),short(y),short(r*a.sin()),short(0.58+0.40*(370*u+phase*2).cos())]
+}
+fn nx_lane(i: Number, phase: Number) -> Number[] {
+ let stream = (i/480).floor()
+ let u = 360*(i%480)/480
+ let b = i*137.507
+ let lane = 0.10+0.035*(u*3+phase).cos()+0.08*(i*119).sin().abs()
+ let r = 0.95+0.06*(phase+u*2).cos()+lane*b.cos()
+ let t = u+9*(phase+u*2).sin()
+ let tip = 21+stream*49+11*(phase+stream*60).sin()
+ let x = r*t.cos()
+ let y = r*t.sin()*tip.sin()+lane*b.sin()*tip.cos()
+ let z = r*t.sin()*tip.cos()-lane*b.sin()*tip.sin()
+ let spin = stream*57+10*(phase+stream*83).cos()
+ let hot = (0.5+0.5*(t*3-phase).cos())*(0.48+0.52*(b+phase).cos().abs())
+ return [short(x*spin.cos()+z*spin.sin()),short(y),short(z*spin.cos()-x*spin.sin()),short(hot)]
+}
+fn nx(i: Number, phase: Number) -> Number[] {
+ if i<1440 { return nx_lane(i,phase) }
+ return nx_diamond(i-1440,phase)
+}
+fn md(i: Number, phase: Number) -> Number[] {
+ let t = i*137.507764
+ let across = 2*fraction(i*0.75487766)-1
+ let scan = phase+80*across
+ if i<1024 {
+  let k = (i/256).floor()
+  let r = 0.58+k*0.135+0.055*(phase+t*2).cos()+0.052*across
+  let bright = 0.12+0.84*(0.5+0.5*(t-scan).cos())*(0.4+0.6*(t*3+phase).sin().abs())
+  return [short(r*t.cos()),short(r*t.sin()),short(0.22*(t+phase).sin()+0.22*across),short(bright)]
+ }
+ let u = 2*fraction(i*0.618034)-1
+ let minor = 0.105*across
+ let major = 0.46*u
+ let depth = 0.16*(t+phase).cos()
+ let light = 0.68+0.32*(phase+360*u).cos()
+ if i%2==0 { return [short(minor),short(major),short(depth),short(light)] }
+ return [short(major),short(minor),short(depth),short(light)]
+}
+fn tejas_roster() -> TejasRoster {
+ let nexus: Number[][][] = for p in 0 until 8 { for i in 0 until 1800 { nx(i,p*45) } }
+ let medic: Number[][][] = for p in 0 until 8 { for i in 0 until 1536 { md(i,p*45) } }
+ return {nexus:nexus,medic:medic}
+}
+workflow main() -> TejasRoster { r = tejas_roster() }
+test "ORION navigation lanes and center are independently formed" {
+ lane=nx(72,0)
+ core=nx(1720,0)
+ expect nx(72,135)!=lane
+ expect (lane[0]*lane[0]+lane[1]*lane[1]+lane[2]*lane[2]).sqrt()>0.65
+ expect (core[0]*core[0]+core[1]*core[1]+core[2]*core[2]).sqrt()<0.60
+}
+test "Medic scans a layered iris around a measured cross" {
+ ring=md(143,0)
+ core=md(1157,0)
+ expect md(143,135)!=ring
+ expect (ring[0]*ring[0]+ring[1]*ring[1]).sqrt()>0.45
+ expect core[0].abs()<0.47 and core[1].abs()<0.11
+}

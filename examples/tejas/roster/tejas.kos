@@ -1,0 +1,44 @@
+// Tejas: an offline browser-scale adaptation of the gold sun in Kosika's
+// hologram_lab.kos / app_assets/kosi_sun.kos. This module computes stable
+// particle identities, positions and the heat of a rolling luminous surface.
+record TejasFrames { body: Number[][][] sparks: Number[][][] }
+fn unit(n: Number) -> Number { return n-n.floor() }
+fn quant(n: Number) -> Number { return (n*1000).round()/1000 }
+fn tejas_point(i: Number, count: Number, d: Number, gain: Number) -> Number[] {
+ let h = 1-2*(i+0.5)/count
+ let t = i*137.507764+8*(i*93.71).sin()+18*d.sin()+9*(d*2).cos()
+ let band = (1-h*h).sqrt()
+ let x = t.cos()*band
+ let y = h
+ let z = t.sin()*band
+ let a = 178*x+44*(145*y+d).sin()+33*(213*z-2*d).sin()
+ let b = 178*y+44*(145*z+d).sin()+33*(213*x-2*d).sin()
+ let c = 178*z+44*(145*x+d).sin()+33*(213*y-2*d).sin()
+ let heat = 0.47*(a+b).sin()+0.30*(1.9*c+a-d).sin()+0.23*(3.7*b-2.1*c).sin()
+ let spread = 1+gain*heat+0.018*(i*29.81).sin()
+ return [quant(x*spread),quant(y*spread),quant(z*spread),quant(heat)]
+}
+fn tejas_spark(i: Number,d: Number) -> Number[] {
+ let q = unit(i*0.618034+d/360)
+ let s = tejas_point(i,211,d,0.12)
+ let r = 1.0+0.68*q
+ return [quant(s[0]*r),quant(s[1]*r),quant(s[2]*r),quant(1-q)]
+}
+fn bake_tejas() -> TejasFrames {
+ let body: Number[][][] = for k in 0 until 8 { for i in 0 until 2400 { tejas_point(i,2400,k*45,0.16) } }
+ let sparks: Number[][][] = for k in 0 until 8 { for i in 0 until 211 { tejas_spark(i,k*45) } }
+ return {body:body,sparks:sparks}
+}
+workflow main() -> TejasFrames { f = bake_tejas() }
+test "surface samples move and stay near radius one" {
+ a=tejas_point(17,3600,60,0.16)
+ b=tejas_point(17,3600,210,0.16)
+ expect a != b
+ expect (a[0]*a[0]+a[1]*a[1]+a[2]*a[2]).sqrt() < 1.2
+}
+test "sparks spread outward as their light fades" {
+ a=tejas_spark(0,10)
+ b=tejas_spark(0,175)
+ expect a[3]>b[3]
+ expect a[0]*a[0]+a[1]*a[1]+a[2]*a[2] < b[0]*b[0]+b[1]*b[1]+b[2]*b[2]
+}
