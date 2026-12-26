@@ -1840,53 +1840,6 @@
   "licence": "MIT"
  },
  {
-  "name": "calculate_waitingtime",
-  "about": "Calculate the waiting time of each processes",
-  "takes": [
-   {
-    "name": "arrival_time",
-    "type": "Number[]"
-   },
-   {
-    "name": "burst_time",
-    "type": "Number[]"
-   },
-   {
-    "name": "no_of_processes",
-    "type": "Number"
-   }
-  ],
-  "gives": "Number[]",
-  "cases": [
-   {
-    "args": [
-     "[0, 1, 2]",
-     "[10, 5, 8]",
-     "3"
-    ],
-    "gives": "[0, 9, 13]"
-   },
-   {
-    "args": [
-     "[1, 2, 2, 4]",
-     "[4, 6, 3, 1]",
-     "4"
-    ],
-    "gives": "[0, 7, 4, 1]"
-   },
-   {
-    "args": [
-     "[0, 0, 0]",
-     "[12, 2, 10]",
-     "3"
-    ],
-    "gives": "[12, 0, 2]"
-   }
-  ],
-  "link": "https://github.com/TheAlgorithms/Python/blob/master/scheduling/non_preemptive_shortest_job_first.py#L13",
-  "licence": "MIT"
- },
- {
   "name": "calculate_turnaroundtime",
   "about": "Calculate the turnaround time of each process.",
   "takes": [
@@ -1931,75 +1884,6 @@
    }
   ],
   "link": "https://github.com/TheAlgorithms/Python/blob/master/scheduling/non_preemptive_shortest_job_first.py#L70",
-  "licence": "MIT"
- },
- {
-  "name": "gray_to_binary",
-  "about": "Convert a Gray Code number to its binary equivalent. The algorithm works by repeatedly XORing the gray code with itself right-shifted, until the right-shifted value becomes 0.",
-  "takes": [
-   {
-    "name": "gray_number",
-    "type": "Number"
-   }
-  ],
-  "gives": "Number",
-  "cases": [
-   {
-    "args": [
-     "0"
-    ],
-    "gives": "0"
-   },
-   {
-    "args": [
-     "1"
-    ],
-    "gives": "1"
-   },
-   {
-    "args": [
-     "3"
-    ],
-    "gives": "2"
-   },
-   {
-    "args": [
-     "2"
-    ],
-    "gives": "3"
-   },
-   {
-    "args": [
-     "6"
-    ],
-    "gives": "4"
-   },
-   {
-    "args": [
-     "4"
-    ],
-    "gives": "7"
-   },
-   {
-    "args": [
-     "15"
-    ],
-    "gives": "10"
-   },
-   {
-    "args": [
-     "8"
-    ],
-    "gives": "15"
-   },
-   {
-    "args": [
-     "128"
-    ],
-    "gives": "255"
-   }
-  ],
-  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/binary_to_gray_code.py#L61",
   "licence": "MIT"
  },
  {
@@ -3067,51 +2951,6 @@
   "licence": "MIT"
  },
  {
-  "name": "decimal_to_binary_iterative",
-  "about": "Convert an Integer Decimal Number to a Binary Number as str.",
-  "takes": [
-   {
-    "name": "num",
-    "type": "Number"
-   }
-  ],
-  "gives": "Text",
-  "cases": [
-   {
-    "args": [
-     "0"
-    ],
-    "gives": "\"0b0\""
-   },
-   {
-    "args": [
-     "2"
-    ],
-    "gives": "\"0b10\""
-   },
-   {
-    "args": [
-     "7"
-    ],
-    "gives": "\"0b111\""
-   },
-   {
-    "args": [
-     "35"
-    ],
-    "gives": "\"0b100011\""
-   },
-   {
-    "args": [
-     "-2"
-    ],
-    "gives": "\"-0b10\""
-   }
-  ],
-  "link": "https://github.com/TheAlgorithms/Python/blob/master/conversions/decimal_to_binary.py#L4",
-  "licence": "MIT"
- },
- {
   "name": "decimal_to_binary_recursive",
   "about": "Take an integer value and raise ValueError for wrong inputs, call the function above and return the output with prefix \"0b\" & \"-0b\" for positive and negative integers respectively.",
   "takes": [
@@ -3394,63 +3233,6 @@
   "licence": "MIT"
  },
  {
-  "name": "count_vowels",
-  "about": "Count the number of vowels in a given string.",
-  "takes": [
-   {
-    "name": "s",
-    "type": "Text"
-   }
-  ],
-  "gives": "Number",
-  "cases": [
-   {
-    "args": [
-     "\"hello world\""
-    ],
-    "gives": "3"
-   },
-   {
-    "args": [
-     "\"HELLO WORLD\""
-    ],
-    "gives": "3"
-   },
-   {
-    "args": [
-     "\"123 hello world\""
-    ],
-    "gives": "3"
-   },
-   {
-    "args": [
-     "\"\""
-    ],
-    "gives": "0"
-   },
-   {
-    "args": [
-     "\"a quick brown fox\""
-    ],
-    "gives": "5"
-   },
-   {
-    "args": [
-     "\"the quick BROWN fox\""
-    ],
-    "gives": "5"
-   },
-   {
-    "args": [
-     "\"PYTHON\""
-    ],
-    "gives": "1"
-   }
-  ],
-  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/count_vowels.py#L1",
-  "licence": "MIT"
- },
- {
   "name": "find_unique_number",
   "about": "Given a list of integers where every element appears twice except for one, this function returns the element that appears only once using bitwise XOR.",
   "takes": [
@@ -3490,42 +3272,1247 @@
   "licence": "MIT"
  },
  {
-  "name": "count_vowels_and_consonants",
-  "about": "Count the number of vowels and consonants in a given string. This function ignores non-alphabetic characters.",
+  "name": "named_type",
+  "about": "The type that is left when every [] and {} and ? at the end of a type's name is taken off, however many there are.",
+  "takes": [
+   {
+    "name": "type_name",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"Text\""
+    ],
+    "gives": "\"Text\""
+   },
+   {
+    "args": [
+     "\"Text[]\""
+    ],
+    "gives": "\"Text\""
+   },
+   {
+    "args": [
+     "\"Number?\""
+    ],
+    "gives": "\"Number\""
+   },
+   {
+    "args": [
+     "\"Note[]?\""
+    ],
+    "gives": "\"Note\""
+   },
+   {
+    "args": [
+     "\"Bool{}\""
+    ],
+    "gives": "\"Bool\""
+   },
+   {
+    "args": [
+     "\"Plan[][]\""
+    ],
+    "gives": "\"Plan\""
+   },
+   {
+    "args": [
+     "\"Text{}[]?\""
+    ],
+    "gives": "\"Text\""
+   },
+   {
+    "args": [
+     "\"Order??\""
+    ],
+    "gives": "\"Order\""
+   },
+   {
+    "args": [
+     "\"In\""
+    ],
+    "gives": "\"In\""
+   },
+   {
+    "args": [
+     "\"Row?[]\""
+    ],
+    "gives": "\"Row\""
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "\"\""
+   },
+   {
+    "args": [
+     "\"Agent[]{}\""
+    ],
+    "gives": "\"Agent\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/function_types.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "column_affinity",
+  "about": "SQLite's rule for a column's declared type, whatever its case. A name holding INT gives INTEGER. Else one holding CHAR, CLOB or TEXT gives TEXT. Else an empty or blank name, or one holding BLOB, gives BLOB. Else one holding REAL, FLOA or DOUB gives REAL. Anything else gives NUMERIC.",
+  "takes": [
+   {
+    "name": "declared",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"integer\""
+    ],
+    "gives": "\"INTEGER\""
+   },
+   {
+    "args": [
+     "\"varchar(20)\""
+    ],
+    "gives": "\"TEXT\""
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "\"BLOB\""
+   },
+   {
+    "args": [
+     "\"BOOLEAN\""
+    ],
+    "gives": "\"NUMERIC\""
+   },
+   {
+    "args": [
+     "\"double precision\""
+    ],
+    "gives": "\"REAL\""
+   },
+   {
+    "args": [
+     "\"blob\""
+    ],
+    "gives": "\"BLOB\""
+   },
+   {
+    "args": [
+     "\"Text\""
+    ],
+    "gives": "\"TEXT\""
+   },
+   {
+    "args": [
+     "\"float\""
+    ],
+    "gives": "\"REAL\""
+   },
+   {
+    "args": [
+     "\"BIGINT\""
+    ],
+    "gives": "\"INTEGER\""
+   },
+   {
+    "args": [
+     "\"  \""
+    ],
+    "gives": "\"BLOB\""
+   },
+   {
+    "args": [
+     "\"decimal(10,5)\""
+    ],
+    "gives": "\"NUMERIC\""
+   },
+   {
+    "args": [
+     "\"floating point\""
+    ],
+    "gives": "\"INTEGER\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/database.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "type_name_from",
+  "about": "A type's name made from any name: every character that is not a letter or a digit parts two words, each word's first letter is made upper case and its other letters stay as they are, and the words are joined with nothing between them. When no word is left it gives Tool.",
+  "takes": [
+   {
+    "name": "name",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"read_file\""
+    ],
+    "gives": "\"ReadFile\""
+   },
+   {
+    "args": [
+     "\"search\""
+    ],
+    "gives": "\"Search\""
+   },
+   {
+    "args": [
+     "\"get-weather now\""
+    ],
+    "gives": "\"GetWeatherNow\""
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "\"Tool\""
+   },
+   {
+    "args": [
+     "\"listPages\""
+    ],
+    "gives": "\"ListPages\""
+   },
+   {
+    "args": [
+     "\"__\""
+    ],
+    "gives": "\"Tool\""
+   },
+   {
+    "args": [
+     "\"a.b.c\""
+    ],
+    "gives": "\"ABC\""
+   },
+   {
+    "args": [
+     "\"send  mail\""
+    ],
+    "gives": "\"SendMail\""
+   },
+   {
+    "args": [
+     "\"HTTP get\""
+    ],
+    "gives": "\"HTTPGet\""
+   },
+   {
+    "args": [
+     "\"step 2\""
+    ],
+    "gives": "\"Step2\""
+   },
+   {
+    "args": [
+     "\"x\""
+    ],
+    "gives": "\"X\""
+   },
+   {
+    "args": [
+     "\"--dry-run\""
+    ],
+    "gives": "\"DryRun\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/mcp_tools.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "folder_project_name",
+  "about": "A project's name made from a folder's name: letters are made lower case, every run of characters that are not letters or digits becomes one dash, and there is no dash at the start or the end. When nothing is left it gives project.",
+  "takes": [
+   {
+    "name": "folder",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"My App\""
+    ],
+    "gives": "\"my-app\""
+   },
+   {
+    "args": [
+     "\"notes\""
+    ],
+    "gives": "\"notes\""
+   },
+   {
+    "args": [
+     "\"Kosika  Studio\""
+    ],
+    "gives": "\"kosika-studio\""
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "\"project\""
+   },
+   {
+    "args": [
+     "\"--x--\""
+    ],
+    "gives": "\"x\""
+   },
+   {
+    "args": [
+     "\"a_b.c\""
+    ],
+    "gives": "\"a-b-c\""
+   },
+   {
+    "args": [
+     "\"Shop (2)\""
+    ],
+    "gives": "\"shop-2\""
+   },
+   {
+    "args": [
+     "\"...\""
+    ],
+    "gives": "\"project\""
+   },
+   {
+    "args": [
+     "\"Deadline-Noir\""
+    ],
+    "gives": "\"deadline-noir\""
+   },
+   {
+    "args": [
+     "\" lead\""
+    ],
+    "gives": "\"lead\""
+   },
+   {
+    "args": [
+     "\"A - B\""
+    ],
+    "gives": "\"a-b\""
+   },
+   {
+    "args": [
+     "\"v1.0\""
+    ],
+    "gives": "\"v1-0\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/project.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "without_hash_comment",
+  "about": "A line without its # comment: everything before the first # that is not inside quotes. A string starts at \" or ' and ends at the next mark of the same kind; a # inside it stays. Spaces are kept as they are.",
+  "takes": [
+   {
+    "name": "line",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"a = 1\""
+    ],
+    "gives": "\"a = 1\""
+   },
+   {
+    "args": [
+     "\"a = 1 # one\""
+    ],
+    "gives": "\"a = 1 \""
+   },
+   {
+    "args": [
+     "\"b = \\\"#1\\\"\""
+    ],
+    "gives": "\"b = \\\"#1\\\"\""
+   },
+   {
+    "args": [
+     "\"# all\""
+    ],
+    "gives": "\"\""
+   },
+   {
+    "args": [
+     "\"c = \\\"x\\\" # y\""
+    ],
+    "gives": "\"c = \\\"x\\\" \""
+   },
+   {
+    "args": [
+     "\"d = '#' # z\""
+    ],
+    "gives": "\"d = '#' \""
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "\"\""
+   },
+   {
+    "args": [
+     "\"e = \\\"it's # in\\\"\""
+    ],
+    "gives": "\"e = \\\"it's # in\\\"\""
+   },
+   {
+    "args": [
+     "\"f#g#h\""
+    ],
+    "gives": "\"f\""
+   },
+   {
+    "args": [
+     "\"k = '\\\"#' #\""
+    ],
+    "gives": "\"k = '\\\"#' \""
+   },
+   {
+    "args": [
+     "\"no marks\""
+    ],
+    "gives": "\"no marks\""
+   },
+   {
+    "args": [
+     "\"\\\"open # end\""
+    ],
+    "gives": "\"\\\"open # end\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/project.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "brace_change",
+  "about": "How many braces a line of code opens and leaves open: the number of { less the number of }. What stands after // is not counted, and neither is what stands between two \" marks.",
+  "takes": [
+   {
+    "name": "line",
+    "type": "Text"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "\"fn f() {\""
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "\"}\""
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "\"} else {\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"let a = 1\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"print \\\"{\\\"\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"{ { }\""
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "\"}} // {\""
+    ],
+    "gives": "-2"
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"x = \\\"}\\\" }\""
+    ],
+    "gives": "-1"
+   },
+   {
+    "args": [
+     "\"{{{\""
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"// {{\""
+    ],
+    "gives": "0"
+   },
+   {
+    "args": [
+     "\"if a == \\\"{\\\" {\""
+    ],
+    "gives": "1"
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/shape_fix.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "closing_brace_at",
+  "about": "The place just after the } that closes the { standing at the place opening, counting braces inside it. Places count from 0. When that brace is never closed it gives the length of the text.",
+  "takes": [
+   {
+    "name": "text",
+    "type": "Text"
+   },
+   {
+    "name": "opening",
+    "type": "Number"
+   }
+  ],
+  "gives": "Number",
+  "cases": [
+   {
+    "args": [
+     "\"{}\"",
+     "0"
+    ],
+    "gives": "2"
+   },
+   {
+    "args": [
+     "\"{a}\"",
+     "0"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"a{b{c}d}e\"",
+     "1"
+    ],
+    "gives": "8"
+   },
+   {
+    "args": [
+     "\"a{b{c}d}e\"",
+     "3"
+    ],
+    "gives": "6"
+   },
+   {
+    "args": [
+     "\"{\"",
+     "0"
+    ],
+    "gives": "1"
+   },
+   {
+    "args": [
+     "\"{{}\"",
+     "0"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"{}{}\"",
+     "2"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "\"x {y} z\"",
+     "2"
+    ],
+    "gives": "5"
+   },
+   {
+    "args": [
+     "\"{ab\"",
+     "0"
+    ],
+    "gives": "3"
+   },
+   {
+    "args": [
+     "\"{{}}}\"",
+     "0"
+    ],
+    "gives": "4"
+   },
+   {
+    "args": [
+     "\"fn f() { 1 }\"",
+     "7"
+    ],
+    "gives": "12"
+   },
+   {
+    "args": [
+     "\"{{}{}}\"",
+     "0"
+    ],
+    "gives": "6"
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/rust_adapter.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "first_repeated",
+  "about": "The names that stand in the list more than once, and of those the one that comes first in the alphabet. The list always holds such a name.",
+  "takes": [
+   {
+    "name": "names",
+    "type": "Text[]"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "[\"a\", \"a\"]"
+    ],
+    "gives": "\"a\""
+   },
+   {
+    "args": [
+     "[\"b\", \"b\", \"a\", \"a\"]"
+    ],
+    "gives": "\"a\""
+   },
+   {
+    "args": [
+     "[\"b\", \"a\", \"b\"]"
+    ],
+    "gives": "\"b\""
+   },
+   {
+    "args": [
+     "[\"x\", \"y\", \"z\", \"y\"]"
+    ],
+    "gives": "\"y\""
+   },
+   {
+    "args": [
+     "[\"plan\", \"note\", \"note\", \"plan\"]"
+    ],
+    "gives": "\"note\""
+   },
+   {
+    "args": [
+     "[\"tool\", \"tool\", \"agent\", \"agent\"]"
+    ],
+    "gives": "\"agent\""
+   },
+   {
+    "args": [
+     "[\"one\", \"two\", \"three\", \"two\"]"
+    ],
+    "gives": "\"two\""
+   },
+   {
+    "args": [
+     "[\"run\", \"ask\", \"say\", \"run\", \"say\"]"
+    ],
+    "gives": "\"run\""
+   },
+   {
+    "args": [
+     "[\"m\", \"n\", \"m\", \"a\"]"
+    ],
+    "gives": "\"m\""
+   },
+   {
+    "args": [
+     "[\"out\", \"in\", \"in\"]"
+    ],
+    "gives": "\"in\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/checker.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "listed_names",
+  "about": "The names as they are said in a sentence: one name alone, else all with a comma and a space between them, but the word and with a space on each side before the last one.",
+  "takes": [
+   {
+    "name": "names",
+    "type": "Text[]"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "[\"a\"]"
+    ],
+    "gives": "\"a\""
+   },
+   {
+    "args": [
+     "[\"a\", \"b\"]"
+    ],
+    "gives": "\"a and b\""
+   },
+   {
+    "args": [
+     "[\"a\", \"b\", \"c\"]"
+    ],
+    "gives": "\"a, b and c\""
+   },
+   {
+    "args": [
+     "[\"total\"]"
+    ],
+    "gives": "\"total\""
+   },
+   {
+    "args": [
+     "[\"red\", \"green\", \"blue\", \"grey\"]"
+    ],
+    "gives": "\"red, green, blue and grey\""
+   },
+   {
+    "args": [
+     "[\"x\", \"y\"]"
+    ],
+    "gives": "\"x and y\""
+   },
+   {
+    "args": [
+     "[\"one\", \"two\", \"three\", \"four\", \"five\"]"
+    ],
+    "gives": "\"one, two, three, four and five\""
+   },
+   {
+    "args": [
+     "[\"Kosi\", \"Nexus\"]"
+    ],
+    "gives": "\"Kosi and Nexus\""
+   },
+   {
+    "args": [
+     "[\"left\", \"right\", \"up\"]"
+    ],
+    "gives": "\"left, right and up\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/code_checks.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "secret_file",
+  "about": "Whether a file's name says that it holds a secret. Only the part after the last / counts, in lower case. It does when that part starts with .env, id_rsa, id_ed25519 or id_ecdsa, ends with .pem, .key, .pfx, .p12 or .keystore, or is exactly credentials.json, secrets.json, .npmrc, .pypirc or .netrc.",
+  "takes": [
+   {
+    "name": "name",
+    "type": "Text"
+   }
+  ],
+  "gives": "Bool",
+  "cases": [
+   {
+    "args": [
+     "\".env\""
+    ],
+    "gives": "true"
+   },
+   {
+    "args": [
+     "\"notes.md\""
+    ],
+    "gives": "false"
+   },
+   {
+    "args": [
+     "\"home/.env.local\""
+    ],
+    "gives": "true"
+   },
+   {
+    "args": [
+     "\"ssh/id_rsa\""
+    ],
+    "gives": "true"
+   },
+   {
+    "args": [
+     "\"key.txt\""
+    ],
+    "gives": "false"
+   },
+   {
+    "args": [
+     "\"a/server.PEM\""
+    ],
+    "gives": "true"
+   },
+   {
+    "args": [
+     "\"secrets.json\""
+    ],
+    "gives": "true"
+   },
+   {
+    "args": [
+     "\"my-secrets.json\""
+    ],
+    "gives": "false"
+   },
+   {
+    "args": [
+     "\".env/readme.md\""
+    ],
+    "gives": "false"
+   },
+   {
+    "args": [
+     "\"app.keystore\""
+    ],
+    "gives": "true"
+   },
+   {
+    "args": [
+     "\".npmrc\""
+    ],
+    "gives": "true"
+   },
+   {
+    "args": [
+     "\"monkey\""
+    ],
+    "gives": "false"
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/outside.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "reading_seconds",
+  "about": "How many seconds an answer stays on the screen: 3 and 0.075 more for each character of the text, but never less than 6 and never more than 45.",
   "takes": [
    {
     "name": "text",
     "type": "Text"
    }
   ],
-  "gives": "Number[]",
+  "gives": "Number",
   "cases": [
    {
     "args": [
-     "\"Hello World\""
+     "\"\""
     ],
-    "gives": "[3, 7]"
+    "gives": "6.0"
    },
    {
     "args": [
-     "\"AEIOU\""
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
     ],
-    "gives": "[5, 0]"
+    "gives": "6.0"
    },
    {
     "args": [
-     "\"bcdf\""
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
     ],
-    "gives": "[0, 4]"
+    "gives": "6.6"
+   },
+   {
+    "args": [
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+    ],
+    "gives": "7.5"
+   },
+   {
+    "args": [
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+    ],
+    "gives": "18.0"
+   },
+   {
+    "args": [
+     "\"Yes.\""
+    ],
+    "gives": "6.0"
+   },
+   {
+    "args": [
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+    ],
+    "gives": "9.0"
+   },
+   {
+    "args": [
+     "\"ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab \""
+    ],
+    "gives": "12.0"
+   },
+   {
+    "args": [
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+    ],
+    "gives": "10.5"
+   },
+   {
+    "args": [
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+    ],
+    "gives": "6.3"
+   },
+   {
+    "args": [
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+    ],
+    "gives": "12.0"
+   },
+   {
+    "args": [
+     "\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+    ],
+    "gives": "15.0"
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/pill.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "mixed_colour",
+  "about": "A colour between a and b, all three written as #rrggbb in lower case. Each of the three pairs of hexadecimal digits is a number from 0 to 255; the new number is a's number plus share times the difference between b's and a's, rounded to a whole number and written with two digits.",
+  "takes": [
+   {
+    "name": "a",
+    "type": "Text"
+   },
+   {
+    "name": "b",
+    "type": "Text"
+   },
+   {
+    "name": "share",
+    "type": "Number"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"#000000\"",
+     "\"#ffffff\"",
+     "0"
+    ],
+    "gives": "\"#000000\""
+   },
+   {
+    "args": [
+     "\"#000000\"",
+     "\"#ffffff\"",
+     "1"
+    ],
+    "gives": "\"#ffffff\""
+   },
+   {
+    "args": [
+     "\"#102030\"",
+     "\"#102030\"",
+     "0.5"
+    ],
+    "gives": "\"#102030\""
+   },
+   {
+    "args": [
+     "\"#000000\"",
+     "\"#0a0a0a\"",
+     "0.5"
+    ],
+    "gives": "\"#050505\""
+   },
+   {
+    "args": [
+     "\"#ff0000\"",
+     "\"#0000ff\"",
+     "0.25"
+    ],
+    "gives": "\"#bf0040\""
+   },
+   {
+    "args": [
+     "\"#00ffff\"",
+     "\"#000000\"",
+     "0.2"
+    ],
+    "gives": "\"#00cccc\""
+   },
+   {
+    "args": [
+     "\"#123456\"",
+     "\"#654321\"",
+     "0.75"
+    ],
+    "gives": "\"#503f2e\""
+   },
+   {
+    "args": [
+     "\"#ffffff\"",
+     "\"#000000\"",
+     "0.9"
+    ],
+    "gives": "\"#1a1a1a\""
+   },
+   {
+    "args": [
+     "\"#0a0b0c\"",
+     "\"#1a1b1c\"",
+     "0.25"
+    ],
+    "gives": "\"#0e0f10\""
+   },
+   {
+    "args": [
+     "\"#336699\"",
+     "\"#99ccff\"",
+     "0.4"
+    ],
+    "gives": "\"#5c8fc2\""
+   },
+   {
+    "args": [
+     "\"#00d4ff\"",
+     "\"#001018\"",
+     "0.6"
+    ],
+    "gives": "\"#005e74\""
+   },
+   {
+    "args": [
+     "\"#abcdef\"",
+     "\"#fedcba\"",
+     "0.1"
+    ],
+    "gives": "\"#b3ceea\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/pill.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "last_called",
+  "about": "The last name in a dotted name, with every space taken out and empty parts skipped. When it holds no name at all, it is given back as it is.",
+  "takes": [
+   {
+    "name": "callee",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"a.b.c\""
+    ],
+    "gives": "\"c\""
+   },
+   {
+    "args": [
+     "\"run\""
+    ],
+    "gives": "\"run\""
+   },
+   {
+    "args": [
+     "\"self.go\""
+    ],
+    "gives": "\"go\""
+   },
+   {
+    "args": [
+     "\"x . y\""
+    ],
+    "gives": "\"y\""
+   },
+   {
+    "args": [
+     "\"a.\""
+    ],
+    "gives": "\"a\""
    },
    {
     "args": [
      "\"\""
     ],
-    "gives": "[0, 0]"
+    "gives": "\"\""
+   },
+   {
+    "args": [
+     "\"..\""
+    ],
+    "gives": "\"..\""
+   },
+   {
+    "args": [
+     "\"os.path.join\""
+    ],
+    "gives": "\"join\""
+   },
+   {
+    "args": [
+     "\".hidden\""
+    ],
+    "gives": "\"hidden\""
+   },
+   {
+    "args": [
+     "\"a..b\""
+    ],
+    "gives": "\"b\""
+   },
+   {
+    "args": [
+     "\"m.n \""
+    ],
+    "gives": "\"n\""
+   },
+   {
+    "args": [
+     "\" one\""
+    ],
+    "gives": "\"one\""
    }
   ],
-  "link": "https://github.com/TheAlgorithms/Python/blob/master/strings/count_vowels_consonants.py#L1",
-  "licence": "MIT"
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/source_map.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
+ },
+ {
+  "name": "inside_fence",
+  "about": "The lines between two fences, joined with line ends. A fence is a line whose first characters after any spaces are three backticks. When the text does not hold exactly two fences, it gives the whole text without blank space at its start and end.",
+  "takes": [
+   {
+    "name": "text",
+    "type": "Text"
+   }
+  ],
+  "gives": "Text",
+  "cases": [
+   {
+    "args": [
+     "\"plain\""
+    ],
+    "gives": "\"plain\""
+   },
+   {
+    "args": [
+     "\"```\\na\\n```\""
+    ],
+    "gives": "\"a\""
+   },
+   {
+    "args": [
+     "\"say\\n```kosika\\nlet a = 1\\nlet b = 2\\n```\\nbye\""
+    ],
+    "gives": "\"let a = 1\\nlet b = 2\""
+   },
+   {
+    "args": [
+     "\"  padded \\n\""
+    ],
+    "gives": "\"padded\""
+   },
+   {
+    "args": [
+     "\"```\\nopen\""
+    ],
+    "gives": "\"```\\nopen\""
+   },
+   {
+    "args": [
+     "\"\""
+    ],
+    "gives": "\"\""
+   },
+   {
+    "args": [
+     "\"```\\n```\""
+    ],
+    "gives": "\"\""
+   },
+   {
+    "args": [
+     "\"x\\n  ```\\n  y\\n  ```\""
+    ],
+    "gives": "\"  y\""
+   },
+   {
+    "args": [
+     "\"```\\na\\n```\\n```\\nb\\n```\""
+    ],
+    "gives": "\"```\\na\\n```\\n```\\nb\\n```\""
+   },
+   {
+    "args": [
+     "\"one\\ntwo\""
+    ],
+    "gives": "\"one\\ntwo\""
+   },
+   {
+    "args": [
+     "\"```text\\nleft\\n\\nright\\n```\\n\""
+    ],
+    "gives": "\"left\\n\\nright\""
+   }
+  ],
+  "link": "https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/model_steps.py",
+  "licence": "MIT, Kosika's own",
+  "own": true
  }
 ]

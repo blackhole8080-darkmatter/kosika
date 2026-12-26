@@ -7,7 +7,7 @@
 // Kosika's engines. Only the idea and the examples come from the original; the
 // link above each function leads there.
 
-export [euclidean_distance, swap_endianness_16]
+export [euclidean_distance, swap_endianness_16, decimal_to_binary_iterative, singular_word, count_vowels, word_root, count_vowels_and_consonants]
 
 // euclidean_distance: Compute the Euclidean distance between two points in n-dimensional space.
 // After https://github.com/TheAlgorithms/Python/blob/master/machine_learning/dbscan.py#L32 (MIT)
@@ -43,4 +43,143 @@ test "swap endianness 16" {
   expect swap_endianness_16(43981) == 52651
   expect swap_endianness_16(0) == 0
   expect swap_endianness_16(65535) == 65535
+}
+
+// decimal_to_binary_iterative: Convert an Integer Decimal Number to a Binary Number as str.
+// After https://github.com/TheAlgorithms/Python/blob/master/conversions/decimal_to_binary.py#L4 (MIT)
+fn decimal_to_binary_iterative(num: Number) -> Text {
+  if num == 0 { return "0b0" }
+  if num < 0 {
+    var abs_num = -num
+    var result = ""
+    var n = abs_num
+    while n > 0 {
+      result = result + (n % 2).to_text()
+      n = (n / 2).floor()
+    }
+    return "-0b" + result.reverse()
+  }
+  var result = ""
+  var n = num
+  while n > 0 {
+    result = result + (n % 2).to_text()
+    n = (n / 2).floor()
+  }
+  return "0b" + result.reverse()
+}
+
+test "decimal to binary iterative" {
+  expect decimal_to_binary_iterative(0) == "0b0"
+  expect decimal_to_binary_iterative(2) == "0b10"
+  expect decimal_to_binary_iterative(7) == "0b111"
+  expect decimal_to_binary_iterative(35) == "0b100011"
+  expect decimal_to_binary_iterative(-2) == "-0b10"
+}
+
+// singular_word: A word without its plural ending. A word longer than 5 letters that ends in ies gets y in place of ies. Any other word longer than 3 letters that ends in s, ...
+// After https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/skills.py (MIT, Kosika's own)
+fn singular_word(word: Text) -> Text {
+  if word.is_empty() { return "" }
+  let len = word.length()
+  if len > 5 and word.ends_with("ies") {
+    return word.slice(0, len - 3) + "y"
+  }
+  if len > 3 and (word.ends_with("s") and not word.ends_with("ss")) {
+    return word.slice(0, len - 1)
+  }
+  return word
+}
+
+test "singular word" {
+  expect singular_word("readmes") == "readme"
+  expect singular_word("readme") == "readme"
+  expect singular_word("stories") == "story"
+  expect singular_word("glass") == "glass"
+  expect singular_word("ties") == "tie"
+  expect singular_word("bus") == "bus"
+  expect singular_word("tests") == "test"
+  expect singular_word("") == ""
+  expect singular_word("queries") == "query"
+  expect singular_word("gas") == "gas"
+  expect singular_word("classes") == "classe"
+  expect singular_word("flies") == "flie"
+}
+
+// count_vowels: Count the number of vowels in a given string.
+// After https://github.com/TheAlgorithms/Python/blob/master/strings/count_vowels.py#L1 (MIT)
+fn count_vowels(s: Text) -> Number {
+  var count = 0
+  for c in s.chars() {
+    if "aeiouAEIOU".contains(c) { count += 1 }
+  }
+  return count
+}
+
+test "count vowels" {
+  expect count_vowels("hello world") == 3
+  expect count_vowels("HELLO WORLD") == 3
+  expect count_vowels("123 hello world") == 3
+  expect count_vowels("") == 0
+  expect count_vowels("a quick brown fox") == 5
+  expect count_vowels("the quick BROWN fox") == 5
+  expect count_vowels("PYTHON") == 1
+}
+
+// word_root: A word without its common English ending, and at most its first six letters. The endings are tried in this order: ing, ers, er, ed, es, s, e. Only the first ...
+// After https://github.com/blackhole8080-darkmatter/kosika/blob/studio/kosika/memory_door.py (MIT, Kosika's own)
+fn word_root(word: Text) -> Text {
+  if word.is_empty() { return "" }
+  let len = word.length()
+  if len < 3 { return word }
+  for ending in ["ing", "ers", "er", "ed", "es", "s", "e"] {
+    if word.ends_with(ending) {
+      let front = word.slice(0, len - ending.length())
+      if front.length() >= 3 {
+        let root = front.slice(0, front.length().min(6))
+        return root
+      }
+    }
+  }
+  return word.slice(0, word.length().min(6))
+}
+
+test "word root" {
+  expect word_root("parsing") == "pars"
+  expect word_root("parser") == "pars"
+  expect word_root("sing") == "sing"
+  expect word_root("parse") == "pars"
+  expect word_root("dates") == "dat"
+  expect word_root("used") == "used"
+  expect word_root("checkers") == "check"
+  expect word_root("agent") == "agent"
+  expect word_root("remembered") == "rememb"
+  expect word_root("bed") == "bed"
+  expect word_root("") == ""
+  expect word_root("languages") == "langua"
+}
+
+// count_vowels_and_consonants: Count the number of vowels and consonants in a given string. This function ignores non-alphabetic characters.
+// After https://github.com/TheAlgorithms/Python/blob/master/strings/count_vowels_consonants.py#L1 (MIT)
+fn count_vowels_and_consonants(text: Text) -> Number[] {
+  if text.is_empty() { return [0, 0] }
+  let vowels = "aeiouAEIOU"
+  var vowel_count = 0
+  var consonant_count = 0
+  for c in text.chars() {
+    if "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(c) {
+      if vowels.contains(c) {
+        vowel_count += 1
+      } else {
+        consonant_count += 1
+      }
+    }
+  }
+  return [vowel_count, consonant_count]
+}
+
+test "count vowels and consonants" {
+  expect count_vowels_and_consonants("Hello World") == [3, 7]
+  expect count_vowels_and_consonants("AEIOU") == [5, 0]
+  expect count_vowels_and_consonants("bcdf") == [0, 4]
+  expect count_vowels_and_consonants("") == [0, 0]
 }

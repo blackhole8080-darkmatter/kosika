@@ -915,6 +915,26 @@
   "d31f6d82e5fd68d9d73249290b107d3e2cf4b7e203908a7a542cd5034e2f9837",
   "0131e6aa90a3398814140e11a5a7c54e7aa1f9bffe3fecfeeff42ed679f6cff0"
  ],
+ "examples/science/algebra.kos": [
+  "9a101018c0a0d7df4799e2430b8909e8382eeafbe69d0a6c8dd56039b0287863",
+  "5e5c1bf5f202a41524244c23b560794aec3c85699ba221f6cce9b9e8315c28bf"
+ ],
+ "examples/science/closed_basin.kos": [
+  "64124ff904f4ccb9786d34cc7a7c3892348269d9b4db49afa0b603a97f2f5dba",
+  "9208c0204a9f30ebe3f4d57048c7f21f5d2e58a1252bc39db4fff08d4fb93854"
+ ],
+ "examples/science/orbs.kos": [
+  "586f41af08bc1d4f6478bdac66423dbc46fda4c4de51fb12b0632cf0b11b0d46",
+  "9421051f624c49186bb03b31b5ab7646c1daa4cbad3e362dfab5e263c5b54c5e"
+ ],
+ "examples/science/projector.kos": [
+  "5edc4b6b001616b69e72980a0b8718f35766797187d4943bb407e8efe2b386c0",
+  "884fceefa70eed17b5743aad8d7ed7b52def8dcf64dc96bc143434fc231255d9"
+ ],
+ "examples/science/science-agents.kos": [
+  "13e3cc6694d91a4c7860ab4ab2be261385db2d878b748bbd045c4c727c8b8e13",
+  "65e95632f2ad9e92c0b01ba8b80a29afc05986e248536ebca67b5fb8e89ef326"
+ ],
  "examples/software/bind_person.kos": [
   "7a07bcc84c4bad0a2b24eef0201089da951b2d9b6c2fd16334edf15cb3c3736c",
   "9661171f2833f2c5e6a1319cb328fa5a9cd71895bd4e617da2cb35096fff92aa"
@@ -1090,6 +1110,26 @@
  "examples/swarm_review.kos": [
   "a43b03e0bd0d601b098374abbdf0f2fc0e4fef23e42fea81b44850236db93125",
   "8d212a18da125ae916f230f83af30d0cdd523d5cc99e9e57adc07e3b411e1c0e"
+ ],
+ "examples/tejas/basin/closed_basin_hd.kos": [
+  "38bca54fa240625f9778efcc56fbdef7029a71954eadbe4ff1f069d093646baf",
+  "7c12889012deb541c3e132c9cfe725aad31604316c9de419687f678bc692c48e"
+ ],
+ "examples/tejas/morph/tejas_morph.kos": [
+  "45f0bf29a0db5fa3fc4e252211e58c9503c672cadcb6a16ae3a9ff1d98aea51b",
+  "6b09bf845d8d4bc2ace5f8ee4ad780d44deb5befd60a8af11a3264fd664005c3"
+ ],
+ "examples/tejas/roster/figure.kos": [
+  "c0936002e29802e574d638cb52363160e4c207e22b3ad344720f705c8d5e0f8e",
+  "670f4f7834adf3eaf0c50d05c5b585ddd994ccc91fb3dd42308b98aed027312e"
+ ],
+ "examples/tejas/roster/tejas.kos": [
+  "70042e20f1038835c1cb4a0237c4c8a78e895583d5f2c4d58a7f1f2d4bcac68a",
+  "93b7cbc046537a4e524404e8ee27bda1dbf3b1f171805d029e42c1644591600d"
+ ],
+ "examples/tejas/roster/tejas_roster.kos": [
+  "c580baff4acbf718c11d565f41a3fcfc20d6f5d9fb09eab660e24bb863a5123e",
+  "0787360e60266abb35f0d98c0b5a401297ec97ba89a8db0d8c33bd14691fa97b"
  ],
  "examples/test_host.kos": [
   "6f68512f62f5ff982240b8d2eb9f8362c302d86bec06e8198d10c8e5b2221f61",
@@ -1532,8 +1572,8 @@
   "9a4b6b6bf6dfc70c342beb247ebbcda6e85c56703a5f5f570c68a5cfead79a90"
  ],
  "kosika/std/found.kos": [
-  "b6ed30059da10d1677e724b9157ddd3daca2c7d630c4b4f737ce98ea6d7afbf5",
-  "e89825e19ee357fef459814eaa59e0705f0d035c545c1071100777da28564e5d"
+  "c39151e66101ec9cf6948b7ac247c52b4abafbf4b6388c7cc2a97674e15aabc0",
+  "db2c8556105aa26007577e2af288b87947399be8ceadc2558f046d097bd8e6c8"
  ],
  "kosika/std/hologram.kos": [
   "e592ed4941d230c5bf0b638efd28b8be22bd434799872b17dc9338cf23bfa2d3",
