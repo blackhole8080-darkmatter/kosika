@@ -2,6 +2,24 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-26 · A whole app from one brief
+
+Changed: Kosi builds an app from a brief (`kosika/app_reader.py`, `app_nexus.py`, `app_build.py`,
+`app_check.py`, `app_assets/app_builder.kos`; `kosika app-from-brief plan|build|replay`; in Kosi's window
+behind one card, `app.build`). A small model says what the app keeps and which part answers each wish, code
+settles the rest, Nexus writes rules, Kosika writes the app with its tests, and a separate checker uses it in
+a real browser. `std/live.kos` gained `panel`, `bar`, `quiet`, `choose`, `day_field` and `kept`. New:
+`std/days.kos`, `std/app_parts.kos`. See `docs/APPS_FROM_BRIEFS.md`.
+
+Tests run: `tests/test_app_build.py` 34, with five faults planted in a finished app, each seen by the checker.
+Before the last merges: the full suite, 2,949 passed and 4 failed (Rust adapter 2, services replay 1, and one
+that found a stand-in model server without an embedding model), conformance 165 of 165, Go tests. About 45
+random plans through builder and checker. Eight sealed briefs: 7 of 8 apps passed; of 45 asks, 29 were called
+built and 19 rightly so (`benchmarks/app_briefs/README.md`).
+
+Untested: Windows, the Kosi window by hand, a real phone, and the laptop's own speed. A planner takes about
+five minutes on four cloud cores. Games are not built this way.
+
 ## 2026-12-25 · Slimmer shoulders, and a cloak that gives way to a sword
 
 Changed: `software/figure.js`, `sculpt.js`, `wardrobe.js`, `styles.js`, `cloth.js`, `player.html`,

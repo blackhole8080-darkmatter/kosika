@@ -1,0 +1,254 @@
+// The parts most small apps share: figures, sums by group, a plan spread over
+// days, days that were missed, a stopwatch. No model. The apps Kosi builds
+// from a brief use them, and so can yours.
+//
+//   import "std/app_parts.kos"
+//
+//   ap_number("2,5")                   a number somebody typed, or null
+//   ap_shown(2.5)                      a number as a person reads it
+//   ap_when(day, when, count, today)   whether a day is "today", "overdue",
+//                                      "this week", "in the next days", ...
+//   ap_counted(values, how)            "count", "total", "average", "highest"
+//                                      or "lowest"
+//   ap_grouped(names, values, how)     the same for each name, most first
+//   ap_by_time(days, values, how, each, many, today)
+//                                      the same for each of the last days,
+//                                      weeks or months, in order
+//   ap_bars(groups, unit)              groups as bars, for a live app
+//   ap_spread(work, today, many)       each piece of work shared out over the
+//                                      days until it is due
+//   ap_missed(days, today, many)       the last days on which nothing was kept
+//   ap_next_card(cards)                the card to ask next: least known first
+//   ap_clock(seconds)                  "4:05"
+
+import "live.kos"
+import "days.kos"
+
+export [
+  ApGroup, ApWork, ApShare, ApCard,
+  ap_number, ap_shown, ap_when, ap_counted, ap_grouped, ap_by_time, ap_bars,
+  ap_spread, ap_missed, ap_next_card, ap_clock, ap_css,
+]
+
+record ApGroup { name: Text value: Number }
+
+// Work still to do: how much is `left`, and the day it is `due`. `begins` is
+// the first day it may be given, today or later.
+record ApWork { id: Number name: Text left: Number due: Text begins: Text }
+record ApShare { day: Text id: Number name: Text amount: Number }
+
+record ApCard { id: Number known: Number seen: Number }
+
+// Reads "12", "2.5", "2,5" and "1,200". A comma before exactly three last
+// figures parts the thousands; any other is a decimal comma.
+fn ap_number(text: Text) -> Number? {
+  let bare = text.trim().replace(" ", "")
+  let parts = bare.split(",")
+  let plain = if parts.length() == 2 and not bare.contains(".") and parts[1].length() != 3 { parts.join(".") } else { parts.join("") }
+  let number = plain.to_number()
+  if number.exists() { if number.abs() > 1000000000000 { return null } }
+  return number
+}
+
+fn ap_shown(number: Number) -> Text {
+  let round = (number * 100).round() / 100
+  if round == round.floor() { return round.floor().to_text() }
+  let text = round.to_fixed(2)
+  return if text.ends_with("0") { text.slice(0, text.length() - 1) } else { text }
+}
+
+fn ap_monday(day: Text) -> Text { return day_from(day_number(day) - (day_number(day) + 3) % 7) }
+
+// `count` is the number of days in "in the next days", "in the last days" and
+// "more days ago than". A day that is not set is never in any of them.
+fn ap_when(day: Text, when: Text, count: Number, today: Text) -> Bool {
+  if when == "not set" { return not is_day(day) }
+  if when == "always" { return true }
+  if not is_day(day) or not is_day(today) { return false }
+  let away = days_between(today, day)
+  return match when {
+    case "today" { away == 0 }
+    case "overdue" { away < 0 }
+    case "from today" { away >= 0 }
+    case "in the next days" { away >= 0 and away <= count }
+    case "in the last days" { away <= 0 and away > 0 - count }
+    case "more days ago than" { away < 0 - count }
+    case "this week" { ap_monday(day) == ap_monday(today) }
+    case "this month" { day.slice(0, 7) == today.slice(0, 7) }
+    case "this year" { day.slice(0, 4) == today.slice(0, 4) }
+    case _ { false }
+  }
+}
+
+fn ap_counted(values: Number[], how: Text) -> Number {
+  if how == "count" { return values.length() }
+  if values.length() == 0 { return 0 }
+  return match how {
+    case "average" { values.sum() / values.length() }
+    case "highest" { values.max().or(0) }
+    case "lowest" { values.min().or(0) }
+    case _ { values.sum() }
+  }
+}
+
+fn ap_grouped(names: Text[], values: Number[], how: Text) -> ApGroup[] {
+  var left: ApGroup[] = for name in names.unique() {
+    {name: if name == "" { "not said" } else { name }, value: ap_counted(for i in 0 until names.length() where names[i] == name { values[i] }, how)}
+  }
+  // Most first; of two alike, the one that came first.
+  var out: ApGroup[] = []
+  while left.length() > 0 {
+    var best = 0
+    for i in 1 until left.length() { if left[i].value > left[best].value { best = i } }
+    out = out.append(left[best])
+    left = left.slice(0, best).concat(left.slice(best + 1, left.length()))
+  }
+  return out
+}
+
+fn ap_month_back(day: Text, back: Number) -> Text {
+  let months = day.slice(0, 4).to_number().or(0) * 12 + day.slice(5, 7).to_number().or(1) - 1 - back
+  let month = months % 12 + 1
+  return (months / 12).floor().to_text() + "-" + (if month < 10 { "0" } else { "" }) + month.to_text()
+}
+
+// `each` is "day", "week" or "month"; the newest comes last.
+fn ap_by_time(days: Text[], values: Number[], how: Text, each: Text, many: Number, today: Text) -> ApGroup[] {
+  if not is_day(today) { return [] }
+  return for n in 0 until many {
+    let back = many - 1 - n
+    if each == "month" {
+      let month = ap_month_back(today, back)
+      ApGroup(name: day_words(month + "-01").slice(6, 9), value: ap_counted(for i in 0 until days.length() where days[i].take(7) == month { values[i] }, how))
+    } else {
+      let first = if each == "week" { days_from(ap_monday(today), 0 - 7 * back) } else { days_from(today, 0 - back) }
+      let last = if each == "week" { days_from(first, 6) } else { first }
+      ApGroup(name: (if each == "week" { "Week of " } else { "" }) + day_words(first), value: ap_counted(for i in 0 until days.length() where is_day(days[i]) and day_number(days[i]) >= day_number(first) and day_number(days[i]) <= day_number(last) { values[i] }, how))
+    }
+  }
+}
+
+fn ap_bars(groups: ApGroup[], unit: Text) -> View[] {
+  let most = (for group in groups { group.value }).max().or(0)
+  return for group in groups { bar(f"{group.name}: {ap_shown(group.value)}" + (if unit == "" { "" } else { " " + unit }), group.value, most) }
+}
+
+// Every piece of work in whole shares over the days from the one it may begin
+// on until the day before it is due. The shares add up to all that is left.
+// Work due today, or late, is all for the first day.
+fn ap_spread(work: ApWork[], today: Text, many: Number) -> ApShare[] {
+  if not is_day(today) { return [] }
+  let start = day_number(today)
+  var out: ApShare[] = []
+  for n in 0 until many {
+    for piece in work where piece.left > 0 and is_day(piece.due) {
+      let first = if is_day(piece.begins) { day_number(piece.begins).max(start) } else { start }
+      let days = (day_number(piece.due) - first).max(1)
+      let at = start + n - first
+      if at < 0 or at >= days { continue }
+      let whole = piece.left.ceil()
+      let amount = (whole * (at + 1) / days).floor() - (whole * at / days).floor()
+      if amount > 0 { out = out.append({day: day_from(start + n), id: piece.id, name: piece.name, amount: amount}) }
+    }
+  }
+  return out
+}
+
+// Counted from the first day anything was kept, and never today, which is not
+// over yet.
+fn ap_missed(days: Text[], today: Text, many: Number) -> Text[] {
+  let had = for day in days where is_day(day) { day_number(day) }
+  if had.length() == 0 or not is_day(today) { return [] }
+  let first = had.min().or(0).max(day_number(today) - many)
+  return for n in first until day_number(today) where not had.contains(n) { day_from(n) }
+}
+
+fn ap_next_card(cards: ApCard[]) -> Number {
+  if cards.length() == 0 { return 0 }
+  var best = cards[0]
+  for card in cards {
+    if card.known < best.known or (card.known == best.known and card.seen < best.seen) { best = card }
+  }
+  return best.id
+}
+
+fn ap_clock(seconds: Number) -> Text {
+  let whole = seconds.floor().max(0)
+  let rest = whole % 60
+  return (whole / 60).floor().to_text() + ":" + (if rest < 10 { "0" } else { "" }) + rest.to_text()
+}
+
+// What a page of forms and lists needs beside a style of std/style.kos.
+fn ap_css() -> Text {
+  return "main{max-width:820px}.stack{gap:18px}select{border-radius:var(--corner)}.card .card{padding:0;border:0;background:none;box-shadow:none}.card>.stack>.stack+.stack{border-top:1px solid var(--line);padding-top:14px}.tickbox{color:var(--ink)}.card .stack .stack .field{flex:0 1 180px}"
+}
+
+test "numbers as people type them" {
+  expect ap_number("2,5").or(0) == 2.5
+  expect ap_number(" 1,200 ").or(0) == 1200
+  expect ap_number("3.25").or(0) == 3.25
+  expect not ap_number("ten").exists()
+  expect not ap_number("").exists()
+}
+test "numbers as people read them" {
+  expect ap_shown(3) == "3"
+  expect ap_shown(2.5) == "2.5"
+  expect ap_shown(10 / 3) == "3.33"
+  expect ap_shown(0 - 1.5) == "-1.5"
+}
+test "when a day is" {
+  expect ap_when("2026-12-31", "today", 0, "2026-12-31")
+  expect ap_when("2026-12-30", "overdue", 0, "2026-12-31")
+  expect not ap_when("", "overdue", 0, "2026-12-31")
+  expect ap_when("", "not set", 0, "2026-12-31")
+  expect ap_when("2027-01-07", "in the next days", 7, "2026-12-31")
+  expect not ap_when("2027-01-08", "in the next days", 7, "2026-12-31")
+  expect ap_when("2026-12-25", "in the last days", 7, "2026-12-31")
+  expect not ap_when("2026-12-24", "in the last days", 7, "2026-12-31")
+  expect ap_when("2026-12-23", "more days ago than", 7, "2026-12-31")
+  expect ap_when("2026-12-28", "this week", 0, "2026-12-31")
+  expect not ap_when("2026-12-27", "this week", 0, "2026-12-31")
+  expect ap_when("2026-12-01", "this month", 0, "2026-12-31")
+}
+test "figures of a list" {
+  expect ap_counted([4, 1, 4], "count") == 3
+  expect ap_counted([4, 1, 4], "total") == 9
+  expect ap_counted([4, 1, 4], "average") == 3
+  expect ap_counted([4, 1, 4], "highest") == 4
+  expect ap_counted([], "lowest") == 0
+}
+test "groups come most first" {
+  g = ap_grouped(["Art", "Maths", "Art", ""], [1, 5, 2, 4], "total")
+  expect g[0].name == "Maths" and g[1].name == "not said" and g[2].value == 3
+}
+test "a thing without a day is in no month" {
+  expect ap_by_time(["", "2026-12-01"], [5, 2], "total", "month", 1, "2026-12-31")[0].value == 2
+}
+test "the last weeks and months, the newest last" {
+  w = ap_by_time(["2026-12-31", "2026-12-21", "2026-12-28"], [5, 7, 1], "total", "week", 2, "2026-12-31")
+  expect w[0].name == "Week of Mon 21 Dec" and w[0].value == 7 and w[1].value == 6
+  m = ap_by_time(["2026-11-30", "2027-01-02"], [1, 1], "count", "month", 3, "2027-01-02")
+  expect m[0].name == "Nov" and m[0].value == 1 and m[1].value == 0 and m[2].name == "Jan"
+}
+test "work is shared out and nothing is lost" {
+  s = ap_spread([{id: 1, name: "Algebra", left: 100, due: "2027-01-03", begins: ""}], "2026-12-31", 7)
+  expect s.length() == 3
+  expect s[0].amount + s[1].amount + s[2].amount == 100
+  expect s[2].day == "2027-01-02"
+}
+test "late work is all for today, and begun work waits for tomorrow" {
+  late = ap_spread([{id: 1, name: "Algebra", left: 40, due: "2026-12-20", begins: ""}], "2026-12-31", 7)
+  expect late.length() == 1 and late[0].amount == 40 and late[0].day == "2026-12-31"
+  begun = ap_spread([{id: 1, name: "Algebra", left: 40, due: "2027-01-02", begins: "2027-01-01"}], "2026-12-31", 7)
+  expect begun.length() == 1 and begun[0].day == "2027-01-01"
+}
+test "missed days count from the first one kept" {
+  expect ap_missed(["2026-12-28", "2026-12-30"], "2026-12-31", 7) == ["2026-12-29"]
+  expect ap_missed([], "2026-12-31", 7) == []
+}
+test "the least known card comes next" {
+  expect ap_next_card([{id: 4, known: 2, seen: 1}, {id: 7, known: 0, seen: 9}, {id: 8, known: 0, seen: 3}]) == 8
+}
+test "a stopwatch" {
+  expect ap_clock(245) == "4:05"
+}

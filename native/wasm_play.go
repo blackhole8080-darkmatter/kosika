@@ -14,7 +14,8 @@ var playing *liveApp
 
 // enterPlay answers for a page that holds a live app, and says whether this
 // is one. The page hands its files over in `kosikaApp` and then calls
-// `kosikaOpen()` and `kosikaEvent(event)`; both give back JSON.
+// `kosikaOpen()`, `kosikaRestore(app)` and `kosikaEvent(event)`; each gives
+// back JSON.
 func enterPlay() bool {
 	held := js.Global().Get("kosikaApp")
 	if held.Type() != js.TypeString {
@@ -37,6 +38,12 @@ func enterPlay() bool {
 			return shown(nil, "the app has not been opened")
 		}
 		return shown(playing, playing.happen(args[0].String()))
+	}))
+	js.Global().Set("kosikaRestore", js.FuncOf(func(_ js.Value, args []js.Value) any {
+		if playing == nil || len(args) != 1 {
+			return shown(nil, "the app has not been opened")
+		}
+		return shown(playing, playing.restore(args[0].String()))
 	}))
 	js.Global().Call("kosikaReady")
 	return true

@@ -619,10 +619,12 @@ def _answer(text: str, runs: Any = None, emit: Callable[[dict[str, Any]], None] 
     handed = nexus_relay(text, run_kos, emit)
     if handed is not None:
         return handed
-    from . import kosi_jobs, study_site
+    from . import app_build, kosi_jobs, study_site
 
     if study_site.wanted(text):  # before the cut below: a brief brings its notes
         return study_site.answer(text, _LiveSteps(emit), emit)
+    if app_build.wanted(text):
+        return app_build.answer(text, _LiveSteps(emit), emit)
     text = text.strip()[:500]
     steps: list[dict[str, Any]] = _LiveSteps(emit)
     settled = False

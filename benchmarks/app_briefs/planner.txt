@@ -1,0 +1,9 @@
+I'm a student and I want a study planner app. I have exams coming up, each with a date, and for every exam there are topics I have to learn. It should:
+- keep my exams and the topics for each one, with how many minutes I think a topic needs
+- plan for me what to study each day until the exam, so I'm not cramming the night before
+- let me tick off a topic when I'm done, and show which topics are still open
+- have a timer, so I can log how long I really studied
+- show how many minutes I studied each week, and for which exam
+- show my streak of days in a row, and the days I skipped
+- let me set a goal for study minutes per week
+- quiz me with flashcards I write myself

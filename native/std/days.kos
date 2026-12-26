@@ -1,0 +1,138 @@
+// Days: working with dates written as "2026-12-31". No model, no clock.
+//
+//   import "std/days.kos"
+//
+//   day_number("2026-12-31")          a whole number for each day, so days can
+//                                     be compared and taken from each other
+//   day_from(20818)                   the date with that number
+//   is_day("2026-02-30")              whether it is a real date
+//   days_from("2026-12-31", 7)        the date 7 days later; -7 for before
+//   days_between(from, to)            how many days from one to the other
+//   day_words("2026-12-31")           "Thu 31 Dec"
+//   day_away("2026-12-31", today)     "today", "tomorrow", "in 5 days",
+//                                     "3 days ago"
+//   days_in_a_row(days, today)        how long a run of days is that reaches
+//                                     today or yesterday
+//
+// The day it is comes from outside: a live app reads `event.day`, and any
+// other program takes it as input, so the same input always gives the same
+// answer.
+
+export [day_number, day_from, is_day, days_from, days_between, weekday, day_words, day_away, days_in_a_row]
+
+fn day_parts(day: Text) -> Number[] {
+  let parts = day.split("-")
+  if parts.length() != 3 or parts[0].length() != 4 or parts[1].length() != 2 or parts[2].length() != 2 { return [] }
+  for part in parts {
+    for c in part.chars() { if not "0123456789".contains(c) { return [] } }
+  }
+  return for part in parts { part.to_number().or(0) }
+}
+
+fn days_in_month(year: Number, month: Number) -> Number {
+  let leap = (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
+  return if month == 2 { if leap { 29 } else { 28 } } else { if [4, 6, 9, 11].contains(month) { 30 } else { 31 } }
+}
+
+fn is_day(day: Text) -> Bool {
+  let p = day_parts(day)
+  if p.length() == 0 { return false }
+  return p[1] >= 1 and p[1] <= 12 and p[2] >= 1 and p[2] <= days_in_month(p[0], p[1])
+}
+
+// Days since 1 January 1970, counted in years that begin in March, so that a
+// leap day is the last of its year.
+fn day_number(day: Text) -> Number {
+  if not is_day(day) { fail f"{day} is not a date such as 2026-12-31" }
+  let p = day_parts(day)
+  let y = if p[1] <= 2 { p[0] - 1 } else { p[0] }
+  let m = (p[1] + 9) % 12
+  let in_year = ((153 * m + 2) / 5).floor() + p[2] - 1
+  return 365 * y + (y / 4).floor() - (y / 100).floor() + (y / 400).floor() + in_year - 719468
+}
+
+fn day_two(n: Number) -> Text { return if n < 10 { "0" + n.to_text() } else { n.to_text() } }
+
+fn day_from(number: Number) -> Text {
+  let z = number + 719468
+  let era = (z / 146097).floor()
+  let left = z - era * 146097
+  let of_era = ((left - (left / 1460).floor() + (left / 36524).floor() - (left / 146096).floor()) / 365).floor()
+  let in_year = left - (365 * of_era + (of_era / 4).floor() - (of_era / 100).floor())
+  let m = ((5 * in_year + 2) / 153).floor()
+  let day = in_year - ((153 * m + 2) / 5).floor() + 1
+  let month = if m < 10 { m + 3 } else { m - 9 }
+  let year = of_era + era * 400 + (if month <= 2 { 1 } else { 0 })
+  let long = "000" + year.to_text()
+  return long.slice(long.length() - 4, long.length()) + "-" + day_two(month) + "-" + day_two(day)
+}
+
+fn days_from(day: Text, count: Number) -> Text { return day_from(day_number(day) + count) }
+
+fn days_between(from: Text, to: Text) -> Number { return day_number(to) - day_number(from) }
+
+fn weekday(day: Text) -> Text {
+  return ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][(day_number(day) + 3) % 7]
+}
+
+fn day_words(day: Text) -> Text {
+  let p = day_parts(day)
+  let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][p[1] - 1]
+  return f"{weekday(day)} {p[2]} {month}"
+}
+
+fn day_away(day: Text, today: Text) -> Text {
+  let n = days_between(today, day)
+  if n == 0 { return "today" }
+  if n == 1 { return "tomorrow" }
+  if n == 0 - 1 { return "yesterday" }
+  return if n > 0 { f"in {n} days" } else { f"{0 - n} days ago" }
+}
+
+fn days_in_a_row(days: Text[], today: Text) -> Number {
+  let had = (for day in days where is_day(day) { day_number(day) }).unique()
+  var at = day_number(today)
+  if not had.contains(at) { at = at - 1 }
+  var run = 0
+  while had.contains(at) {
+    run += 1
+    at = at - 1
+  }
+  return run
+}
+
+test "days are numbered and come back" {
+  expect day_number("1970-01-01") == 0
+  expect day_number("2026-12-31") == 20818
+  expect day_from(20818) == "2026-12-31"
+  expect day_from(day_number("2024-02-29")) == "2024-02-29"
+  expect day_from(day_number("2000-03-01") - 1) == "2000-02-29"
+  expect day_from(day_number("2100-03-01") - 1) == "2100-02-28"
+}
+test "a day and a month later" {
+  expect days_from("2026-12-31", 1) == "2027-01-01"
+  expect days_from("2027-01-01", 0 - 1) == "2026-12-31"
+  expect days_between("2026-12-25", "2027-01-05") == 11
+}
+test "what is not a date is known" {
+  expect is_day("2028-02-29")
+  expect not is_day("2026-02-29")
+  expect not is_day("2026-13-01")
+  expect not is_day("31-12-2026")
+  expect not is_day("")
+  expect not is_day("2026-1x-01")
+}
+test "days in words" {
+  expect day_words("2026-12-31") == "Thu 31 Dec"
+  expect weekday("2024-02-29") == "Thu"
+  expect day_away("2026-12-31", "2026-12-31") == "today"
+  expect day_away("2027-01-01", "2026-12-31") == "tomorrow"
+  expect day_away("2027-01-05", "2026-12-31") == "in 5 days"
+  expect day_away("2026-12-28", "2026-12-31") == "3 days ago"
+}
+test "a run of days may end yesterday, not earlier" {
+  expect days_in_a_row(["2026-12-31", "2026-12-30", "2026-12-28"], "2026-12-31") == 2
+  expect days_in_a_row(["2026-12-30", "2026-12-29", "2026-12-29"], "2026-12-31") == 2
+  expect days_in_a_row(["2026-12-28"], "2026-12-31") == 0
+  expect days_in_a_row([], "2026-12-31") == 0
+}

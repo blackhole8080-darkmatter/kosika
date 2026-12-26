@@ -1,0 +1,727 @@
+// Writes a whole live app from a plan. No model.
+//
+// A plan says what the app keeps ("things", with their fields) and what it
+// does with them ("parts"). app_reader.kos makes one from a brief, and
+// anybody may write one by hand. From it this program writes one Kosika file
+// a person can read and change: the records, `start`, `on` and `look`, and
+// tests of its own. Every kind of part is written here once; which ones an app
+// has, over which things and under which conditions, comes from the plan.
+//
+//   app_source    the program, or what is wrong with the plan
+
+export [ApField, ApThing, ApTest, ApPart, ApPlan, ApSource, ap_tidy, ap_problems, ap_tests_for, ap_kinds, ap_does, ap_find, ap_field, ap_due_of, ap_source, ap_same_kind]
+
+// `kind`: "text", "number", "happened" (the day it was), "due" (a day to
+// come), "yesno", "choice" (with `options`) or "link" (to another thing).
+record ApField { name: Text kind: Text options: Text[] link: Text }
+
+record ApThing { name: Text many: Text fields: ApField[] }
+
+// One condition on a field, such as due / "in the next days" / "7".
+record ApTest { field: Text is: Text value: Text }
+
+// `does` is one of ap_does(). `how` is "count", "total", "average", "highest"
+// or "lowest"; `field` is what it reads and `by` what it groups on (a field, or
+// "each day", "each week", "each month"). `limit` is "" for none, "ask" for one
+// the person sets in the app, or a number to begin with. `code` is a function
+// Nexus wrote, for "rule". `wish` is the part of the brief it is for.
+// `on`: the day field a part goes by, or "" for the first one.
+record ApPart { does: Text title: Text thing: Text how: Text field: Text by: Text on: Text limit: Text tests: ApTest[] code: Text wish: Number }
+
+record ApPlan { title: Text style: Text things: ApThing[] parts: ApPart[] }
+// `plan` is the plan with its names made tidy, as the app uses them.
+record ApSource { source: Text problems: Text[] plan: ApPlan }
+
+fn ap_kinds() -> Text[] { return ["text", "number", "happened", "due", "yesno", "choice", "link"] }
+fn ap_does() -> Text[] { return ["list", "number", "chart", "missed", "streak", "spread", "timer", "cards", "pick", "rule"] }
+
+// The conditions a field of each kind can be put to.
+fn ap_tests_for(kind: Text) -> Text[] {
+  return match kind {
+    case "number" { ["is", "is not", "at least", "at most", "more than", "less than"] }
+    case "happened" { ["today", "this week", "this month", "this year", "in the last days", "more days ago than"] }
+    case "due" { ["today", "overdue", "from today", "in the next days", "this week", "this month", "not set"] }
+    case "yesno" { ["yes", "no"] }
+    case "choice" { ["is", "is not"] }
+    case "link" { ["is", "is not"] }
+    case _ { ["contains", "is empty", "is not empty"] }
+  }
+}
+
+// ------------------------------------------------------------------- names
+
+// Plain words only: what a person sees, and what no quote or brace can end.
+fn ap_plain(text: Text, most: Number) -> Text {
+  var out = ""
+  for c in text.replace("\n", " ").replace("'", "’").chars() {
+    if "\"{}\\<>`$".contains(c) { continue }
+    out = out + c
+  }
+  return out.words().join(" ").take(most).trim()
+}
+
+fn ap_letters() -> Text { return "abcdefghijklmnopqrstuvwxyz" }
+
+// A name as Kosika writes it: due date -> due_date.
+fn ap_ident(name: Text) -> Text {
+  var out = ""
+  for c in name.lower().chars() {
+    if ap_letters().contains(c) or ("0123456789".contains(c) and out != "") { out = out + c } else { if out != "" and not out.ends_with("_") { out = out + "_" } }
+  }
+  let bare = if out.ends_with("_") { out.slice(0, out.length() - 1) } else { out }
+  let taken = ["fn", "let", "var", "if", "else", "for", "while", "return", "match", "case", "true", "false", "null", "and", "or", "not", "in", "to", "until", "where", "try", "otherwise", "fail", "break", "continue", "repeat", "times", "self", "record", "test", "type", "expect", "import", "export", "borrow", "id", "so_far", "last_day", "known", "seen", "step", "call", "with", "as", "style", "home", "go", "today", "clock", "page", "next", "said", "asking", "find", "app", "event"]
+  return if bare == "" { "" } else { if taken.contains(bare) { "the_" + bare } else { bare } }
+}
+
+// A record's name. The apps' own records and the ones they import are not free.
+fn ap_type(name: Text) -> Text {
+  let out = (for word in ap_ident(name).split("_") where word != "" { word.slice(0, 1).upper() + word.slice(1, word.length()) }).join("")
+  let taken = ["App", "Event", "View", "Drawn", "Style", "StylePaint", "StyleSite", "StyleSection", "StylePoster", "Text", "Number", "Bool", "Null", "Choice", "Summary", "Decision"]
+  return if taken.contains(out) or out.starts_with("Ap") or out.starts_with("Flm") { "My" + out } else { out }
+}
+
+fn ap_big(text: Text) -> Text { return if text == "" { "" } else { text.slice(0, 1).upper() + text.slice(1, text.length()) } }
+fn ap_a(name: Text) -> Text { return (if "aeiou".contains(name.take(1).lower()) { "an " } else { "a " }) + name }
+
+fn ap_tidy(plan: ApPlan) -> ApPlan {
+  let things: ApThing[] = for thing in plan.things {
+    let name = ap_plain(thing.name, 24).lower()
+    let many = ap_plain(thing.many, 28).lower()
+    let fields: ApField[] = for field in thing.fields {
+      let options: Text[] = (for option in field.options { ap_plain(option, 30) }).unique()
+      ApField(name: ap_plain(field.name, 28).lower(), kind: field.kind, options: for option in options where option != "" { option }, link: ap_plain(field.link, 24).lower())
+    }
+    ApThing(name: name, many: if many == "" or many == name { name + (if name.ends_with("s") { " list" } else { "s" }) } else { many }, fields: fields)
+  }
+  let parts: ApPart[] = for part in plan.parts {
+    let tests: ApTest[] = for test in part.tests { {field: ap_plain(test.field, 28).lower(), is: test.is, value: ap_plain(test.value, 40)} }
+    {..part, title: ap_big(ap_plain(part.title, 60)), thing: ap_plain(part.thing, 24).lower(), field: ap_plain(part.field, 28).lower(), by: ap_plain(part.by, 58).lower(), on: ap_plain(part.on, 28).lower(), limit: ap_plain(part.limit, 12).lower(), tests: tests}
+  }
+  return {title: ap_big(ap_plain(plan.title, 40)), style: plan.style, things: things, parts: parts}
+}
+
+// ------------------------------------------------------------ reading a plan
+
+fn ap_find(plan: ApPlan, name: Text) -> ApThing? { return (for thing in plan.things where thing.name == name { thing }).first() }
+fn ap_field(thing: ApThing, name: Text) -> ApField? { return (for field in thing.fields where field.name == name { field }).first() }
+fn ap_same_kind(thing: ApThing, kinds: Text[]) -> ApField[] { return for field in thing.fields where kinds.contains(field.kind) { field } }
+
+// The field that names one of them: its first text that is not a remark, else
+// the first that is not a tick. A remark may stay empty; a name may not.
+fn ap_name_of(thing: ApThing) -> ApField {
+  let remarks = ["note", "notes", "thoughts", "thought", "comment", "comments", "remark", "remarks", "reflection", "reflections", "description", "details", "quote", "quotes", "reason", "observation", "observations"]
+  let texts = for field in ap_same_kind(thing, ["text"]) where (for word in field.name.words() where remarks.contains(word) { word }).length() == 0 { field }
+  // A tick changes, so it is a name only when there is nothing else.
+  let steady = for field in thing.fields where field.kind != "yesno" { field }
+  return if texts.length() > 0 { texts[0] } else { if steady.length() > 0 { steady[0] } else { thing.fields[0] } }
+}
+
+// Where a thing's due day is: its own field, or that of a thing it links to,
+// written "exam.date". "" when it has none.
+fn ap_due_of(plan: ApPlan, thing: ApThing) -> Text {
+  let own = ap_same_kind(thing, ["due"])
+  if own.length() > 0 { return own[0].name }
+  for link in ap_same_kind(thing, ["link"]) {
+    let other = ap_find(plan, link.link)
+    if other.exists() {
+      let there = ap_same_kind(other.value(), ["due"])
+      if there.length() > 0 { return link.name + "." + there[0].name }
+    }
+  }
+  return ""
+}
+
+// What a chart compares by: a field of the thing itself, or "topic.exam", the
+// exam of the topic it links to.
+fn ap_by_of(plan: ApPlan, thing: ApThing, by: Text) -> ApField? {
+  let at = by.split(".")
+  if at.length() < 2 { return ap_field(thing, by) }
+  let link = ap_field(thing, at[0])
+  if not link.exists() or link.value().kind != "link" { return ap_field(thing, "") }
+  let other = ap_find(plan, link.value().link)
+  return if other.exists() { ap_field(other.value(), at[1]) } else { ap_field(thing, "") }
+}
+
+fn ap_test_problem(thing: ApThing, test: ApTest) -> Text {
+  let found = ap_field(thing, test.field)
+  if not found.exists() { return f"{thing.name} has no field {test.field}" }
+  let field = found.value()
+  if not ap_tests_for(field.kind).contains(test.is) { return f"{field.name} is {ap_kind_words(field.kind)}, which cannot be asked \"{test.is}\"" }
+  if ["in the last days", "in the next days", "more days ago than"].contains(test.is) and not test.value.to_number().exists() { return f"\"{test.is}\" needs a number of days" }
+  if field.kind == "number" and not test.value.to_number().exists() {
+    let other = ap_field(thing, test.value.lower())
+    if not other.exists() { return f"{test.value} is neither a number nor a field of {thing.name}" }
+    if other.value().kind != "number" { return f"{test.value} is not a number field" }
+  }
+  if field.kind == "choice" and not field.options.contains(test.value) { return f"{test.value} is not one of the choices of {field.name}: " + field.options.join(", ") }
+  return ""
+}
+
+fn ap_kind_words(kind: Text) -> Text {
+  return match kind {
+    case "text" { "text" } case "number" { "a number" } case "happened" { "a day" } case "due" { "a day" } case "yesno" { "yes or no" } case "choice" { "a choice" } case _ { "a link" }
+  }
+}
+
+fn ap_part_problem(plan: ApPlan, part: ApPart) -> Text {
+  if not ap_does().contains(part.does) { return f"there is no part called {part.does}" }
+  if part.title == "" { return "it has no title" }
+  let found = ap_find(plan, part.thing)
+  if not found.exists() { return f"the app keeps nothing called {part.thing}" }
+  let thing = found.value()
+  for test in part.tests {
+    let wrong = ap_test_problem(thing, test)
+    if wrong != "" { return wrong }
+  }
+  let field = ap_field(thing, part.field)
+  let kind = if field.exists() { field.value().kind } else { "" }
+  if part.field != "" and kind == "" { return f"{thing.name} has no field {part.field}" }
+  let days = ap_same_kind(thing, ["happened"]).length()
+  if part.on != "" and not (for field in ap_same_kind(thing, ["happened", "due"]) { field.name }).contains(part.on) { return f"{thing.name} has no day called {part.on}" }
+  if part.does == "number" or part.does == "chart" {
+    if not ["count", "total", "average", "highest", "lowest"].contains(part.how) { return "it must be a count, total, average, highest or lowest" }
+    if part.how != "count" and kind != "number" { return f"a {part.how} needs a number field of {thing.name}" }
+    if part.limit != "" and part.limit != "ask" and not part.limit.to_number().exists() { return "its limit is not a number" }
+  }
+  if part.does == "chart" {
+    if ["each day", "each week", "each month"].contains(part.by) { return if days + ap_same_kind(thing, ["due"]).length() == 0 { f"{thing.name} has no day to go by" } else { "" } }
+    let by = ap_by_of(plan, thing, part.by)
+    if not by.exists() { return f"{thing.name} has no field {part.by} to compare by" }
+    if not ["choice", "link", "text", "yesno"].contains(by.value().kind) { return f"{part.by} is not something to compare by" }
+  }
+  if (part.does == "missed" or part.does == "streak") and days == 0 { return f"{thing.name} has no field for the day it happened" }
+  if part.does == "timer" and kind != "number" { return f"a timer needs a number field of {thing.name} for the minutes" }
+  if part.does == "spread" {
+    if kind != "number" { return f"a daily plan needs a number field of {thing.name}: how much work it is" }
+    if ap_due_of(plan, thing) == "" { return f"a daily plan needs the day a {thing.name} is due" }
+  }
+  if part.does == "cards" {
+    let back = ap_field(thing, part.by)
+    if kind != "text" or not back.exists() { return "cards need a text for the front and one for the back" }
+    if back.value().kind != "text" or part.by == part.field { return "cards need a text for the front and another for the back" }
+  }
+  if part.does == "rule" {
+    if part.code == "" { return "nobody has written its rule" }
+    if not ["number", "text"].contains(part.how) { return "its rule must give a number or text" }
+    for name in part.by.split(",") { if not ap_field(thing, name.trim()).exists() { return f"{thing.name} has no field {name.trim()}" } }
+  }
+  return ""
+}
+
+// Everything that would stop the app from being written. Problems of a part
+// begin with "part N: ".
+fn ap_problems(plan: ApPlan) -> Text[] {
+  var out: Text[] = []
+  if plan.title == "" { out = out.append("the app has no name") }
+  if plan.things.length() == 0 { out = out.append("the app keeps nothing") }
+  if plan.parts.length() > 16 { out = out.append("the app does more than sixteen things") }
+  if plan.things.length() > 6 { out = out.append("the app keeps more than six kinds of thing") }
+  var idents: Text[] = []
+  for thing in plan.things {
+    let ident = ap_ident(thing.name)
+    if ident == "" { out = out.append("a thing has no name") }
+    if idents.contains(ident) { out = out.append(f"two things are called {thing.name}") }
+    idents = idents.append(ident)
+    if thing.fields.length() == 0 { out = out.append(f"{thing.name} has no fields") }
+    if thing.fields.length() > 10 { out = out.append(f"{thing.name} has more than ten fields") }
+    var names: Text[] = []
+    for field in thing.fields {
+      let name = ap_ident(field.name)
+      if name == "" { out = out.append(f"a field of {thing.name} has no name") }
+      if names.contains(name) { out = out.append(f"two fields of {thing.name} are called {field.name}") }
+      names = names.append(name)
+      if not ap_kinds().contains(field.kind) { out = out.append(f"{field.name} of {thing.name} is of no known kind") }
+      if field.kind == "choice" and field.options.length() < 2 { out = out.append(f"{field.name} of {thing.name} needs at least two choices") }
+      if field.kind == "link" {
+        if field.link == thing.name { out = out.append(f"{field.name} links {thing.name} to itself") }
+        let other = ap_find(plan, field.link)
+        if not other.exists() { out = out.append(f"{field.name} of {thing.name} links to {field.link}, which the app does not keep") } else {
+          if ap_name_of(other.value()).kind != "text" { out = out.append(f"{field.link} has no name to be chosen by") }
+        }
+      }
+    }
+  }
+  if out.length() > 0 { return out }
+  for i in 0 until plan.parts.length() {
+    let title = plan.parts[i].title.lower()
+    if title == "at a glance" or title == "start here" or (for j in 0 until i where plan.parts[j].title.lower() == title { 1 }).length() > 0 { out = out.append(f"part {i + 1}: another part of the page is called {plan.parts[i].title}") }
+    let wrong = ap_part_problem(plan, plan.parts[i])
+    if wrong != "" { out = out.append(f"part {i + 1}: {wrong}") }
+  }
+  return out
+}
+
+// ------------------------------------------------------------- writing code
+
+// Code in templates is written with ' for " and with <names> to fill in.
+fn ap_fill(template: Text, names: Text[], values: Text[]) -> Text {
+  var out = template.replace("'", "\"")
+  for i in 0 until names.length() { out = out.replace("<" + names[i] + ">", values[i]) }
+  return out
+}
+
+fn ap_said(text: Text) -> Text { return "\"" + text + "\"" }
+
+// A thing's own names filled in: <T> Topic, <t> topic, <ts> topics, <one>,
+// <many>, <a>.
+fn ap_for(thing: ApThing, template: Text) -> Text {
+  let t = ap_ident(thing.name)
+  return ap_fill(template, ["T", "t", "ts", "one", "many", "a", "One", "Many"], [ap_type(thing.name), t, ap_ident(thing.many) + (if ap_ident(thing.many) == t { "_all" } else { "" }), thing.name, thing.many, ap_a(thing.name), ap_big(thing.name), ap_big(thing.many)])
+}
+
+fn ap_type_of(field: ApField) -> Text { return match field.kind { case "number" { "Number" } case "link" { "Number" } case "yesno" { "Bool" } case _ { "Text" } } }
+
+// Whether a part needs to remember more about each of a thing.
+fn ap_uses(plan: ApPlan, thing: ApThing, does: Text) -> Bool { return (for part in plan.parts where part.thing == thing.name and part.does == does { 1 }).length() > 0 }
+
+fn ap_thing_fields(plan: ApPlan, thing: ApThing) -> Text {
+  var lines: Text[] = ["  id: Number"]
+  for field in thing.fields { lines = lines.append("  " + ap_ident(field.name) + ": " + ap_type_of(field)) }
+  if ap_uses(plan, thing, "spread") { lines = lines.concat(["  so_far: Number", "  last_day: Text"]) }
+  if ap_uses(plan, thing, "cards") { lines = lines.concat(["  known: Number", "  seen: Number"]) }
+  return lines.join("\n")
+}
+
+fn ap_blank(field: ApField) -> Text {
+  return match field.kind { case "happened" { "today" } case "choice" { ap_said(field.options[0]) } case _ { "\"\"" } }
+}
+
+fn ap_typed(thing: ApThing) -> ApField[] { return for field in thing.fields where field.kind != "yesno" { field } }
+
+fn ap_records(plan: ApPlan, thing: ApThing) -> Text {
+  let typed = for field in ap_typed(thing) { "  " + ap_ident(field.name) + ": Text" }
+  return ap_for(thing, "record <T> {\n") + ap_thing_fields(plan, thing) + ap_for(thing, "\n}\n\n// What is being typed about <a>. `id` is 0 while it is a new one.\nrecord <T>Form {\n  id: Number\n") + typed.join("\n") + "\n}\n"
+}
+
+// A field's own names filled in: <f> due_date, <name> due date, <link> what it
+// links to.
+fn ap_at(field: ApField, template: Text) -> Text {
+  return ap_fill(template, ["f", "name", "Name", "link", "links", "first"], [ap_ident(field.name), field.name, ap_big(field.name), ap_ident(field.link), field.link, if field.options.length() > 0 { field.options[0] } else { "" }])
+}
+
+// Every field of a list through one template, joined.
+fn ap_each(fields: ApField[], template: Text, between: Text) -> Text { return (for field in fields { ap_at(field, template) }).join(between) }
+
+// The words that name one of a thing in a list or a choice.
+fn ap_called(thing: ApThing) -> Text {
+  let field = ap_name_of(thing)
+  return ap_at(field, match field.kind {
+    case "number" { "ap_shown(one.<f>) + ' <name>'" }
+    case "yesno" { "if one.<f> { '<name>' } else { 'not <name>' }" }
+    case "link" { "<link>_called(app, one.<f>)" }
+    case "happened" { "if one.<f> == '' { 'no day' } else { day_words(one.<f>) }" }
+    case "due" { "if one.<f> == '' { 'no day' } else { day_words(one.<f>) }" }
+    case _ { "one.<f>" }
+  })
+}
+
+// What else a list says about one: "Maths · 90 minutes · due in 5 days".
+fn ap_detail(field: ApField) -> Text {
+  return ap_at(field, match field.kind {
+    case "text" { "if one.<f> == '' { '' } else { '<name>: ' + one.<f> }" }
+    case "number" { if field.name.ends_with("s") { "ap_shown(one.<f>) + ' <name>'" } else { "'<name> ' + ap_shown(one.<f>)" } }
+    case "link" { "<link>_called(app, one.<f>)" }
+    case "due" { "if one.<f> == '' { '' } else { '<name> ' + day_words(one.<f>) + ', ' + day_away(one.<f>, app.today) }" }
+    case "happened" { "if one.<f> == '' { '' } else { day_words(one.<f>) }" }
+    case _ { "one.<f>" }
+  })
+}
+
+// Ticked ones that are finished with: they go last, and no plan holds them.
+fn ap_done_of(thing: ApThing) -> Text {
+  for field in ap_same_kind(thing, ["yesno"]) {
+    for word in ["done", "finished", "complete", "completed", "paid", "bought", "read", "watered", "returned", "submitted", "resolved"] { if field.name.words().contains(word) { return ap_ident(field.name) } }
+  }
+  return ""
+}
+
+fn ap_linked(plan: ApPlan, thing: ApThing) -> Bool {
+  for other in plan.things { for field in ap_same_kind(other, ["link"]) { if field.link == thing.name { return true } } }
+  return false
+}
+
+// ----------------------------------------------------- what is done to a thing
+
+// A second day that says when something ended is not today until it has.
+fn ap_ends(thing: ApThing, field: ApField) -> Bool {
+  if field.kind != "happened" or ap_same_kind(thing, ["happened"])[0].name == field.name { return false }
+  return (for word in ["end", "ended", "finish", "finished", "complete", "completed", "completion", "stopped", "stop", "returned", "return", "closed", "done"] where field.name.split(" ").contains(word) { word }).length() > 0
+}
+
+fn ap_form_values(thing: ApThing, template: ApForm) -> Text {
+  return (for field in ap_typed(thing) {
+    let how = match field.kind { case "number" { template.number } case "happened" { if template.happened == "today" and ap_ends(thing, field) { "''" } else { template.happened } } case "choice" { template.choice } case "link" { template.link } case _ { template.text } }
+    ap_at(field, "<f>: " + how)
+  }).join(", ")
+}
+record ApForm { text: Text number: Text happened: Text choice: Text link: Text }
+
+fn ap_problem_lines(plan: ApPlan, thing: ApThing) -> Text {
+  let name = ap_name_of(thing)
+  var lines: Text[] = []
+  let first = for field in ap_typed(thing) where field.name == name.name { field }
+  for field in first.concat(for field in ap_typed(thing) where field.name != name.name { field }) {
+    lines = lines.append(ap_at(field, match field.kind {
+      case "text" { if field.name == name.name { "  if form.<f>.trim() == '' { return 'Please fill in the <name>.' }" } else { "" } }
+      case "number" { "  if not ap_number(form.<f>).exists() { return 'Please give the <name> as a number.' }" }
+      case "link" { "  if <link>_named(app, form.<f>) == 0 { return 'Please choose the <name>.' }" }
+      case "choice" { "" }
+      case _ { "  if form.<f> != '' and not is_day(form.<f>) { return 'Please give the <name> as a date.' }" }
+    }))
+  }
+  if ap_linked(plan, thing) and name.kind == "text" {
+    lines = lines.append(ap_for(thing, ap_at(name, "  for one in app.<ts> { if one.id != form.id and one.<f>.lower() == form.<f>.trim().lower() { return 'There is already <a> called ' + one.<f> + '.' } }")))
+  }
+  return (for line in lines where line != "" { line + "\n" }).join("")
+}
+
+fn ap_made_values(plan: ApPlan, thing: ApThing) -> Text {
+  var out = (for field in thing.fields {
+    ap_at(field, match field.kind {
+      case "text" { "    <f>: form.<f>.trim()" }
+      case "number" { "    <f>: ap_number(form.<f>).or(0)" }
+      case "link" { "    <f>: <link>_named(app, form.<f>)" }
+      case "yesno" { "    <f>: if old.exists() { old.value().<f> } else { false }" }
+      case _ { "    <f>: form.<f>" }
+    })
+  })
+  if ap_uses(plan, thing, "spread") { out = out.concat(["    so_far: if old.exists() { old.value().so_far } else { 0 }", "    last_day: if old.exists() { old.value().last_day } else { \"\" }"]) }
+  if ap_uses(plan, thing, "cards") { out = out.concat(["    known: if old.exists() { old.value().known } else { 0 }", "    seen: if old.exists() { old.value().seen } else { 0 }"]) }
+  return out.join(",\n")
+}
+
+fn ap_users_check(plan: ApPlan, thing: ApThing) -> Text {
+  var out = ""
+  for other in plan.things {
+    for field in ap_same_kind(other, ["link"]) {
+      if field.link == thing.name {
+        out = out + ap_for(other, ap_at(field, "    if (for one in app.<ts> where one.<f> == id { one }).length() > 0 { return {..app, asking: '', said: 'Some of your <many> still use this " + thing.name + ". Change or remove those first.'} }\n"))
+      }
+    }
+  }
+  return out
+}
+
+fn ap_set_cases(thing: ApThing) -> Text {
+  var out = ""
+  for field in ap_same_kind(thing, ["yesno", "choice"]) {
+    let now = if field.kind == "yesno" { "text == 'yes'" } else { "text" }
+    out = out + ap_for(thing, ap_at(field, "    if part[3] == '<f>' { return {..app, said: '', <ts>: for one in app.<ts> { if one.id == id { {..one, <f>: " + now + "} } else { one } }} }\n"))
+  }
+  return if out == "" { "" } else { ap_fill("  if what == 'set' {\n", [], []) + out + "  }\n" }
+}
+
+fn ap_sorted(thing: ApThing) -> Text {
+  let due = ap_same_kind(thing, ["due"])
+  let was = ap_same_kind(thing, ["happened"])
+  let done = ap_done_of(thing)
+  let by = if due.length() > 0 { ap_at(due[0], "  let dated: <T>[] = for one in all where one.<f> != '' { one }\n  let undated: <T>[] = for one in all where one.<f> == '' { one }\n  let sorted = dated.sort_by(field: '<f>').concat(undated)\n") } else { if was.length() > 0 { ap_at(was[0], "  let sorted = all.reverse().sort_by(field: '<f>').reverse()\n") } else { "  let sorted = all\n" } }
+  let last = if done == "" { "  return sorted\n" } else { "  let open: <T>[] = for one in sorted where not one." + done + " { one }\n  return open.concat(for one in sorted where one." + done + " { one })\n" }
+  return ap_for(thing, "fn <ts>_sorted(all: <T>[]) -> <T>[] {\n" + by + last + "}\n\n")
+}
+
+fn ap_controls(thing: ApThing) -> Text {
+  return (for field in thing.fields where field.kind == "yesno" or field.kind == "choice" {
+    ap_for(thing, ap_at(field, if field.kind == "yesno" { "tickbox('<Name>', '<t>.set.' + one.id.to_text() + '.<f>', one.<f>)" } else { "choose('<Name>', '<t>.set.' + one.id.to_text() + '.<f>', " + ap_list(field.options) + ", one.<f>)" }))
+  }).join(", ")
+}
+
+fn ap_list(texts: Text[]) -> Text { return "[" + (for text in texts { ap_said(text) }).join(", ") + "]" }
+
+fn ap_inputs(thing: ApThing) -> Text {
+  return (for field in ap_typed(thing) {
+    ap_for(thing, ap_at(field, match field.kind {
+      case "happened" { "day_field('<Name>', '<t>.typed.<f>', form.<f>)" }
+      case "due" { "day_field('<Name>', '<t>.typed.<f>', form.<f>)" }
+      case "choice" { "choose('<Name>', '<t>.typed.<f>', " + ap_list(field.options) + ", form.<f>)" }
+      case "link" { "choose('<Name>', '<t>.typed.<f>', <link>_names(app), form.<f>)" }
+      case _ { "field('<Name>', '<t>.typed.<f>', form.<f>)" }
+    }))
+  }).join(",\n      ")
+}
+
+fn ap_thing_code(plan: ApPlan, thing: ApThing) -> Text {
+  let details = (for field in thing.fields where field.name != ap_name_of(thing).name and field.kind != "yesno" and field.kind != "choice" { ap_detail(field) }).concat(for i in 0 until plan.parts.length() where plan.parts[i].does == "rule" and plan.parts[i].thing == thing.name { ap_rule_detail(thing, plan.parts[i], i) })
+  let controls = ap_controls(thing)
+  let blank = ap_form_values(thing, ApForm(text: "''", number: "''", happened: "today", choice: "'<first>'", link: "''"))
+  let filled = ap_form_values(thing, ApForm(text: "one.<f>", number: "one.<f>.to_text()", happened: "one.<f>", choice: "one.<f>", link: "<link>_called(app, one.<f>)"))
+  let typed = ap_each(ap_typed(thing), "      case '<f>' { {..form, <f>: text} }", "\n")
+  let names = if ap_linked(plan, thing) { ap_at(ap_name_of(thing), "fn <t>_names(app: App) -> Text[] { return for one in app.<ts> { one.<f> } }\n\nfn <t>_named(app: App, name: Text) -> Number {\n  for one in app.<ts> { if one.<f> == name { return one.id } }\n  return 0\n}\n\n") } else { "" }
+  return ap_for(thing, "// ---- <many>\n\nfn new_<t>(today: Text) -> <T>Form { return {id: 0, " + blank + "} }\n\n"
+    + "fn <t>_name(app: App, one: <T>) -> Text { return " + ap_called(thing) + " }\n\n"
+    + "fn <t>_called(app: App, id: Number) -> Text {\n  for one in app.<ts> { if one.id == id { return <t>_name(app, one) } }\n  return ''\n}\n\n" + names
+    + "fn <t>_details(app: App, one: <T>) -> Text {\n" + (if details.length() == 0 { "  return ''\n" } else { "  let parts: Text[] = [\n    " + details.join(",\n    ") + "\n  ]\n  return (for part in parts where part != '' { part }).join(' · ')\n" }) + "}\n\n"
+    + "// What is wrong with what was typed, or ''.\nfn <t>_problem(app: App, form: <T>Form) -> Text {\n") + ap_problem_lines(plan, thing) + ap_for(thing, "  return ''\n}\n\n"
+    + "fn keep_<t>(app: App) -> App {\n  let form = app.<t>_form\n  let wrong = <t>_problem(app, form)\n  if wrong != '' { return {..app, said: wrong} }\n"
+    + "  let old = (for one in app.<ts> where one.id == form.id { one }).first()\n  let made: <T> = {\n    id: if form.id == 0 { app.next } else { form.id },\n" + ap_made_values(plan, thing) + "\n  }\n"
+    + "  let all: <T>[] = if form.id == 0 { app.<ts>.append(made) } else { for one in app.<ts> { if one.id == form.id { made } else { one } } }\n"
+    + "  return {..app, <ts>: all, <t>_form: new_<t>(app.today), next: app.next + 1, said: if form.id == 0 { 'Added.' } else { 'Changed.' }}\n}\n\n"
+    + "fn on_<t>(app: App, part: Text[], text: Text) -> App {\n  let what = part[1]\n  if what == 'keep' { return keep_<t>(app) }\n  if what == 'stop' { return {..app, <t>_form: new_<t>(app.today), said: ''} }\n"
+    + "  if what == 'typed' {\n    let form = app.<t>_form\n    let now: <T>Form = match part[2] {\n") + typed + ap_for(thing, "\n      case _ { form }\n    }\n    return {..app, <t>_form: now}\n  }\n"
+    + "  let id = part[2].to_number().or(0)\n  if what == 'change' {\n    for one in app.<ts> { if one.id == id { return {..app, page: '<ts>', said: '', <t>_form: {id: id, " + filled + "}} } }\n  }\n"
+    + "  if what == 'ask' { return {..app, asking: '<t>.' + id.to_text(), said: ''} }\n  if what == 'leave' { return {..app, asking: ''} }\n"
+    + "  if what == 'remove' and app.asking == '<t>.' + id.to_text() {\n") + ap_users_check(plan, thing) + ap_for(thing, "    let left: <T>[] = for one in app.<ts> where one.id != id { one }\n    return {..app, <ts>: left, asking: '', said: 'Removed.', <t>_form: if app.<t>_form.id == id { new_<t>(app.today) } else { app.<t>_form }}\n  }\n") + ap_set_cases(thing) + "  return app\n}\n\n"
+    + ap_sorted(thing)
+    + ap_for(thing, "fn <t>_line(app: App, one: <T>, full: Bool) -> View {\n  let id = one.id.to_text()\n  let details = <t>_details(app, one)\n  let said = <t>_name(app, one) + (if details == '' { '' } else { ' · ' + details })\n"
+    + "  let controls: View[] = [" + controls + "]\n  if not full { return stack(" + (if controls == "" { "[words(said)]" } else { "[words(said), row(controls)]" }) + ") }\n"
+    + "  if app.asking == '<t>.' + id {\n    return stack([words('Remove ' + <t>_name(app, one) + '?'), row([button('Yes, remove it', '<t>.remove.' + id), quiet(button('Keep it', '<t>.leave.' + id))])])\n  }\n"
+    + "  return stack([words(said), row(controls.concat([quiet(button('Change', '<t>.change.' + id)), quiet(button('Remove', '<t>.ask.' + id))]))])\n}\n\n"
+    + "fn <t>_form_view(app: App) -> View {\n  let form = app.<t>_form\n  let buttons: View[] = if form.id == 0 { [button('Add <a>', '<t>.keep')] } else { [button('Save the change', '<t>.keep'), quiet(button('Leave it as it was', '<t>.stop'))] }\n"
+    + "  return panel(if form.id == 0 { 'Add <a>' } else { 'Change this <one>' }, [\n    row([\n      " + ap_inputs(thing) + "\n    ]),\n    row(buttons)\n  ])\n}\n\n"
+    + "fn <ts>_page(app: App) -> View[] {\n  let look_for = app.find.trim().lower()\n  let lines: View[] = for one in <ts>_sorted(app.<ts>) where look_for == '' or (<t>_name(app, one) + ' ' + <t>_details(app, one)).lower().contains(look_for) { <t>_line(app, one, true) }\n"
+    + "  let find: View[] = if app.<ts>.length() > 5 { [field('Find', 'find', app.find)] } else { [] }\n  let none: View[] = if lines.length() == 0 { [words(if app.<ts>.length() == 0 { 'Nothing here yet.' } else { 'Nothing like that.' })] } else { [] }\n"
+    + "  return [<t>_form_view(app), panel('Your <many>', find.concat(none).concat(lines))]\n}\n\n")
+}
+
+fn ap_rule_detail(thing: ApThing, part: ApPart, i: Number) -> Text {
+  let given = (for name in part.by.split(",") { "one." + ap_ident(name.trim()) }).join(", ")
+  return ap_fill("'<title>: ' + <call>", ["title", "call"], [part.title.lower(), (if part.how == "number" { f"ap_shown(rule_{i + 1}({given}))" } else { f"rule_{i + 1}({given})" })])
+}
+
+// ---------------------------------------------------------------- the parts
+//
+// What a part's own buttons say begins with its number, which no thing's name
+// can: "10.open" is part 10's, whatever the app keeps.
+
+// The words of a condition as code: whether `one` fits.
+fn ap_test_code(thing: ApThing, test: ApTest) -> Text {
+  let field = ap_field(thing, test.field).value()
+  let f = ap_ident(field.name)
+  if field.kind == "number" {
+    let than = if test.value.to_number().exists() { test.value } else { "one." + ap_ident(test.value) }
+    let sign = match test.is { case "is" { "==" } case "is not" { "!=" } case "at least" { ">=" } case "at most" { "<=" } case "more than" { ">" } case _ { "<" } }
+    return f"one.{f} {sign} {than}"
+  }
+  if field.kind == "yesno" { return if test.is == "yes" { "one." + f } else { "not one." + f } }
+  if field.kind == "happened" or field.kind == "due" { return ap_fill("ap_when(one.<f>, '<is>', <n>, app.today)", ["f", "is", "n"], [f, test.is, test.value.to_number().or(0).to_text()]) }
+  if field.kind == "link" { return ap_at(field, "<link>_called(app, one.<f>) " + (if test.is == "is" { "==" } else { "!=" }) + " ") + ap_said(test.value) }
+  return match test.is {
+    case "is" { "one." + f + " == " + ap_said(test.value) }
+    case "is not" { "one." + f + " != " + ap_said(test.value) }
+    case "is empty" { "one." + f + ".trim() == \"\"" }
+    case "is not empty" { "one." + f + ".trim() != \"\"" }
+    case _ { "one." + f + ".lower().contains(" + ap_said(test.value.lower()) + ")" }
+  }
+}
+
+fn ap_fits(thing: ApThing, part: ApPart, n: Number) -> Text {
+  var tests = for test in part.tests { ap_test_code(thing, test) }
+  if part.does == "spread" and ap_done_of(thing) != "" and not (for test in part.tests { ap_ident(test.field) }).contains(ap_done_of(thing)) { tests = tests.append("not one." + ap_done_of(thing)) }
+  let all = if tests.length() == 0 { "true" } else { tests.join(" and ") }
+  return ap_for(thing, ap_fill("fn fits_<n>(app: App, one: <T>) -> Bool { return <all> }\n\n", ["n", "all"], [n.to_text(), "[all]"])).replace("[all]", all)
+}
+
+fn ap_value(thing: ApThing, part: ApPart) -> Text { return if part.how == "count" { "1" } else { "one." + ap_ident(part.field) } }
+fn ap_unit(thing: ApThing, part: ApPart) -> Text { return if part.how != "count" and part.field.ends_with("s") { part.field } else { "" } }
+
+// One part as a function that draws it, and what it needs beside it.
+fn ap_part_code(plan: ApPlan, part: ApPart, i: Number) -> Text {
+  let thing = ap_find(plan, part.thing).value()
+  let n = i + 1
+  let was = ap_same_kind(thing, ["happened"])
+  let due = ap_same_kind(thing, ["due"])
+  let day = if part.on != "" { "one." + ap_ident(part.on) } else { if was.length() > 0 { "one." + ap_ident(was[0].name) } else { if due.length() > 0 { "one." + ap_ident(due[0].name) } else { "" } } }
+  let fits = if part.does == "rule" { "" } else { ap_fits(thing, part, n) }
+  let mine = "for one in app.<ts> where fits_<n>(app, one) { "
+  let body = match part.does {
+    case "list" { "fn part_<n>(app: App) -> View {\n  let lines: View[] = for one in <ts>_sorted(app.<ts>) where fits_<n>(app, one) { <t>_line(app, one, false) }\n  return panel('<title>', if lines.length() == 0 { [words('Nothing here now.')] } else { lines })\n}\n" }
+    case "number" { ap_number_code(part) }
+    case "chart" {
+      if part.by.starts_with("each ") {
+        "fn groups_<n>(app: App) -> ApGroup[] {\n  return ap_by_time(" + mine + "<day> }, " + mine + "<value> }, '<how>', '<each>', <many_back>, app.today)\n}\n\nfn part_<n>(app: App) -> View { return panel('<title>', ap_bars(groups_<n>(app), '<unit>')) }\n"
+      } else {
+        "fn groups_<n>(app: App) -> ApGroup[] {\n  return ap_grouped(" + mine + "<group> }, " + mine + "<value> }, '<how>')\n}\n\nfn part_<n>(app: App) -> View {\n  let bars = ap_bars(groups_<n>(app), '<unit>')\n  return panel('<title>', if bars.length() == 0 { [words('Nothing to compare yet.')] } else { bars })\n}\n"
+      }
+    }
+    case "missed" { "fn part_<n>(app: App) -> View {\n  let missed = ap_missed(" + mine + "<day> }, app.today, 7)\n  let none = if app.<ts>.length() == 0 { 'Nothing here now.' } else { 'No day missed in the last 7 days.' }\n  return panel('<title>', if missed.length() == 0 { [words(none)] } else { for at in missed { words(day_words(at)) } })\n}\n" }
+    case "streak" { "fn figure_<n>(app: App) -> Number { return days_in_a_row(" + mine + "<day> }, app.today) }\n\nfn part_<n>(app: App) -> View { return words('<title>: ' + figure_<n>(app).to_text() + (if figure_<n>(app) == 1 { ' day' } else { ' days in a row' })) }\n" }
+    case "spread" { ap_spread_code(plan, thing) }
+    case "timer" { ap_timer_code(plan, thing, part, n) }
+    case "cards" { ap_cards_code() }
+    case "pick" { "fn part_<n>(app: App) -> View {\n  let mine: <T>[] = " + mine + "one }\n  if mine.length() == 0 { return panel('<title>', [words('Nothing to pick from yet.')]) }\n  let picked: View[] = for one in mine where one.id == app.picked_<n> { <t>_line(app, one, false) }\n  return panel('<title>', picked.concat([row([button('Pick one for me', '<n>.pick')])]))\n}\n\nfn pick_<n>(app: App, chance: Number) -> App {\n  let mine = " + mine + "one.id }\n  return if mine.length() == 0 { app } else { {..app, picked_<n>: mine[(chance * mine.length()).floor().min(mine.length() - 1)]} }\n}\n" }
+    case _ { part.code + "\n" }
+  }
+  let by = if part.does == "chart" { ap_by_of(plan, thing, part.by) } else { ap_field(thing, "") }
+  let found = if by.exists() { ap_at(by.value(), match by.value().kind { case "link" { "<link>_called(app, one.<f>)" } case "yesno" { "if one.<f> { 'yes' } else { 'no' }" } case _ { "one.<f>" } }) } else { "" }
+  let far = by.exists() and part.by.contains(".")
+  let near = if far { ap_field(thing, part.by.split(".")[0]).value() } else { thing.fields[0] }
+  let group = if far { f"far_{n}(app, one.{ap_ident(near.name)})" } else { found }
+  let helper = if far { ap_for(ap_find(plan, near.link).value(), f"fn far_{n}(app: App, id: Number) -> Text " + "{\n  for one in app.<ts> { if one.id == id { return " + found + " } }\n  return ''\n}\n\n") } else { "" }
+  let back = match part.by { case "each day" { "7" } case "each week" { "6" } case _ { "6" } }
+  let limit = if part.limit == "ask" or part.limit == "" { "" } else { part.limit }
+  let filled = ap_fill("// " + part.title + "\n" + fits + (if part.does == "rule" { "" } else { body }), ["n", "title", "how", "each", "many_back", "unit", "value", "group", "day", "f", "name", "back", "due", "limit"],
+    [n.to_text(), part.title, part.how, part.by.replace("each ", ""), back, ap_unit(thing, part), ap_value(thing, part), group, day, ap_ident(part.field), part.field, ap_ident(part.by), ap_due_code(plan, thing), limit])
+  return helper + ap_for(thing, filled) + (if part.does == "rule" { body } else { "" }) + "\n"
+}
+
+fn ap_number_code(part: ApPart) -> Text {
+  let figure = "fn figure_<n>(app: App) -> Number { return ap_counted(for one in app.<ts> where fits_<n>(app, one) { <value> }, '<how>') }\n\n"
+  if part.limit == "" { return figure + "fn part_<n>(app: App) -> View { return words('<title>: ' + ap_shown(figure_<n>(app))) }\n" }
+  return figure + "fn part_<n>(app: App) -> View {\n  let now = figure_<n>(app)\n  let most = ap_number(app.limit_<n>).or(0)\n"
+    + "  let shown: View[] = if most <= 0 { [words(ap_shown(now) + ' so far. Set how much you want below.')] } else { [bar(ap_shown(now) + ' of ' + ap_shown(most), now, most), words(if now > most { ap_shown(now - most) + ' over' } else { if now == most { 'Exactly there' } else { ap_shown(most - now) + ' to go' } })] }\n"
+    + "  return panel('<title>', shown.concat([field('How much you want', '<n>.limit', app.limit_<n>)]))\n}\n"
+}
+
+fn ap_due_code(plan: ApPlan, thing: ApThing) -> Text {
+  let at = ap_due_of(plan, thing).split(".")
+  if at.length() < 2 { return "one." + ap_ident(at[0]) }
+  let link = ap_field(thing, at[0]).value()
+  return ap_ident(link.link) + "_day(app, one." + ap_ident(link.name) + ")"
+}
+
+fn ap_spread_code(plan: ApPlan, thing: ApThing) -> Text {
+  let at = ap_due_of(plan, thing).split(".")
+  let helper = if at.length() < 2 { "" } else {
+    ap_for(ap_find(plan, ap_field(thing, at[0]).value().link).value(), "fn <t>_day(app: App, id: Number) -> Text {\n  for one in app.<ts> { if one.id == id { return one." + ap_ident(at[1]) + " } }\n  return ''\n}\n\n")
+  }
+  return helper + "fn work_<n>(app: App) -> ApWork[] {\n  return for one in app.<ts> where fits_<n>(app, one) {\n    ApWork(id: one.id, name: <t>_name(app, one), left: one.<f> - one.so_far, due: <due>, begins: if one.last_day == app.today { days_from(app.today, 1) } else { '' })\n  }\n}\n\n"
+    + "fn part_<n>(app: App) -> View {\n  let shares = ap_spread(work_<n>(app), app.today, 7)\n  let most = ap_number(app.limit_<n>).or(0)\n  var lines: View[] = []\n"
+    + "  for at in 0 until 7 {\n    let day = days_from(app.today, at)\n    let mine: ApShare[] = for share in shares where share.day == day { share }\n    if mine.length() == 0 { continue }\n"
+    + "    let all = (for share in mine { share.amount }).sum()\n    let more = if most > 0 and all > most { ', which is ' + ap_shown(all - most) + ' over what you can do' } else { '' }\n    let name = if at == 0 { 'Today' } else { day_words(day) }\n"
+    + "    let title = words(name + ': ' + ap_shown(all) + ' <name>' + more)\n"
+    + "    let parts: View[] = for share in mine { if at == 0 { row([words(share.name + ': ' + ap_shown(share.amount) + ' <name>'), quiet(button('Did it', '<n>.did.' + share.id.to_text() + '.' + share.amount.to_text()))]) } else { words(share.name + ': ' + ap_shown(share.amount) + ' <name>') } }\n"
+    + "    lines = lines.append(stack([title].concat(parts)))\n  }\n"
+    + "  let undated = (for piece in work_<n>(app) where piece.left > 0 and piece.due == '' { piece }).length()\n"
+    + "  if undated > 0 { lines = lines.append(words(undated.to_text() + ' not planned, because no day is set.')) }\n"
+    + "  if lines.length() == 0 { lines = [words(if app.<ts>.length() == 0 { 'Nothing to plan yet.' } else { 'Nothing left to do.' })] }\n"
+    + "  return panel('<title>', lines.concat([field('The most <name> you can do in a day', '<n>.limit', app.limit_<n>)]))\n}\n\n"
+    + "fn did_<n>(app: App, id: Number, amount: Number) -> App {\n  return {..app, <ts>: for one in app.<ts> { if one.id == id { {..one, so_far: one.so_far + amount, last_day: app.today} } else { one } }}\n}\n"
+}
+
+// A thing with a day it happened is a log: stopping begins a new line of it,
+// with the minutes filled in. Any other gets the minutes added to one of them.
+fn ap_timer_logs(plan: ApPlan, thing: ApThing) -> Bool { return ap_same_kind(thing, ["happened"]).length() > 0 }
+
+fn ap_timer_code(plan: ApPlan, thing: ApThing, part: ApPart, n: Number) -> Text {
+  let logs = ap_timer_logs(plan, thing)
+  let spread = (for other in plan.parts where other.does == "spread" and other.thing == part.thing and other.field == part.field { 1 }).length() > 0
+  let into = if spread { "so_far: one.so_far + minutes" } else { "<f>: one.<f> + minutes" }
+  let choice = if logs { "" } else { "choose('Which <one>', '<n>.for', (" + "for one in app.<ts> where fits_<n>(app, one) { <t>_name(app, one) }).unique(), app.timer_<n>_for), " }
+  let stopped = if logs { "  let empty = new_<t>(app.today)\n  return {..app, timer_<n>_from: 0, page: '<ts>', said: 'Say what it was, and add it.', <t>_form: {..empty, <f>: minutes.to_text()}}\n" } else {
+    "  let which = (for one in app.<ts> where <t>_name(app, one) == app.timer_<n>_for { one.id }).first().or(0)\n  return {..app, timer_<n>_from: 0, said: minutes.to_text() + ' minutes added to ' + app.timer_<n>_for + '.', <ts>: for one in app.<ts> { if one.id == which { {..one, " + into + "} } else { one } }}\n"
+  }
+  let ready = if logs { "true" } else { "(for one in app.<ts> where <t>_name(app, one) == app.timer_<n>_for { one }).length() > 0" }
+  return "fn part_<n>(app: App) -> View {\n  if app.timer_<n>_from > 0 {\n    return panel('<title>', [words((if app.timer_<n>_for == '' { '' } else { app.timer_<n>_for + ': ' }) + ap_clock(app.clock - app.timer_<n>_from)), row([button('Stop', '<n>.stop')])])\n  }\n"
+    + "  return panel('<title>', [row([" + choice + "button('Start', '<n>.start')])])\n}\n\n"
+    + "fn timer_<n>(app: App, what: Text, text: Text) -> App {\n  if what == 'for' { return {..app, timer_<n>_for: text} }\n  if what == 'start' {\n    let ready = " + ready + "\n    return if ready { {..app, timer_<n>_from: app.clock, said: ''} } else { {..app, said: 'Please choose <a> first.'} }\n  }\n"
+    + "  if app.timer_<n>_from == 0 { return app }\n  let minutes = ((app.clock - app.timer_<n>_from) / 60).round()\n  if minutes < 1 { return {..app, timer_<n>_from: 0, said: 'That was under a minute, so nothing was added.'} }\n" + stopped + "}\n"
+}
+
+fn ap_cards_code() -> Text {
+  return "fn card_<n>(app: App) -> Number { return ap_next_card(for one in app.<ts> where fits_<n>(app, one) { ApCard(id: one.id, known: one.known, seen: one.seen) }) }\n\n"
+    + "fn part_<n>(app: App) -> View {\n  let id = card_<n>(app)\n  for one in app.<ts> {\n    if one.id == id {\n      if not app.card_<n>_open { return panel('<title>', [words(one.<f>), row([button('Show the answer', '<n>.open')])]) }\n"
+    + "      return panel('<title>', [words(one.<f>), words(one.<back>), row([button('I knew it', '<n>.knew'), quiet(button('Not yet', '<n>.not'))])])\n    }\n  }\n  return panel('<title>', [words('Add <a> first.')])\n}\n\n"
+    + "fn turn_card_<n>(app: App, what: Text) -> App {\n  if what == 'open' { return {..app, card_<n>_open: true} }\n  if not app.card_<n>_open { return app }\n  let id = card_<n>(app)\n  return {..app, card_<n>_open: false, <ts>: for one in app.<ts> { if one.id == id { {..one, known: if what == 'knew' { one.known + 1 } else { 0 }, seen: one.seen + 1} } else { one } }}\n}\n"
+}
+
+// ------------------------------------------------------------------ the app
+
+fn ap_needs_limit(part: ApPart) -> Bool { return part.does == "spread" or (part.does == "number" and part.limit != "") }
+
+fn ap_app_code(plan: ApPlan) -> Text {
+  var fields: Text[] = []
+  var begins: Text[] = []
+  var goes: Text[] = []
+  for i in 0 until plan.parts.length() {
+    let part = plan.parts[i]
+    let n = (i + 1).to_text()
+    if ap_needs_limit(part) {
+      fields = fields.append("  limit_<n>: Text".replace("<n>", n))
+      begins = begins.append("limit_" + n + ": " + ap_said(if part.limit == "ask" { "" } else { part.limit }))
+      goes = goes.append(ap_fill("  if event.name == '<n>.limit' { return {..now, limit_<n>: event.text} }", ["n"], [n]))
+    }
+    if part.does == "spread" { goes = goes.append(ap_fill("  if part[0] == '<n>' and part[1] == 'did' { return did_<n>(now, part[2].to_number().or(0), part[3].to_number().or(0)) }", ["n"], [n])) }
+    if part.does == "timer" {
+      fields = fields.concat(["  timer_" + n + "_for: Text", "  timer_" + n + "_from: Number"])
+      begins = begins.concat(["timer_" + n + "_for: \"\"", "timer_" + n + "_from: 0"])
+      goes = goes.append(ap_fill("  if part[0] == '<n>' { return timer_<n>(now, part[1], event.text) }", ["n"], [n]))
+    }
+    if part.does == "cards" {
+      fields = fields.append("  card_" + n + "_open: Bool")
+      begins = begins.append("card_" + n + "_open: false")
+      goes = goes.append(ap_fill("  if part[0] == '<n>' { return turn_card_<n>(now, part[1]) }", ["n"], [n]))
+    }
+    if part.does == "pick" {
+      fields = fields.append("  picked_" + n + ": Number")
+      begins = begins.append("picked_" + n + ": 0")
+      goes = goes.append(ap_fill("  if event.name == '<n>.pick' { return pick_<n>(now, event.chance) }", ["n"], [n]))
+    }
+  }
+  let things = (for thing in plan.things { ap_for(thing, "  <ts>: <T>[]\n  <t>_form: <T>Form") }).join("\n")
+  let starts = (for thing in plan.things { ap_for(thing, "<ts>: [], <t>_form: new_<t>('')") }).join(", ")
+  let parts = (for thing in plan.things { ap_for(thing, "  if part[0] == '<t>' and part.length() > 1 { return on_<t>(now, part, event.text) }") }).join("\n")
+  let days = (for thing in plan.things where ap_same_kind(thing, ["happened"]).length() > 0 {
+    let day = ap_ident(ap_same_kind(thing, ["happened"])[0].name)
+    ap_for(thing, "    let fresh_<t> = if made.<t>_form.id == 0 and (made.<t>_form." + day + " == '' or made.<t>_form." + day + " == before) { {..made.<t>_form, " + day + ": made.today} } else { made.<t>_form }")
+  }).join("\n")
+  let fresh = (for thing in plan.things where ap_same_kind(thing, ["happened"]).length() > 0 { ap_for(thing, ", <t>_form: fresh_<t>") }).join("")
+  let more = if goes.length() == 0 { "" } else { "\n" + goes.join("\n") }
+  let menu = (for thing in plan.things { ap_for(thing, "tab(app, '<Many>', '<ts>')") }).join(", ")
+  let pages = (for thing in plan.things { ap_for(thing, "    case '<ts>' { <ts>_page(app) }") }).join("\n")
+  let enters = (for thing in plan.things { ap_for(thing, "    if now.page == '<ts>' { return keep_<t>(now) }") }).join("\n")
+  let figures = (for i in 0 until plan.parts.length() where ap_is_figure(plan.parts[i]) { f"part_{i + 1}(app)" })
+  let panels = (for i in 0 until plan.parts.length() where not ap_is_figure(plan.parts[i]) and plan.parts[i].does != "rule" { f"part_{i + 1}(app)" })
+  let glance = if figures.length() == 0 { "" } else { ap_fill("panel('At a glance', [" + figures.join(", ") + "])" + (if panels.length() > 0 { ", " } else { "" }), [], []) }
+  let timers = for i in 0 until plan.parts.length() where plan.parts[i].does == "timer" { f"app.timer_{i + 1}_from > 0" }
+  let empty = (for thing in plan.things { ap_for(thing, "app.<ts>.length() == 0") }).join(" and ")
+  let first = ap_for(ap_first(plan), "[panel('Start here', [words('Nothing is kept yet. Begin with <a>.'), row([button('Go to <many>', 'go.<ts>')])])]")
+  return "// ---- the app\n\nrecord App {\n  today: Text\n  clock: Number\n  page: Text\n  next: Number\n  said: Text\n  asking: Text\n  find: Text\n" + things + (if fields.length() == 0 { "" } else { "\n" + fields.join("\n") }) + "\n}\n\n"
+    + ap_fill("fn start() -> App {\n  return {today: '', clock: 0, page: 'home', next: 1, said: '', asking: '', find: '', ", [], []) + starts + (if begins.length() == 0 { "" } else { ", " + begins.join(", ") }) + "}\n}\n\n"
+    + ap_fill("// A new day reaches the forms that begin with today's date.\nfn at_event(app: App, event: Event) -> App {\n  let before = app.today\n  let made: App = {..app, today: if is_day(event.day) { event.day } else { app.today }, clock: event.clock}\n", [], []).replace("today\"s", "today's")
+    + (if days == "" { "  return made\n" } else { "  if made.today == before { return made }\n" + days.replace("    let", "  let") + "\n  return {..made" + fresh + "}\n" }) + "}\n\n"
+    + ap_fill("fn on(app: App, event: Event) -> App {\n  let now = at_event(app, event)\n  let part = event.name.split('.')\n  if part[0] == 'go' { return {..now, page: part[1], said: '', asking: '', find: ''} }\n  if event.name == 'find' { return {..now, find: event.text} }\n  if event.name == 'key' and event.key == 'enter' {\n", [], []) + enters + "\n  }\n" + parts + more + "\n  return now\n}\n\n"
+    + ap_fill("fn tab(app: App, title: Text, page: Text) -> View {\n  return if app.page == page { button(title, 'go.' + page) } else { quiet(button(title, 'go.' + page)) }\n}\n\n", [], [])
+    + "fn home_page(app: App) -> View[] {\n  if " + empty + " { return " + first + " }\n  return [" + glance + panels.join(", ") + "]\n}\n\n"
+    + ap_fill("fn look(app: App) -> View {\n  let page = match app.page {\n", [], []) + pages + "\n    case _ { home_page(app) }\n  }\n"
+    + ap_fill("  let said: View[] = if app.said == '' { [] } else { [words(app.said)] }\n  let whole = stack([heading('<title>'), row([tab(app, 'Home', 'home'), <menu>])].concat(said).concat(page))\n", ["title", "menu"], [plan.title, menu])
+    + (if timers.length() == 0 { "  let going = whole\n" } else { "  let going = if " + timers.join(" or ") + " { ticking(whole, 1) } else { whole }\n" })
+    + ap_fill("  return dressed(kept(going, '<name>'), style_css(style_named('<style>')) + ap_css())\n}\n\n", ["name", "style"], [ap_ident(plan.title), plan.style])
+}
+
+fn ap_is_figure(part: ApPart) -> Bool { return part.does == "streak" or (part.does == "number" and part.limit == "") }
+
+// The thing to begin with: one that needs no other first.
+fn ap_first(plan: ApPlan) -> ApThing {
+  for thing in plan.things { if ap_same_kind(thing, ["link"]).length() == 0 { return thing } }
+  return plan.things[0]
+}
+
+// ---------------------------------------------------------------- its tests
+
+fn ap_tests_code(plan: ApPlan) -> Text {
+  let send = ap_fill("fn send(app: App, name: Text, text: Text) -> App { return on(app, Event(name: name, text: text, day: '2026-12-31', clock: 1000)) }\n\n", [], [])
+  return "// ---- tests: kosika test app.kos\n\n" + send + (for thing in plan.things {
+    let links = (for field in ap_same_kind(thing, ["link"]) { ap_at(field, "  let with_<f> = if had.[links].length() == 0 { with_<link>(had) } else { had }\n  had = with_<f>\n").replace("[links]", ap_for(ap_find(plan, field.link).value(), "<ts>")) }).join("")
+    let typed = (for field in ap_typed(thing) {
+      ap_at(field, match field.kind {
+        case "link" { "  had = send(had, '<t>.typed.<f>', <link>_names(had)[0])\n" }
+        case "number" { "  had = send(had, '<t>.typed.<f>', '30')\n" }
+        case "due" { "  had = send(had, '<t>.typed.<f>', '2027-01-05')\n" }
+        case "happened" { "" }
+        case "choice" { "" }
+        case _ { "  had = send(had, '<t>.typed.<f>', 'A <name>')\n" }
+      })
+    }).join("")
+    let name = ap_name_of(thing)
+    let refused = if name.kind != "text" { "" } else { ap_at(name, "test '<a> without its <name> is refused' {\n  tried = send(send(with_<t>(start()), '<t>.typed.<f>', '  '), '<t>.keep', '')\n  expect tried.<ts>.length() == 1\n  expect tried.said == 'Please fill in the <name>.'\n}\n\n") }
+    ap_for(thing, "fn with_<t>(app: App) -> App {\n  var had = app\n" + links + typed + "  return send(had, '<t>.keep', '')\n}\n\n"
+      + "test '<a> is added, and the form is empty again' {\n  had = with_<t>(start())\n  expect had.<ts>.length() == 1\n  expect had.<t>_form.id == 0\n  expect had.said == 'Added.'\n}\n\n" + refused
+      + "test 'removing <a> asks first' {\n  had = with_<t>(start())\n  id = had.<ts>[0].id.to_text()\n  expect send(had, '<t>.remove.' + id, '').<ts>.length() == 1\n  expect send(send(had, '<t>.ask.' + id, ''), '<t>.remove.' + id, '').<ts>.length() == 0\n}\n\n"
+      + "test '<a> can be changed' {\n  had = with_<t>(start())\n  after = send(send(had, '<t>.change.' + had.<ts>[0].id.to_text(), ''), '<t>.keep', '')\n  expect after.<ts> == had.<ts>\n  expect after.said == 'Changed.'\n}\n\n")
+  }).join("")
+}
+
+workflow app_source(plan: ApPlan) -> ApSource {
+  written = ap_source(plan)
+}
+
+fn ap_source(plan: ApPlan) -> ApSource {
+  let tidy = ap_tidy(plan)
+  let problems = ap_problems(tidy)
+  if problems.length() > 0 { return {source: "", problems: problems, plan: tidy} }
+  let head = "// " + tidy.title + ". Kosi made this app from a brief.\n//\n//   kosika play app.kos     opens it\n//   kosika test app.kos     runs its tests\n//\n// Everything is yours to change. What you keep in the app stays in your browser.\n\nimport \"std/live.kos\"\nimport \"std/days.kos\"\nimport \"std/style.kos\"\nimport \"std/app_parts.kos\"\n\n"
+  let records = (for thing in tidy.things { ap_records(tidy, thing) }).join("\n")
+  let things = (for thing in tidy.things { ap_thing_code(tidy, thing) }).join("")
+  let parts = (for i in 0 until tidy.parts.length() { ap_part_code(tidy, tidy.parts[i], i) }).join("")
+  return {source: head + records + "\n" + things + "// ---- what the app does with them\n\n" + parts + ap_app_code(tidy) + ap_tests_code(tidy).trim_end() + "\n", problems: [], plan: tidy}
+}

@@ -25,7 +25,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, Callable
 
-from . import kosi_door, kosi_memory, kosi_voice, nexus_news, nexus_worker, study_site
+from . import app_build, kosi_door, kosi_memory, kosi_voice, nexus_news, nexus_worker, study_site
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = Path(__file__).with_name("nexus_worker.py")
@@ -241,7 +241,7 @@ def running(text: str, health: Callable[[], dict[str, Any]] | None) -> str | Non
 def has_sign(text: str) -> bool:
     """Whether Kosika's own rules know what this ask wants."""
 
-    if study_site.wanted(text):
+    if study_site.wanted(text) or app_build.wanted(text):
         return True
     if job_of(text)["job"] in ("write", "mend", "test"):
         return False  # Kosika's code helper knows a few programs by heart; Nexus writes yours and has it tested

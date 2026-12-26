@@ -1438,6 +1438,22 @@ def build_parser() -> argparse.ArgumentParser:
     study_replay_parser.add_argument("record", type=Path, help="The run's folder, or its record.json.")
     study_replay_parser.add_argument("--out", type=Path, required=True, help="A new, empty folder for the replay.")
 
+    brief_parser = subparsers.add_parser(
+        "app-from-brief",
+        help="Build a whole app from a brief in your own words, checked in a real browser. Needs a free model in Ollama.",
+    )
+    brief_commands = brief_parser.add_subparsers(dest="app_command", required=True)
+    brief_plan_parser = brief_commands.add_parser("plan", help="Read the brief and say what would be built. Builds nothing.")
+    brief_build_parser = brief_commands.add_parser("build", help="Plan, ask, build, test, and use it in a browser; what fails is taken out once.")
+    for one in (brief_plan_parser, brief_build_parser):
+        one.add_argument("brief", type=Path, help="A text file that says what the app should do.")
+        one.add_argument("--out", type=Path, help="Folder that holds the runs (default: ~/.kosika/kosi/apps).")
+        one.add_argument("--model", help="The model in Ollama that reads the brief (default: the best one here).")
+    brief_build_parser.add_argument("--yes", action="store_true", help="Say yes to the plan now.")
+    brief_replay_parser = brief_commands.add_parser("replay", help="Build and check a finished run again from its record, with no model, and compare.")
+    brief_replay_parser.add_argument("record", type=Path, help="The run's folder, or its record.json.")
+    brief_replay_parser.add_argument("--out", type=Path, required=True, help="A new, empty folder for the replay.")
+
     spec_eval_parser = subparsers.add_parser(
         "spec-eval",
         help="Measure whether a model can write Kosika programs from specs.",
@@ -4192,6 +4208,11 @@ def main() -> int:
         from .study_site import command as study_command
 
         return study_command(args)
+
+    if args.command == "app-from-brief":
+        from .app_build import command as app_command
+
+        return app_command(args)
 
     if args.command == "spec-eval":
         from .guide_focus import GuideFocus, example_pool

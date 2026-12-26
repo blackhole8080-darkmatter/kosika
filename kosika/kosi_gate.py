@@ -267,6 +267,7 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
     from . import kosi_voice
     from .kosi_helpers import step_action
     from .kosi_jobs import gate_actions as job_actions
+    from . import app_build
     from .study_site import build_action
 
     return [
@@ -287,6 +288,7 @@ def studio_actions(app: Any, waiting: Callable[[], set[str]] = _waiting_runs,
                touches=("Ollama on this computer",)),
         step_action(app),
         build_action(),
+        app_build.build_action(),
         *job_actions(),
         Action("chat.place", "Use the cloud", {"place": _cloud},
                run=lambda p: kosi_voice.put(p["place"]),
