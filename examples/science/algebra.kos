@@ -1,0 +1,48 @@
+export [Equation,CurveSample,Solution,solve_quadratic]
+record Equation { a: Number b: Number c: Number }
+record CurveSample { x: Number y: Number }
+record Solution { schema: Text a: Number b: Number c: Number discriminant: Number roots: Number[] residuals: Number[] vx: Number vy: Number lo: Number hi: Number samples: CurveSample[] }
+fn poly(p: Equation,x: Number) -> Number { return (p.a*x+p.b)*x+p.c }
+fn solve_quadratic(p: Equation) -> Solution {
+ let d = p.b*p.b-4*p.a*p.c
+ let vx = (0-p.b)/(2*p.a)
+ let vy = poly(p,vx)
+ var roots: Number[] = []
+ if d == 0 { roots = [vx] }
+ if d > 0 {
+  let m = (d.sqrt())/(2*p.a.abs())
+  roots = [vx-m,vx+m]
+ }
+ let span = if d > 0 { d.sqrt()/(2*p.a.abs())+1.5 } else { 3 }
+ let lo = vx-span
+ let hi = vx+span
+ let samples: CurveSample[] = for i in 0 until 101 {
+  let x = lo+(hi-lo)*i/100
+  {x:x,y:poly(p,x)}
+ }
+ let residuals: Number[] = for x in roots { poly(p,x) }
+ return {schema:"kosika.science.quadratic/v1", a:p.a,b:p.b,c:p.c,discriminant:d, roots:roots,residuals:residuals,vx:vx,vy:vy,lo:lo,hi:hi,samples:samples}
+}
+workflow solve(p: Equation) -> Solution { result = solve_quadratic(p) }
+workflow main() -> Solution { result = solve_quadratic({a:1,b:0-4,c:3}) }
+test "two sorted roots and zero residuals" {
+ result = solve_quadratic({a:1,b:0-4,c:3})
+ expect result.roots == [1,3]
+ expect result.residuals == [0,0]
+ expect result.vx == 2
+ expect result.vy == 0-1
+}
+test "double root" {
+ result = solve_quadratic({a:1,b:0-2,c:1})
+ expect result.roots == [1]
+ expect result.discriminant == 0
+}
+test "negative discriminant yields no real roots" {
+ result = solve_quadratic({a:1,b:2,c:3})
+ expect result.roots.length() == 0
+ expect result.discriminant == 0-8
+}
+test "downward opening curve still gives ordered roots" {
+ result = solve_quadratic({a:-1,b:0,c:4})
+ expect result.roots == [0-2,2]
+}

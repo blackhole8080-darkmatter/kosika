@@ -1,0 +1,77 @@
+record OrbPoint { x: Number y: Number z: Number }
+record OrbFrame { weave: OrbPoint[][] petals: OrbPoint[][] }
+record OrbMesh { frames: OrbFrame[] }
+
+// The centerline winds twice around the vertical axis and three times through
+// its radial/vertical section. Each strand is a nearby parallel filament.
+fn braid(t: Number, strand: Number) -> OrbPoint {
+ let a = 2*t
+ let sect = 3*t+strand*30
+ let r = 0.77+0.34*(3*t).cos()+0.097*sect.cos()
+ let y = 0.46*(3*t).sin()+0.105*sect.sin()
+ return {x:r*a.cos(),y:y,z:r*a.sin()}
+}
+
+// Great-circle petal curves tip around the vertical axis and bloom radially.
+fn petal(t: Number, layer: Number) -> OrbPoint {
+ let a = layer*20
+ let f = 1+0.145*(5*t+a).sin()+0.075*(3*t-2*a).cos()
+ let lat = t.sin()*f
+ let side = t.cos()*f
+ let skew = 0.28*(2*t+a).sin()
+ return {x:side*a.cos()-skew*a.sin(),y:lat,z:side*a.sin()+skew*a.cos()}
+}
+
+// A moving pulse alters the filament shape, not the camera. The last sample
+// closes the cycle so a display can interpolate without an animation cut.
+fn round_coord(v: Number) -> Number { return (v*10000).round()/10000 }
+fn moving_point(p: OrbPoint,t: Number,phase: Number,accent: Number) -> OrbPoint {
+ let swell = 1+0.11*(2*t-2*phase+accent).sin()+0.08*(3*t+phase+accent).cos()
+ let twist = 11*(2*t-phase+accent).sin()
+ let x = (p.x*twist.cos()+p.z*twist.sin())*swell
+ let z = (p.z*twist.cos()-p.x*twist.sin())*swell
+ let y = p.y*(1+0.15*(t-phase).cos()) + 0.15*(3*t+phase+accent).sin()
+ return {x:round_coord(x),y:round_coord(y),z:round_coord(z)}
+}
+fn frame_at(phase: Number) -> OrbFrame {
+ let weave: OrbPoint[][] = for j in 0 until 12 {
+  for i in 0 until 73 { moving_point(braid(i*5,j), i*5, phase,j*2) }
+ }
+ let petals: OrbPoint[][] = for j in 0 until 9 {
+  for i in 0 until 73 { moving_point(petal(i*5,j),i*5,phase,j*20) }
+ }
+ return {weave:weave,petals:petals}
+}
+fn render_orbs() -> OrbMesh {
+ let frames: OrbFrame[] = for i in 0 until 13 { frame_at(i*30) }
+ return {frames:frames}
+}
+workflow main() -> OrbMesh { m = render_orbs() }
+
+test "woven orbs close each filament" {
+ a = braid(0,2)
+ b = braid(360,2)
+ expect (a.x-b.x).abs() < 0.00000001
+ expect (a.y-b.y).abs() < 0.00000001
+ expect (a.z-b.z).abs() < 0.00000001
+}
+test "petals close and cross real depth" {
+ a = petal(0,2)
+ b = petal(360,2)
+ c = petal(160,2)
+ expect (a.x-b.x).abs() < 0.00000001
+ expect (a.y-b.y).abs() < 0.00000001
+ expect (a.z-b.z).abs() < 0.00000001
+ expect (a.z-c.z).abs() > 0.25
+}
+
+test "the geometry deforms and the cycle closes" {
+ p = braid(35,2)
+ a = moving_point(p,35,0,4)
+ b = moving_point(p,35,90,4)
+ c = moving_point(p,35,360,4)
+ expect (a.x-b.x).abs()+(a.y-b.y).abs()+(a.z-b.z).abs() > 0.1
+ expect a.x == c.x
+ expect a.y == c.y
+ expect a.z == c.z
+}

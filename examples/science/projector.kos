@@ -1,0 +1,28 @@
+record BeamPoint { x: Number y: Number z: Number }
+record BeamSeg { p: BeamPoint q: BeamPoint }
+record BeamMesh { rings: BeamPoint[][] rails: BeamPoint[][] nodes: BeamPoint[] }
+fn p_globe(lat: Number, az: Number, radius: Number) -> BeamPoint {
+  let lon = az+5*(lat/9).round()%10
+  return {x:radius*lat.cos()*lon.cos(),y:radius*lat.sin(),z:radius*lat.cos()*lon.sin()}
+}
+fn projection_mesh() -> BeamMesh {
+  let rings: BeamPoint[][] = for j in 0 until 20 { let lat = 0-85.5+j*9
+    for i in 0 until 37 { p_globe(lat,10*i,1) }
+  }
+  let rails: BeamPoint[][] = for j in 0 until 3 {
+    let tilt = 17+j*40
+    let r = 1.39+j*0.105
+    for i in 0 until 121 {
+      let az = i*3
+      {x:r*az.cos(),y:r*az.sin()*tilt.sin(),z:r*az.sin()*tilt.cos()}
+    }
+  }
+  let nodes: BeamPoint[] = for i in 0 until 27 { p_globe(0-74+i*5.7,i*137.51,1.01) }
+  return {rings:rings,rails:rails,nodes:nodes}
+}
+workflow main() -> BeamMesh { mesh = projection_mesh() }
+test "projected unit shell stays on a sphere" {
+  a = p_globe(55,28,1)
+  expect (a.x*a.x+a.y*a.y+a.z*a.z-1).abs() < 0.00000001
+  expect a.y > 0
+}
