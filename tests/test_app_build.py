@@ -376,6 +376,15 @@ def test_a_limit_is_for_the_spending_and_not_for_the_goals():
     assert not app_reader.meant("give me a clear picture of what I saved", app_reader.choices(app_reader.mended(money["things"])))[0].startswith("cannot")
 
 
+def test_the_plan_says_how_each_wish_is_met():
+    got = app_reader.read(BRIEF, Scripted())
+    told = app_build.told_plan(got["plan"], got["account"]).splitlines()
+    assert len(told) == 1 + sum(r["state"] != "said" for r in got["account"])
+    assert "- “show how much water I used each week”: bars, “Litres by week”." in told
+    assert "- “keep my plants, and which bed each one is in”: you keep your plants there yourself." in told
+    assert any("against 40" in line for line in told) and any("not possible" in line for line in told)
+
+
 def test_no_browser_means_unchecked_never_passed(tmp_path, monkeypatch):
     monkeypatch.setattr(app_build, "_page", lambda file, page: page.write_text("<p>app</p>", encoding="utf-8"))
     monkeypatch.setattr(app_build, "_tested", lambda file: [])

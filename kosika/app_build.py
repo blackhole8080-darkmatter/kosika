@@ -109,16 +109,41 @@ def steps_of(plan: dict[str, Any]) -> list[str]:
     return out + ["The app's own tests run in both engines", "A checker that knows nothing of the builder uses the app in a real browser", "What fails is taken out, and everything is checked again"]
 
 
-def told_plan(plan: dict[str, Any], account: list[dict[str, Any]]) -> str:
-    """The plan in words: what it keeps, what it shows, what it cannot."""
+#: How a part looks to the person, before its title.
+LOOKS_LIKE = {"list": "a list", "number": "a figure", "chart": "bars", "missed": "the days", "streak": "a figure", "spread": "a plan for each day", "timer": "a timer",
+              "cards": "cards that ask you", "pick": "one picked for you", "rule": "worked out for each one"}
 
-    lines = [f"“{plan['title']}” keeps your " + _and([t["many"] for t in plan["things"]]) + "."]
-    if plan["parts"]:
-        lines.append("Its first page shows: " + "; ".join(p["title"] for p in plan["parts"]) + ".")
-    for state, say in (("part", "Only in part"), ("cannot", "Not possible")):
-        for row in account:
-            if row["state"] == state:
-                lines.append(f"{say}: “{row['words'].strip(' .')}”: {row['why']}.")
+
+def met_by(row: dict[str, Any], plan: dict[str, Any]) -> str:
+    """How the app will meet one wish, so that a wish that was misread is
+    seen before anything is built: no check can find that out."""
+
+    said = []
+    for number in row["parts"]:
+        part = plan["parts"][number - 1]
+        goal = "" if not part["limit"] else ", against a goal you set" if part["limit"] == "ask" else f", against {part['limit']}"
+        said.append(f"{LOOKS_LIKE[part['does']]}, “{part['title']}”{goal}")
+    if row["kept"]:
+        many = [next(t["many"] for t in plan["things"] if t["name"] == name) for name in dict.fromkeys(row["kept"])]
+        said.append(f"you keep your {_and(many)} there yourself" if not said else f"and your page of {_and(many)}")
+    return ", and ".join(said).replace(", and and ", ", and ")
+
+
+def told_plan(plan: dict[str, Any], account: list[dict[str, Any]]) -> str:
+    """The plan in words: what it keeps, and how each wish is met or not."""
+
+    lines = [f"“{plan['title']}” keeps your " + _and([t["many"] for t in plan["things"]]) + ". This is how I read what you asked for:"]
+    for row in account:
+        if row["state"] == "said":
+            continue
+        words = row["words"].strip(" .,;:!?")
+        words = words if len(words) <= 90 else words[:90].rsplit(" ", 1)[0] + " …"
+        met = met_by(row, plan)
+        if row["state"] == "cannot":
+            met = "not possible: " + row["why"]
+        elif row["state"] == "part":
+            met = f"only in part: {met} ({row['why']})"
+        lines.append(f"- “{words}”: {met}.")
     return "\n".join(lines)
 
 
@@ -146,7 +171,7 @@ def propose(text: str, root: Path | None = None, ask: Any = None, tell: Callable
     if ask is None:
         model = model_here()
         if not model:
-            raise AppError("I need a model on this computer to read a brief, and Ollama has none. `ollama pull qwen3:4b` gets a free one.")
+            raise AppError("I need a model on this computer to read a brief, and Ollama has none. `ollama pull qwen3:4b-instruct` gets a free one.")
         ask = app_reader.Asker(model)
     try:
         read = app_reader.read(text, ask, tell)
@@ -219,7 +244,7 @@ def accounted(account: list[dict[str, Any]], parts: list[dict[str, Any]], left_o
 def summed_up(rows: list[dict[str, Any]]) -> str:
     asked = [r for r in rows if r["state"] != "said"]
     done = [r for r in asked if r["state"] == "built" and r["checked"] == "passed"]
-    told = f"Of the {len(asked)} things you asked for, {len(done)} are built and checked."
+    told = f"Of the {len(asked)} things you asked for, {len(done)} are built the way the plan says, and checked."
     for state, say in (("part", "In part"), ("cannot", "Not possible"), ("failed", "Left out, because it failed")):
         for r in asked:
             if r["state"] == state:
