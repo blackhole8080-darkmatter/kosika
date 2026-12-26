@@ -21,3 +21,14 @@ kosika test examples/science/projector.kos
 kosika test examples/science/orbs.kos
 kosika run examples/science/orbs.kos --max-function-calls 500000 --json
 ```
+
+## Kosi and Nexus science workflow
+
+`science-agents.kos` gives Kosi a bounded route and Nexus a bounded review. Each agent has an empty tool list and a one-step limit. A Kosika function computes the result and checks the root count and residuals before Nexus reviews. The workflow refuses an unsupported input or route, a failed measured check, or a review label that conflicts. The supplied models are fixtures for testing the handoff, not live inference.
+
+```powershell
+kosika test examples/science/science-agents.kos --with-imports
+kosika run examples/science/science-agents.kos --workflow science --input examples/science/science-agent-sample.json --model-fixture examples/science/science-agent-fixture.json --json
+```
+
+Repeat the run with `science-agent-conflict.json` instead. It must fail with a review disagreement and no successful result.
