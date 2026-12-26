@@ -143,13 +143,18 @@ var sunHue = [sunLights][1024][3]int32{
 
 // cover is how much of what lies behind a light hides: as much as the light
 // gives and no more. Taking the colour's own number instead, which stands for
-// far more than its light, left a dark rim where the glow is faint.
+// far more than its light, left a dark rim where the glow is faint. The faintest
+// lights hide nothing.
 var cover = func() (out [256]uint8) {
 	for i := range out {
-		out[i] = uint8(math.Ceil(255 * math.Pow(float64(i)/255, 2.2)))
+		out[i] = uint8(255 * math.Pow(float64(i)/255, 2.2))
 	}
 	return
 }()
+
+// faintest is the darkest colour a light may have. Nobody sees less, and a
+// laptop's graphics chip showed some of it as pure black.
+const faintest = 3
 
 // tint gives a picture of light its colours, premultiplied, so what is dark
 // is also clear; gain is in quarters.
@@ -170,7 +175,12 @@ func (f *sunField) tint(img *image.RGBA, light []int32, gain int32) {
 				b := &sunHue[cyanLight][min(c*gain/4, top)]
 				red, green, blue = min(255, red+b[0]), min(255, green+b[1]), min(255, blue+b[2])
 			}
-			p[0], p[1], p[2], p[3] = uint8(red), uint8(green), uint8(blue), cover[max(red, green, blue)]
+			most := max(red, green, blue)
+			if most < faintest {
+				p[0], p[1], p[2], p[3] = 0, 0, 0, 0
+				continue
+			}
+			p[0], p[1], p[2], p[3] = uint8(red), uint8(green), uint8(blue), cover[most]
 		}
 	})
 }

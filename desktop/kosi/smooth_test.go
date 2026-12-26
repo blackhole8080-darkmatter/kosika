@@ -1,6 +1,7 @@
 package kosi
 
 import (
+	"image"
 	"image/color"
 	"math"
 	"testing"
@@ -101,5 +102,29 @@ func TestAStarMovesByLessThanAPixel(t *testing.T) {
 	l1, r1 := light(10.8)
 	if l0 != r0 || l1 >= l0 || r1 <= r0 {
 		t.Fatalf("beside it: %d and %d, then %d and %d", l0, r0, l1, r1)
+	}
+}
+
+// A light too faint to see must be clear: a laptop's chip drew it as black.
+func TestTheFaintestLightIsClear(t *testing.T) {
+	var f sunField
+	img := image.NewRGBA(image.Rect(0, 0, 1024, 1))
+	light := make([]int32, 1024*sunLights)
+	for which := 0; which < sunLights; which++ {
+		clear(light)
+		for i := 0; i < 1024; i++ {
+			light[i*sunLights+which] = int32(i)
+		}
+		f.tint(img, light, 1)
+		for i := 0; i < len(img.Pix); i += 4 {
+			p := img.Pix[i : i+4]
+			most := max(p[0], p[1], p[2])
+			if most > 0 && most < faintest || most == 0 && p[3] > 0 || p[3] > most {
+				t.Fatalf("light %d gives %v", i/4, p)
+			}
+		}
+		if last := img.Pix[len(img.Pix)-4:]; max(last[0], last[1], last[2]) < 60 {
+			t.Fatalf("a strong light gives only %v", last)
+		}
 	}
 }
