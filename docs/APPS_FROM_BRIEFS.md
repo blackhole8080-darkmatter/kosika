@@ -32,9 +32,10 @@ the checks, and the Go engine.
 ## What the checks prove, and what they do not
 
 They prove that the app does what the *plan* says. Whether the plan is what the
-person meant is not proved: that is why the plan is shown in the person's own
-words before anything is built, with every wish marked built, partly built, or
-not possible.
+person meant is not proved. In the first round of unseen briefs, 10 of 29 asks
+called built had been misread (`benchmarks/app_briefs/README.md`). That is why
+the plan goes through the person's own words, wish by wish, and says how each
+will be met. Read it before saying yes.
 
 ## What it can build
 

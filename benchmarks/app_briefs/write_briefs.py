@@ -5,7 +5,7 @@
 The model (Qwen3 4B, in Ollama) is told who it is and what is on that person's
 mind, and nothing about what Kosi can build. Sealed briefs are written straight
 to files that nobody opens; only their SHA-256 sums are kept beside the builder
-(`sealed/SHA256SUMS`) until a round begins.
+(`round1/SHA256SUMS`) until a round begins.
 """
 
 from __future__ import annotations
