@@ -161,7 +161,8 @@ def program_in(text: str) -> str:
     """The program in a reply: its longest fenced block, or the whole reply
     when that starts like one; else ""."""
 
-    blocks = re.findall(r"```[\w-]*\n(.*?)(?:```|\Z)", text, re.DOTALL)
+    # A fence ends the block at the start of a line, not inside a text such as "```".
+    blocks = re.findall(r"```[\w-]*\n(.*?)(?:^[ \t]*```|(?<=\})```|\Z)", text, re.DOTALL | re.MULTILINE)
     found = (max(blocks, key=len) if blocks else text).strip()
     return found + "\n" if STARTS.match(found) else ""
 
@@ -346,6 +347,7 @@ HABITS = (
     (re.compile(r"\b(\w+)\.(is_digit|is_number|is_numeric|is_letter|is_alpha|is_alphanumeric|is_alnum|is_lower_letter)\(\)"),
      lambda m: f'"{SIGNS[m[2]]}".contains({m[1]}{"" if m[2] in ("is_digit", "is_number", "is_numeric", "is_lower_letter") else ".lower()"})',
      "I looked the letters and digits up in a text that holds them."),
+    (re.compile(r"\.slice\((\w+(?:\.\w+\(\))?(?: [-+] \w+)?)\)"), r".drop(\1)", "I wrote drop(n) for all but the first n."),
     (re.compile(r"\.equals\((\w+(?:\.\w+\(\))*)\)"), r" == \1", "I wrote == to compare."),
     (re.compile(r"\) or (-?\d+)(?=[ \t]*(?:[)}\n]|$))"), r").or(\1)", "I wrote .or(...) where a value may be missing."),
 )
