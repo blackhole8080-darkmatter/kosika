@@ -168,6 +168,12 @@ def test_a_goal_of_books_counts_books_by_the_day_they_were_finished():
     assert got["tests"] == [{"field": "end date", "is": "this week", "value": ""}]
 
 
+def test_a_goal_of_minutes_goes_by_the_day_that_is_always_filled_in():
+    thing = {"name": "session", "fields": [{"name": "started", "kind": "happened"}, {"name": "ended", "kind": "happened"}, {"name": "minutes", "kind": "number"}]}
+    part = app_reader.settled({"does": "number", "how": "total", "by": "", "on": "", "tests": []}, "let me set a goal for study minutes per week", thing)
+    assert part["tests"] == [{"field": "started", "is": "this week", "value": ""}] and part["on"] == ""
+
+
 def test_what_a_rule_works_out_is_not_typed_in_as_well():
     class Marks(Scripted):
         def __call__(self, name, system, user, schema, most):
@@ -180,6 +186,19 @@ def test_what_a_rule_works_out_is_not_typed_in_as_well():
     assert plan["parts"][0]["title"] == "Grade" and [f["name"] for f in plan["things"][0]["fields"]] == ["name", "score"]
     ways = app_reader.choices(app_reader.mended(json.loads(json.dumps(THINGS["things"]))))
     assert app_reader.meant("list the plants that are over 60", ways) == ["list"]
+
+
+def test_a_form_does_not_ask_for_what_is_only_known_later():
+    class Study(Scripted):
+        def __call__(self, name, system, user, schema, most):
+            if name == "the things":
+                return {"title": "Study", "look": "shadow", "things": [
+                    {"name": "Topic", "many": "Topics", "fields": [{"name": "name", "kind": "text"}, {"name": "minutes needed", "kind": "number"}, {"name": "actual study time", "kind": "number"}]},
+                    {"name": "Session", "many": "Sessions", "fields": [{"name": "topic", "kind": "link", "of": "Topic"}, {"name": "minutes", "kind": "number"}]}]}
+            return {"answer": []}
+
+    topic, _ = app_reader.read("Keep my topics and my study sessions.", Study())["plan"]["things"]
+    assert [f["name"] for f in topic["fields"]] == ["name", "minutes needed"]
 
 
 def test_small_words_are_read_rightly():

@@ -208,6 +208,8 @@ def _tests_schema(thing: dict[str, Any]) -> dict[str, Any]:
 LABEL = re.compile(r"\b(?:number|no|nr|id|code|year|phone|page|level|position|order)$")
 #: "work out the grade", "turn the height into a size": what a rule gives.
 WORKS_OUT = re.compile(r"\b(?:(?:work out|calculate|figure out) (?:the |a |an |its |my )?|turn .{1,40} into (?:a |an |the )?)([a-z]+)", re.I)
+#: Numbers nobody knows yet when the thing is written down.
+LATER = re.compile(r"\b(?:actual\w*|really|spent|logged|so far)\b", re.I)
 #: Words for having come to the end of something, and for a day that says when.
 FINISHED = re.compile(r"\b(?:finish\w*|complet\w*|done|ended|(?:have|['’]ve|has) read|read in|returned|closed)\b", re.I)
 ENDING = re.compile(r"\b(?:end|ended|finish|finished|completed?|completion|returned|closed|done|read)\b")
@@ -324,7 +326,7 @@ def settled(part: dict[str, Any], wish: str, thing: dict[str, Any]) -> dict[str,
             part = {**part, "by": said[0]}
     happened = [f["name"] for f in thing["fields"] if f["kind"] == "happened"]
     day = next(iter(happened), "")
-    ended = next((n for n in happened if ENDING.search(n)), "") if FINISHED.search(wish) or GOAL.search(wish) else ""
+    ended = next((n for n in happened if ENDING.search(n)), "") if FINISHED.search(wish) or (GOAL.search(wish) and part["how"] == "count") else ""
     if ended and ended != day and part["does"] in ("number", "chart", "streak", "missed"):
         # "Books I have read this month" goes by the day they were finished.
         day, part = ended, {**part, "on": ended}
@@ -661,4 +663,11 @@ def read(brief: str, ask: Callable[..., Any], tell: Callable[[str], None] = lamb
             used = {n for p in parts if p["thing"] == part["thing"] for n in (p["field"], p["by"], *p["by"].split(", "), *(t["field"] for t in p["tests"]))}
             if len(thing["fields"]) > 1 and name not in used:
                 thing["fields"] = [f for f in thing["fields"] if f["name"] != name]
+    for thing in things:
+        # What another thing logs for this one is not typed in here as well:
+        # the form would ask for it before anybody could know it.
+        logged = any(f["link"] == thing["name"] for t in things if any(g["kind"] == "number" for g in t["fields"]) for f in t["fields"])
+        used = {n for p in parts if p["thing"] == thing["name"] for n in (p["field"], p["by"], *p["by"].split(", "), *(t["field"] for t in p["tests"]))}
+        kept = [f for f in thing["fields"] if not (logged and f["kind"] == "number" and LATER.search(f["name"]) and f["name"] not in used)]
+        thing["fields"] = kept or thing["fields"]
     return {"plan": {"title": " ".join(got["title"].split()), "style": got["look"], "things": things, "parts": parts}, "account": account}
