@@ -1,0 +1,4 @@
+const tejasNotes={kosi:'MOLTEN SUN · rolling heat bands and shedding sparks.',nexus:'ORBITAL LOOM · three separate particle streams precess around a faceted core. ORION: Orchestrated Reasoning and Intelligence Over Networks.',medic:'DIAGNOSTIC IRIS · a wave scans four rings around a particle cross. Testing specialist, not a superagent.'};
+function portraitFocus(role){const group=$('lineup');group.dataset.focus=role;$('returnRoster').hidden=!role;$('orbDetail').hidden=!role;$('orbDetail').textContent=tejasNotes[role]||'';$('rosterTitle').textContent=role?{kosi:'Kosi Tejas',nexus:'ORION Tejas',medic:'Test Medic Tejas'}[role]:'Tejas roster';(role?$('returnRoster'):$('closeRoster')).focus();}
+for(const b of document.querySelectorAll('.rolePick'))b.onclick=()=>portraitFocus(b.dataset.pick);
+$('returnRoster').onclick=()=>portraitFocus('');
