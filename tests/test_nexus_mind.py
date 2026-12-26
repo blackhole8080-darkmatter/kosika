@@ -382,3 +382,145 @@ def test_the_hint_about_the_ends_of_a_list_is_true():
     assert "items[0]" in nexus_worker.hints_for(stuck, faults)
     mended = program % ("words[words.length() - 1]", "words[0]")
     assert run_program_tests({"source": mended})["ok"] and not nexus_worker.hints_for(mended, faults)
+
+
+def test_the_longer_card_for_a_round_is_true():
+    functions = nexus_worker.MORE.split("```")[1].removeprefix("kosika")
+    got = run_program_tests({"source": functions + """
+test "the functions on the card" {
+  expect digits_from_the_end(120) == [0, 2, 1]
+  expect shout_vowels("abe") == "AbE"
+  expect first_rise([3, 2, 5]) == 2
+  expect first_rise([3]) == -1
+  expect either_bit(12, 10) == 6
+}
+
+test "what it says to write instead" {
+  expect 3.power(2) == 9
+  expect 3.min(2) == 2
+  expect (7 / 2).floor() == 3
+  expect "abc".chars()[1] == "b"
+  expect "abcdefghijklmnopqrstuvwxyz".index_of("c").or(-1) == 2
+  expect "0123456789".contains("7")
+  expect "A".is_upper_letter()
+  expect [1, 2, 1].count(1) == 2
+  expect [1, 2] == [1, 2]
+  expect 2.to_fixed(2) == "2.00"
+}
+"""})
+    assert got["ok"], got
+
+
+def test_more_habits_are_put_right_by_rule():
+    wrong = """fn picked(xs: Number[], word: Text) -> Number[] {
+  let out = []
+  for x in xs {
+    if x > 1 && !(x == 3) { out.append(x) }
+    out.append(x // 2)
+  }
+  if xs.at(xs.len() - (1 + 0)) == 1 || word.chars().equals(xs) {
+    return []
+  } elif xs.length() > 9 {
+    return xs
+  } else {
+    return out
+  }
+}
+"""
+    right, notes = nexus_worker.tidied(wrong)
+    assert right == """fn picked(xs: Number[], word: Text) -> Number[] {
+  var out: Number[] = []
+  for x in xs {
+    if x > 1 and not (x == 3) { out = out.append(x) }
+    out = out.append((x / 2).floor())
+  }
+  if xs[xs.length() - (1 + 0)] == 1 or word.chars() == xs {
+    return []
+  } else if xs.length() > 9 {
+    return xs
+  }
+  return out
+}
+"""
+    assert notes and nexus_worker.tidied(right) == (right, [])
+
+
+@pytest.mark.parametrize("line", [
+    'let a = "x && y || !z // 2"', "let a = 5  // half of it // 2 is 2", "out = out.append(1)", "if a != b { return 1 }",
+    "let total = xs.concat(ys).length()"])
+def test_what_is_right_already_is_left_alone(line):
+    source = f"fn f(n: Number) -> Number {{\n  {line}\n  return n\n}}\n"
+    assert nexus_worker.tidied(source)[0] == source
+
+
+@pytest.mark.parametrize("line, hint", [
+    ("let a = xs.get(1)", "xs[i]"), ("let a = t[0]", "text.chars()[i]"), ('let a = t.append("b")', "+"), ("let a = n ** 2", "x.power(2)"),
+    ("let a = n ^ 2", "n % 2"), ("let a = n.xor(2)", "n % 2"), ("let a = (n > 1 ? 1 : 2)", "if a { b }"), ("let a = f(n - 1, t, xs)", "while loop"), ("let a = n.to_text(2)", "takes nothing"), ('let a = t >= "a"', "no order"), ("n = n + 1", "copy it"),
+    ("let a = t.is_digit()", "0123456789")])
+def test_a_hint_says_what_to_write_instead(line, hint):
+    program = f"fn f(n: Number, t: Text, xs: Number[]) -> Number {{\n  {line}\n  return n\n}}\n"
+    faults = nexus_worker.faults_of(run_program_tests({"source": program}))
+    assert faults and hint in nexus_worker.hints_for(program, faults), faults
+
+
+def test_a_fraction_where_a_whole_number_belongs_gets_a_hint():
+    program = 'fn half(n: Number) -> Number {\n  return n / 2\n}\n\ntest "half" {\n  expect half(5) == 2\n}\n'
+    assert ".floor()" in nexus_worker.hints_for(program, nexus_worker.faults_of(run_program_tests({"source": program})))
+    assert not nexus_worker.hints_for(program, ["expected half(5) == 2.5 (left is 1.25, right is 2.5)"])
+
+
+def test_arrows_and_letter_questions_are_written_as_kosika_has_them():
+    source = """fn words_in(name: Text) -> Text[] {
+  let parts = name.split(".").concat(name.split(" (").filter(t => t.length() > 0 and t != ")")).filter((p) => p != "")
+  return parts.map(p => p.chars().filter(c => c.is_alpha() or c.is_digit()).join(""))
+}
+test "words" { expect words_in("a1-.B2 (c") == ["a1", "B2c", "a1B2", "c"] }"""
+    mended, notes = nexus_worker.tidied(source)
+    assert "=>" not in mended and len(notes) == 2, mended
+    assert run_program_tests({"source": mended})["ok"], (mended, run_program_tests({"source": mended}))
+    assert nexus_worker.tidied(mended) == (mended, [])
+    for left in ('  let a = "xs.filter(x => x)"\n', "  let a = xs.map(x => { x })\n"):
+        assert nexus_worker.arrows(left) == left
+
+
+def test_a_lone_quote_and_a_letter_by_its_place_are_mended():
+    source = """fn marks(line: Text, xs: Text[]) -> Number {
+  var n = 0
+  for i in 0.until(line.length()) {
+    if line[i] == '"' or line[i] == "'" { n = n + 1 }
+    if ['"'].contains(xs[0]) { n = n + 10 }
+  }
+  return n
+}
+test "marks" { expect marks("a'b", ["x"]) == 1 }"""
+    mended, _ = nexus_worker.tidied(source)
+    assert "xs[0]" in mended and run_program_tests({"source": mended})["ok"], mended
+    assert nexus_worker.tidied(mended) == (mended, [])
+    fine = 'fn f(a: Text) -> Text {\n  return "say \'x\' or a[0]" + a\n}\n'
+    assert nexus_worker.tidied(fine) == (fine, [])
+
+
+def test_a_question_asked_the_wrong_way_round_is_named():
+    turned = """fn kind(declared: Text) -> Text {
+  let low = declared.lower()
+  if "char".contains(low) { return "TEXT" }
+  return "NUMERIC"
+}
+test "kind" { expect kind("varchar(20)") == "TEXT" }"""
+    faults = nexus_worker.faults_of(run_program_tests({"source": turned}))
+    assert 'write low.contains("char")' in nexus_worker.hints_for(turned, faults)
+    letters = 'fn vowels(s: Text) -> Number { return (for c in s.chars() where "aeiou".contains(c) { c }).length() }\ntest "v" { expect vowels("A") == 1 }'
+    faults = nexus_worker.faults_of(run_program_tests({"source": letters}))
+    assert faults and not nexus_worker.hints_for(letters, faults)
+
+
+def test_an_ending_is_not_looked_for_with_index_of():
+    first = """fn root(word: Text) -> Text {
+  let at = word.index_of("s").or(-1)
+  if at >= 0 { return word.slice(0, at) }
+  return word
+}
+test "root" { expect root("tests") == "test" }"""
+    faults = nexus_worker.faults_of(run_program_tests({"source": first}))
+    assert "ends_with" in nexus_worker.hints_for(first, faults)
+    assert not nexus_worker.hints_for(first.replace("index_of", "ends_with"), faults)

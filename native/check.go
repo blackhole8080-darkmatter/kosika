@@ -1486,6 +1486,9 @@ func ModuleProblem(program *Program, path string, visible map[string]bool) strin
 		for _, field := range record.Fields {
 			used[baseType(field.Type)] = true
 		}
+		for _, borrow := range record.Borrows {
+			used[borrow.Owner] = true
+		}
 	}
 	for _, choice := range program.Choices {
 		for _, alternative := range choice.Alternatives {
@@ -1715,6 +1718,7 @@ func (c *checker) checkDeclarations() {
 	c.checkChoices()
 	c.checkShapes()
 	c.checkDefaults()
+	c.checkBorrows()
 	c.checkRecordMethods()
 	c.checkParallel()
 	c.checkBudgets()
@@ -1838,6 +1842,14 @@ func (c *checker) checkDeclarations() {
 }
 
 func (c *checker) checkFunction(name string, decl *FuncDecl) {
+	defer func() {
+		if caught := recover(); caught != nil {
+			if failure, ok := caught.(*CheckError); ok {
+				failure.Message += borrowedNote(decl)
+			}
+			panic(caught)
+		}
+	}()
 	c.inside = ""
 	if at := strings.Index(name, "$"); at > 0 {
 		c.inside = name[:at]
@@ -1934,7 +1946,8 @@ func (c *checker) checkRecordMethods() {
 			}
 			// A record is told apart by its fields when a program runs.
 			key := method + "\x00" + strings.Join(sorted, "\x00")
-			if owner, taken := shapes[key]; taken {
+			// A function both borrowed from one record is the same function.
+			if owner, taken := shapes[key]; taken && c.firstOwner(owner, method) != c.firstOwner(record.Name, method) {
 				checkFail("Record %s method %s is also on %s, which has exactly the same fields; give one of the methods another name", pyRepr(record.Name), pyRepr(method), pyRepr(owner))
 			}
 			shapes[key] = record.Name

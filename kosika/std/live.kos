@@ -1,0 +1,156 @@
+// Live apps and games: programs that answer a click, a key or the clock.
+//
+// An app is three plain functions, and Kosika calls them for you:
+//
+//   fn start() -> App                   how it begins
+//   fn on(app: App, event: Event) -> App    what each event changes
+//   fn look(app: App) -> View           what to show
+//
+// `App` is any record of yours. `kosika play FILE.kos` opens it in a page
+// on this computer, with nothing to install and nothing sent anywhere.
+//
+// None of the three can reach a file, the network or a model, so the same
+// events always give the same app, and `kosika test` tries a whole game by
+// calling `on` with events you make, such as `Event("add")` or
+// `Event(name: "tick", seconds: 0.1, held: ["left"])`.
+//
+// `{..app, score: app.score + 1}` is the app with one field changed.
+
+export [
+  Event, View, Drawn,
+  stack, row, heading, words, button, field, tickbox, picture, ticking, dressed,
+  box, disc, stroke, letters,
+  is_held,
+]
+
+// Something that happened. `name` says what:
+//
+//   a button's own name     it was pressed
+//   a field's own name      somebody typed; `text` is all it now holds
+//   a tickbox's own name    it was changed; `text` is "yes" or "no"
+//   "key"                   a key went down; `key` is "left", "right", "up",
+//                           "down", "space", "enter", "escape" or the letter
+//   "point"                 the picture was pressed at `x`, `y`
+//   "tick"                  the clock moved on by `seconds`
+//
+// `held` lists every key and button that is down at this moment. `chance` is
+// a fresh number from 0 up to 1, for dice and surprises.
+record Event {
+  name: Text
+  text: Text = ""
+  key: Text = ""
+  held: Text[] = []
+  x: Number = 0
+  y: Number = 0
+  seconds: Number = 0
+  chance: Number = 0
+}
+
+// One part of what is shown, and the parts inside it. Make it with the
+// functions below rather than by hand.
+record View {
+  kind: Text
+  text: Text = ""
+  name: Text = ""
+  items: View[] = []
+  drawn: Drawn[] = []
+  width: Number = 0
+  height: Number = 0
+  color: Text = ""
+  ticks: Number = 0
+  css: Text = ""
+}
+
+// One mark in a picture. x runs right and y runs down, from the top left.
+record Drawn {
+  kind: Text
+  x: Number
+  y: Number
+  width: Number = 0
+  height: Number = 0
+  color: Text = "white"
+  text: Text = ""
+}
+
+// Parts one under another.
+fn stack(items: View[]) -> View { return View(kind: "stack", items: items) }
+
+// Parts side by side, going to a new line where there is no more room.
+fn row(items: View[]) -> View { return View(kind: "row", items: items) }
+
+fn heading(text: Text) -> View { return View(kind: "heading", text: text) }
+
+fn words(text: Text) -> View { return View(kind: "words", text: text) }
+
+// Pressing it sends an event called `name`. While it is down, `name` is also
+// in `held`, so a button can steer a game on a phone as a key does.
+fn button(text: Text, name: Text) -> View {
+  return View(kind: "button", text: text, name: name)
+}
+
+// A line to type in. `text` is what it holds and `label` says what it is for.
+fn field(label: Text, name: Text, text: Text) -> View {
+  return View(kind: "field", name: name, text: text, items: [words(label)])
+}
+
+fn tickbox(label: Text, name: Text, ticked: Bool) -> View {
+  return View(kind: "tickbox", name: name, text: if ticked { "yes" } else { "no" }, items: [words(label)])
+}
+
+// A picture to draw or play in. Marks are painted in order, the last on top.
+fn picture(width: Number, height: Number, color: Text, drawn: Drawn[]) -> View {
+  return View(kind: "picture", width: width, height: height, color: color, drawn: drawn)
+}
+
+// Asks for a "tick" event `times` times a second, 60 at most. Leave it out
+// and the app rests until somebody does something.
+fn ticking(view: View, times: Number) -> View { return {..view, ticks: times} }
+
+// The whole page in a style: `dressed(view, style_css(style))`, with a style
+// from std/style.kos. Leave it out for Kosika's plain page.
+fn dressed(view: View, css: Text) -> View { return {..view, css: css} }
+
+fn box(x: Number, y: Number, width: Number, height: Number, color: Text) -> Drawn {
+  return Drawn(kind: "box", x: x, y: y, width: width, height: height, color: color)
+}
+
+// A filled circle around its middle, x, y.
+fn disc(x: Number, y: Number, radius: Number, color: Text) -> Drawn {
+  return Drawn(kind: "disc", x: x, y: y, width: radius, color: color)
+}
+
+// A line from x, y to to_x, to_y.
+fn stroke(x: Number, y: Number, to_x: Number, to_y: Number, color: Text) -> Drawn {
+  return Drawn(kind: "stroke", x: x, y: y, width: to_x - x, height: to_y - y, color: color)
+}
+
+// Text in a picture, starting at x with its middle at y, `size` tall.
+fn letters(x: Number, y: Number, text: Text, size: Number, color: Text) -> Drawn {
+  return Drawn(kind: "letters", x: x, y: y, text: text, height: size, color: color)
+}
+
+fn is_held(event: Event, key: Text) -> Bool { return event.held.contains(key) }
+
+test "a view holds its parts in order" {
+  expect stack([heading("Hello"), button("Go", "go")]).items[1].name == "go"
+}
+
+test "a view rests unless it asks for ticks" {
+  expect words("still").ticks == 0
+  expect ticking(words("moving"), 30).ticks == 30
+}
+
+test "a tickbox says yes or no" {
+  expect tickbox("Done", "done", true).text == "yes"
+  expect tickbox("Done", "done", false).text == "no"
+}
+
+test "a stroke keeps how far it goes" {
+  expect stroke(10, 10, 30, 5, "red").width == 20
+  expect stroke(10, 10, 30, 5, "red").height == 0 - 5
+}
+
+test "what is held is known" {
+  expect is_held(Event(name: "tick", held: ["left"]), "left")
+  expect not is_held(Event("tick"), "left")
+}

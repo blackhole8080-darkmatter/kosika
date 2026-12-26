@@ -891,6 +891,19 @@ func (p *Parser) parseRecord() *RecordDecl {
 			p.recordMethods = append(p.recordMethods, method)
 			continue
 		}
+		if p.check("borrow") && p.peek().Value != ":" {
+			p.advance()
+			names := []string{p.identifier()}
+			for p.accept(",") {
+				names = append(names, p.identifier())
+			}
+			p.expect("from")
+			owner := p.identifier()
+			for _, name := range names {
+				record.Borrows = append(record.Borrows, Borrow{name, owner})
+			}
+			continue
+		}
 		private := false
 		if p.check("private") {
 			p.advance()

@@ -126,3 +126,27 @@ def test_every_part_says_what_it_holds_when_empty():
 
     assert set(kosi_parts.EMPTY) == {view for view, _ in kosi_parts.PARTS}
     assert all(line.strip() for line in kosi_parts.EMPTY.values())
+
+
+def test_the_sun_has_a_sphere_for_every_helper_and_is_kept(tmp_path, monkeypatch):
+    from kosika import kosi_door, kosi_parts
+
+    monkeypatch.setattr(kosi_door, "kosi_home", lambda: tmp_path)
+    monkeypatch.setattr(kosi_parts, "_suns", {})
+    sun = kosi_parts.sun(["Coach", "Doctor"])
+    assert "error" not in sun, sun
+    assert sun["problems"] == [] and len(sun["forms"]) == len(sun["states"]) == 5
+    assert len(sun["moons"]) == len(sun["ways"]) == 2 and sun["helpers"] == ["Coach", "Doctor"]
+    # kept: other names for as many helpers do not run Kosika again
+    monkeypatch.setattr(kosi_parts, "_suns", {})
+    monkeypatch.setattr(kosi_door, "run_kos", lambda *a, **k: {"error": "should not run"})
+    again = kosi_parts.sun(["Desk", "Doctor"])
+    assert again["forms"] == sun["forms"] and again["helpers"] == ["Desk", "Doctor"]
+
+
+def test_only_helpers_kosi_can_hand_a_job_to_are_named(monkeypatch):
+    from kosika.kosi_helpers import Helpers
+
+    helpers = Helpers(None)
+    monkeypatch.setattr(helpers, "here", lambda: {"doctor": "1", "coach": "2", "kosi": "3", "my_own_agent": "4"})
+    assert helpers.names() == ["Coach", "Doctor"]

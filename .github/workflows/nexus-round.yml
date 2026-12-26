@@ -76,12 +76,22 @@ jobs:
         if: steps.ready.outputs.go == 'yes'
         env:
           OLLAMA_MODELS: /home/runner/ollama-models
+          OLLAMA_NUM_PARALLEL: "1"
+          OLLAMA_CONTEXT_LENGTH: "16384"  # six tries are a long talk; a short memory would drop the card of the language
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
           sudo systemctl stop ollama || true
           nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           for i in $(seq 30); do curl -fs http://127.0.0.1:11434/api/version && break; sleep 1; done
           ollama pull qwen3:4b-instruct
+
+      - name: Sanjaya, who reads the news feeds (public, from kosika-agents)
+        if: steps.ready.outputs.go == 'yes'
+        run: |
+          git clone -q --depth 1 https://github.com/blackhole8080-darkmatter/kosika-agents "$RUNNER_TEMP/kosika-agents" || true
+          if [ -f "$RUNNER_TEMP/kosika-agents/agents/news/sanjaya.kos" ]; then
+            echo "NEXUS_NEWS=$RUNNER_TEMP/kosika-agents/agents/news/sanjaya.kos" >> "$GITHUB_ENV"
+          fi
 
       - name: One round
         if: steps.ready.outputs.go == 'yes'

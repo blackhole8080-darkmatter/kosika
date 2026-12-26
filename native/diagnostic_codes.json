@@ -6,6 +6,7 @@
   "check/assignment-to-immutable": "An assignment targets a binding that is not declared mutable.",
   "check/assignment-to-unknown": "An assignment targets a name that is not in scope.",
   "check/board": "A board is declared or signed in a way that cannot be honoured.",
+  "check/borrow": "A record cannot borrow the function it names from another record.",
   "check/branch-type-mismatch": "Branches of a conditional or match produced different types.",
   "check/budget": "A workflow's budget repeats a kind or is out of range.",
   "check/capability-denied": "An agent attempted a capability it does not hold.",
@@ -126,6 +127,7 @@
  },
  "help": {
   "check/assignment-to-immutable": "Declare it with `var` to change it later.",
+  "check/borrow": "Name a function that the other record has: `borrow price from Item`.",
   "check/captured-variable": "Pass the value in as a parameter, or write a named `fn` inside this one, which may use it.",
   "check/endless-type": "Make the field that recurs optional (`next: Node?`) or a list (`kids: Node[]`), or add a leaf alternative.",
   "check/exhaustiveness": "Name every alternative of a choice, or end a match on a scalar with `case _ { ... }`.",
@@ -326,6 +328,10 @@
   [
    "check/workflow-for",
    "a `for` step goes through a list|names its item .* already a name|ends with the `for` step|needs a bound: write|^Step '[^']+' limit must be 1 through 1000"
+  ],
+  [
+   "check/borrow",
+   "^Record '.*' cannot borrow "
   ],
   [
    "check/record-update",

@@ -10,10 +10,24 @@ other pages.
 - Kosi's body (162 cells, 7 shapes, nucleus): `examples/front_door/kosi_orb.kos`,
   run by Kosika's Go engine beside the launcher (kept on disk after the first
   time), or Studio's `GET /api/kosi/body`.
+- In the gold look Kosi is a sun of molten gold (`sun.go`, `sun_light.go`):
+  its surface is spread over those same cells, so all the forms are still there.
+  The halo, the arches of fire and a small sphere for each helper Kosi can hand
+  a job to come from `kosika/app_assets/kosi_sun.kos` (the hologram of
+  `std/hologram_agents.kos`), by the engine or Studio's `GET /api/kosi/sun`,
+  which also names the helpers. The halo takes the shape of what Kosi is really
+  doing (`doing` in `sun.go`): resting, listening while you type, thinking,
+  working on its steps, answering. The status bar says it in a word, in amber
+  only when Kosi needs your yes. A helper that took part in the answer shines.
+  "Motion: off" makes it stand still (`motion.txt`); until you choose, Windows'
+  own "Animation effects" setting decides. With motion off the window draws once
+  a second, and at once when something happens. A computer that takes too long
+  over a picture draws fewer points, each number with its own even spread. The white-line look keeps the line orb.
 - The sky behind Kosi (stars in three depths, spiral galaxies, the cosmic web)
   and the ship's ring and trail: `kosika/app_assets/kosi_cosmos.kos`, from
   Studio's `GET /api/kosi/cosmos` or the engine, kept likewise. Far stars
   barely move as Kosi turns, near ones drift; as a ship they streak past.
+  The whole sky is put in one picture (`sky_light.go`), not a shape a star.
 - Asks: Studio's `POST /api/kosi/ask`. The window shows **how Kosi planned**
   (the tools it picked, each connected or not, by the Brain or word rules, and
   why), then **each step as it was done**, with its time, then what the tools said.
@@ -83,6 +97,7 @@ The launcher builds it in (`python desktop/build.py`). On its own:
     go build -ldflags "-H=windowsgui -s -w" -o kosi.exe ./kosi/cmd/kosi
     kosi.exe -studio "http://127.0.0.1:PORT/?token=..."   # the address Studio prints
     kosi.exe -shot kosi.png                               # one frame to a picture
+    kosi.exe -shot kosi.png -shot-doing thinking          # listening, thinking, working, answering, waiting
 
 `Kosika Studio.exe --web` still opens the old WebView2 window on Studio's
 pages, as a way back while the native window is new.

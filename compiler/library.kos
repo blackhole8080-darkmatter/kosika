@@ -1,0 +1,796 @@
+// compiler/library.kos: what a program that stands alone needs for texts,
+// lists and records. It is Kosika too, built by the same compiler, and only
+// the functions a program uses go into its file.
+//
+// A value here is a whole number of 64 bits: a number itself, 1 or 0 for yes
+// and no, or the place in memory where a text, list, record or present
+// optional begins. These few words work on memory itself and exist only here:
+//
+//   word_at(place)           the 8 bytes there, as a number
+//   set_word(place, value)   puts 8 bytes there; set_byte puts one
+//   copy(from, to, count)    copies `count` words
+//   quotient(a, b)           whole division, towards zero
+//   byte_at(place)           one byte there
+//   write_out(to, place, n)  hands n bytes to the system; 1 is the screen
+//   read_in(place, n)        at most n bytes of the input; gives how many
+//   leave()                  stops the program with 1
+//
+// A text and a list are the same thing: a head of three words (how many
+// items, where they are, the store they are in), and items of one word each,
+// which for a text are its characters' numbers. A store begins with two
+// words: where its used part ends, and where it ends itself. So adding to
+// the end of the newest list in a store copies nothing. Written-out texts
+// lie in the program with 0 for the last two words: their items follow.
+//
+// A record is a word saying in which order its fields were written, then its
+// fields. What a value is, is told by a "shape": the words 1 Number, 2 Bool,
+// 3 Text, 4 list of (the shape after it), 5 optional (the same), or 6 and
+// the place of the table where the record's fields are listed.
+//
+// Memory is only ever taken, never given back, up to 4 GB.
+
+export [library]
+
+// Each function stands alone, with an empty line between.
+fn library() -> Text {
+  return "fn take(words: Number) -> Number {
+  let at = word_at(1610612736)
+  let next = at + 8 * words
+  if next > word_at(1610612744) { fail \"The program needs more than 4 GB of memory, which is all a program that stands alone may use\" }
+  set_word(1610612736, next)
+  return at
+}
+
+fn data(a: Number) -> Number {
+  let place = word_at(a + 8)
+  return if place == 0 { a + 24 } else { place }
+}
+
+fn length(a: Number) -> Number { return word_at(a) }
+
+fn empty(a: Number) -> Bool { return word_at(a) == 0 }
+
+fn boxed(value: Number) -> Number {
+  let at = take(1)
+  set_word(at, value)
+  return at
+}
+
+fn fresh(count: Number, room: Number) -> Number {
+  let at = take(5 + room)
+  set_word(at, count)
+  set_word(at + 8, at + 40)
+  set_word(at + 16, at + 24)
+  set_word(at + 24, at + 40 + 8 * count)
+  set_word(at + 32, at + 40 + 8 * room)
+  return at
+}
+
+fn part(a: Number, start: Number, end: Number) -> Number {
+  let at = take(3)
+  set_word(at, end - start)
+  set_word(at + 8, data(a) + 8 * start)
+  set_word(at + 16, word_at(a + 16))
+  return at
+}
+
+fn joined(a: Number, b: Number) -> Number {
+  let n = word_at(a)
+  let m = word_at(b)
+  if m == 0 { return a }
+  if n == 0 { return b }
+  let store = word_at(a + 16)
+  let end = data(a) + 8 * n
+  if store != 0 {
+    if word_at(store) == end and end + 8 * m <= word_at(store + 8) {
+      copy(data(b), end, m)
+      set_word(store, end + 8 * m)
+      let at = part(a, 0, n)
+      set_word(at, n + m)
+      return at
+    }
+  }
+  let at = fresh(n + m, 2 * (n + m))
+  copy(data(a), data(at), n)
+  copy(data(b), data(at) + 8 * n, m)
+  return at
+}
+
+fn lists_joined(a: Number, b: Number) -> Number {
+  if word_at(b) > 0 and word_at(a) + word_at(b) > 1000000 { fail \"array would exceed 1000000 elements\" }
+  return joined(a, b)
+}
+
+fn appended(a: Number, value: Number) -> Number {
+  let n = word_at(a)
+  if n >= 1000000 { fail \"array would exceed 1000000 elements\" }
+  let store = word_at(a + 16)
+  let end = data(a) + 8 * n
+  if store != 0 {
+    if word_at(store) == end and end + 8 <= word_at(store + 8) {
+      set_word(end, value)
+      set_word(store, end + 8)
+      let at = part(a, 0, n)
+      set_word(at, n + 1)
+      return at
+    }
+  }
+  let at = fresh(n + 1, 2 * n + 4)
+  copy(data(a), data(at), n)
+  set_word(data(at) + 8 * n, value)
+  return at
+}
+
+fn push(a: Number, value: Number) -> Number {
+  let n = word_at(a)
+  var end = data(a) + 8 * n
+  if end + 8 > word_at(word_at(a + 16) + 8) {
+    let wider = fresh(n, 2 * n + 8)
+    copy(data(a), data(wider), n)
+    set_word(a + 8, data(wider))
+    set_word(a + 16, word_at(wider + 16))
+    end = data(a) + 8 * n
+  }
+  set_word(end, value)
+  set_word(word_at(a + 16), end + 8)
+  set_word(a, n + 1)
+  return a
+}
+
+fn push_all(a: Number, b: Number) -> Number {
+  for i in 0 until word_at(b) { push(a, word_at(data(b) + 8 * i)) }
+  return a
+}
+
+fn digits(value: Number) -> Text {
+  let at = take(24)
+  var rest = if value < 0 { value } else { -value }
+  var place = at + 24 + 8 * 20
+  var count = 0
+  while rest != 0 or count == 0 {
+    let tens = quotient(rest, 10)
+    place -= 8
+    count += 1
+    set_word(place, 48 + tens * 10 - rest)
+    rest = tens
+  }
+  if value < 0 {
+    place -= 8
+    count += 1
+    set_word(place, 45)
+  }
+  set_word(at, count)
+  set_word(at + 8, place)
+  set_word(at + 16, 0)
+  return text_at(at)
+}
+
+fn slice(a: Number, start: Number, end: Number) -> Number {
+  if start < 0 or start > end or end > word_at(a) { fail f\"slice {start} to {end} is outside a value of length {word_at(a)}\" }
+  return part(a, start, end)
+}
+
+fn taken(a: Number, count: Number) -> Number {
+  if count < 0 { fail \"take needs a whole number that is not negative\" }
+  return part(a, 0, count.min(word_at(a)))
+}
+
+fn dropped(a: Number, count: Number) -> Number {
+  if count < 0 { fail \"drop needs a whole number that is not negative\" }
+  return part(a, count.min(word_at(a)), word_at(a))
+}
+
+fn alike(a: Number, b: Number, count: Number) -> Bool {
+  for i in 0 until count {
+    if word_at(a + 8 * i) != word_at(b + 8 * i) { return false }
+  }
+  return true
+}
+
+fn starts(a: Number, b: Number) -> Bool {
+  return word_at(b) <= word_at(a) and alike(data(a), data(b), word_at(b))
+}
+
+fn ends(a: Number, b: Number) -> Bool {
+  let more = word_at(a) - word_at(b)
+  return more >= 0 and alike(data(a) + 8 * more, data(b), word_at(b))
+}
+
+fn find(a: Number, b: Number, start: Number) -> Number {
+  let count = word_at(b)
+  let text = data(a)
+  let wanted = data(b)
+  for i in start to word_at(a) - count {
+    if alike(text + 8 * i, wanted, count) { return i }
+  }
+  return -1
+}
+
+fn holds(a: Number, b: Number) -> Bool { return find(a, b, 0) >= 0 }
+
+fn place_of(a: Number, b: Number) -> Number {
+  if word_at(b) == 0 { fail \"index_of needs a non-empty text to look for\" }
+  let at = find(a, b, 0)
+  return if at < 0 { 0 } else { boxed(at) }
+}
+
+fn chars(a: Number) -> Number {
+  let count = word_at(a)
+  if count > 100000 { fail \"chars produced more than 100000 parts\" }
+  let out = fresh(count, count)
+  for i in 0 until count { set_word(data(out) + 8 * i, part(a, i, i + 1)) }
+  return out
+}
+
+fn split(a: Number, b: Number) -> Number {
+  if word_at(b) == 0 { fail \"split needs a non-empty separator\" }
+  let out = fresh(0, 8)
+  var start = 0
+  var at = find(a, b, 0)
+  while at >= 0 {
+    push(out, part(a, start, at))
+    start = at + word_at(b)
+    at = find(a, b, start)
+  }
+  push(out, part(a, start, word_at(a)))
+  if word_at(out) > 100000 { fail \"split produced more than 100000 parts\" }
+  return out
+}
+
+fn join(a: Number, b: Number) -> Number {
+  let out = fresh(0, 16)
+  for i in 0 until word_at(a) {
+    if i > 0 { push_all(out, b) }
+    push_all(out, word_at(data(a) + 8 * i))
+  }
+  return out
+}
+
+fn replaced(a: Number, old: Number, new: Number) -> Number {
+  if word_at(old) == 0 { fail \"replace needs a non-empty text to look for\" }
+  let out = fresh(0, word_at(a) + 8)
+  var start = 0
+  var at = find(a, old, 0)
+  while at >= 0 {
+    push_all(out, part(a, start, at))
+    push_all(out, new)
+    start = at + word_at(old)
+    at = find(a, old, start)
+  }
+  push_all(out, part(a, start, word_at(a)))
+  if word_at(out) > 10000000 { fail \"replace would exceed 10000000 characters\" }
+  return out
+}
+
+fn repeated(a: Number, times: Number) -> Number {
+  if times < 0 { fail \"repeat needs a whole number that is not negative\" }
+  let count = word_at(a)
+  if count == 0 or times == 0 { return part(a, 0, 0) }
+  if times > 10000000 or times * count > 10000000 { fail \"repeat would exceed 10000000 characters\" }
+  let out = fresh(times * count, times * count)
+  for i in 0 until times { copy(data(a), data(out) + 8 * i * count, count) }
+  return out
+}
+
+fn is_space(c: Number) -> Bool {
+  return (c >= 9 and c <= 13) or (c >= 28 and c <= 32) or c == 133 or c == 160 or c == 5760 or (c >= 8192 and c <= 8202) or c == 8232 or c == 8233 or c == 8239 or c == 8287 or c == 12288
+}
+
+fn trimmed(a: Number, left: Number, right: Number) -> Number {
+  var start = 0
+  var end = word_at(a)
+  if left == 1 {
+    while start < end and is_space(word_at(data(a) + 8 * start)) { start += 1 }
+  }
+  if right == 1 {
+    while end > start and is_space(word_at(data(a) + 8 * end - 8)) { end -= 1 }
+  }
+  return part(a, start, end)
+}
+
+fn trim(a: Number) -> Number { return trimmed(a, 1, 1) }
+
+fn trim_start(a: Number) -> Number { return trimmed(a, 1, 0) }
+
+fn trim_end(a: Number) -> Number { return trimmed(a, 0, 1) }
+
+fn cased(a: Number, first: Number, change: Number) -> Number {
+  let count = word_at(a)
+  let out = fresh(count, count)
+  for i in 0 until count {
+    let c = word_at(data(a) + 8 * i)
+    if c > 127 { fail \"A program that stands alone can only change the case of plain English letters yet\" }
+    set_word(data(out) + 8 * i, if c >= first and c < first + 26 { c + change } else { c })
+  }
+  return out
+}
+
+fn upper(a: Number) -> Number { return cased(a, 97, -32) }
+
+fn lower(a: Number) -> Number { return cased(a, 65, 32) }
+
+fn digits_from(a: Number, start: Number) -> Number {
+  var at = start
+  while at < word_at(a) and word_at(data(a) + 8 * at) >= 48 and word_at(data(a) + 8 * at) <= 57 { at += 1 }
+  return at
+}
+
+fn to_number(text: Number) -> Number {
+  let a = trim(text)
+  let count = word_at(a)
+  let minus = count > 0 and word_at(data(a)) == 45
+  let start = if minus { 1 } else { 0 }
+  var at = digits_from(a, start)
+  if at == start { return 0 }
+  if at == count {
+    var value = 0
+    for i in start until count {
+      let digit = word_at(data(a) + 8 * i) - 48
+      value = value * 10 + (if minus { -digit } else { digit })
+    }
+    return boxed(value)
+  }
+  if word_at(data(a) + 8 * at) == 46 {
+    let more = digits_from(a, at + 1)
+    if more == at + 1 { return 0 }
+    at = more
+  }
+  if at < count {
+    let c = word_at(data(a) + 8 * at)
+    if c != 101 and c != 69 { return 0 }
+    at += 1
+    if at < count {
+      let sign = word_at(data(a) + 8 * at)
+      if sign == 43 or sign == 45 { at += 1 }
+    }
+    if digits_from(a, at) != count or at == count { return 0 }
+  }
+  fail \"A program that stands alone can only read whole numbers yet\"
+  return 0
+}
+
+fn item(a: Number, place: Number) -> Number {
+  let count = word_at(a)
+  let at = if place < 0 { place + count } else { place }
+  if at < 0 or at >= count { fail f\"Array index {place} is out of range\" }
+  return word_at(data(a) + 8 * at)
+}
+
+fn some(value: Number, shape: Number) -> Number {
+  return if word_at(shape) <= 2 { boxed(value) } else { value }
+}
+
+fn first(a: Number, shape: Number) -> Number {
+  return if word_at(a) == 0 { 0 } else { some(word_at(data(a)), shape) }
+}
+
+fn last(a: Number, shape: Number) -> Number {
+  let count = word_at(a)
+  return if count == 0 { 0 } else { some(word_at(data(a) + 8 * count - 8), shape) }
+}
+
+fn changed(a: Number, place: Number, value: Number) -> Number {
+  let count = word_at(a)
+  if place < 0 or place >= count { fail f\"position {place} is outside an array of length {count}\" }
+  let out = fresh(count, count)
+  copy(data(a), data(out), count)
+  set_word(data(out) + 8 * place, value)
+  return out
+}
+
+fn reversed(a: Number) -> Number {
+  let count = word_at(a)
+  let out = fresh(count, count)
+  for i in 0 until count { set_word(data(out) + 8 * i, word_at(data(a) + 8 * (count - 1 - i))) }
+  return out
+}
+
+fn sum(a: Number) -> Number {
+  var total = 0
+  for i in 0 until word_at(a) { total += word_at(data(a) + 8 * i) }
+  return total
+}
+
+fn least(a: Number) -> Number {
+  if word_at(a) == 0 { return 0 }
+  var best = word_at(data(a))
+  for i in 0 until word_at(a) { best = best.min(word_at(data(a) + 8 * i)) }
+  return boxed(best)
+}
+
+fn greatest(a: Number) -> Number {
+  if word_at(a) == 0 { return 0 }
+  var best = word_at(data(a))
+  for i in 0 until word_at(a) { best = best.max(word_at(data(a) + 8 * i)) }
+  return boxed(best)
+}
+
+fn seen_at(a: Number, value: Number, shape: Number) -> Number {
+  for i in 0 until word_at(a) {
+    if equal(word_at(data(a) + 8 * i), value, shape) { return i }
+  }
+  return -1
+}
+
+fn has(a: Number, value: Number, shape: Number) -> Bool { return seen_at(a, value, shape) >= 0 }
+
+fn index_of(a: Number, value: Number, shape: Number) -> Number {
+  let at = seen_at(a, value, shape)
+  return if at < 0 { 0 } else { boxed(at) }
+}
+
+fn unique(a: Number, shape: Number) -> Number {
+  let out = fresh(0, 8)
+  for i in 0 until word_at(a) {
+    let value = word_at(data(a) + 8 * i)
+    if seen_at(out, value, shape) < 0 { push(out, value) }
+  }
+  return out
+}
+
+fn before(a: Number, b: Number, shape: Number) -> Bool {
+  if word_at(shape) != 3 { return a < b }
+  let count = word_at(a).min(word_at(b))
+  for i in 0 until count {
+    let x = word_at(data(a) + 8 * i)
+    let y = word_at(data(b) + 8 * i)
+    if x != y { return x < y }
+  }
+  return word_at(a) < word_at(b)
+}
+
+fn sorted(a: Number, shape: Number) -> Number {
+  let count = word_at(a)
+  var from = fresh(count, count)
+  var to = fresh(count, count)
+  copy(data(a), data(from), count)
+  var width = 1
+  while width < count {
+    var start = 0
+    while start < count {
+      let middle = (start + width).min(count)
+      let end = (start + 2 * width).min(count)
+      var left = start
+      var right = middle
+      for at in start until end {
+        var from_right = left >= middle
+        if left < middle and right < end {
+          from_right = before(word_at(data(from) + 8 * right), word_at(data(from) + 8 * left), shape)
+        }
+        if from_right {
+          set_word(data(to) + 8 * at, word_at(data(from) + 8 * right))
+          right += 1
+        } else {
+          set_word(data(to) + 8 * at, word_at(data(from) + 8 * left))
+          left += 1
+        }
+      }
+      start = end
+    }
+    let other = from
+    from = to
+    to = other
+    width = width * 2
+  }
+  return from
+}
+
+fn equal(a: Number, b: Number, shape: Number) -> Bool {
+  let what = word_at(shape)
+  if what <= 2 or a == b { return a == b }
+  if what == 5 {
+    if a == 0 or b == 0 { return false }
+    if word_at(shape + 8) <= 2 { return word_at(a) == word_at(b) }
+    return equal(a, b, shape + 8)
+  }
+  if what == 6 {
+    var row = word_at(word_at(shape + 8))
+    let count = word_at(row)
+    row += 8
+    for i in 1 to count {
+      row += 8 + 8 * word_at(row)
+      if not equal(word_at(a + 8 * i), word_at(b + 8 * i), row + 8) { return false }
+      row += 8 + 8 * word_at(row)
+    }
+    return true
+  }
+  if word_at(a) != word_at(b) { return false }
+  if what == 3 { return alike(data(a), data(b), word_at(a)) }
+  for i in 0 until word_at(a) {
+    if not equal(word_at(data(a) + 8 * i), word_at(data(b) + 8 * i), shape + 8) { return false }
+  }
+  return true
+}
+
+fn is_plain(c: Number) -> Bool {
+  if c < 127 { return c >= 32 }
+  if c <= 160 or c == 173 or c == 5760 { return false }
+  if (c >= 8192 and c <= 8207) or (c >= 8232 and c <= 8239) or (c >= 8287 and c <= 8303) { return false }
+  return c != 12288 and c != 65279 and not (c >= 55296 and c <= 63743)
+}
+
+fn show_text(out: Number, a: Number) -> Number {
+  let quote = if holds(a, raw(\"'\")) and not holds(a, raw(\"\\\"\")) { 34 } else { 39 }
+  push(out, quote)
+  for i in 0 until word_at(a) {
+    let c = word_at(data(a) + 8 * i)
+    if c == quote or c == 92 {
+      push(out, 92)
+      push(out, c)
+    } else if c == 10 { push_all(out, raw(\"\\\\n\")) } else if c == 13 { push_all(out, raw(\"\\\\r\")) } else if c == 9 { push_all(out, raw(\"\\\\t\")) } else if is_plain(c) { push(out, c) } else {
+      push(out, 92)
+      push(out, if c < 256 { 120 } else { 117 })
+      var place = if c < 256 { 16 } else { 4096 }
+      while place > 0 {
+        let digit = quotient(c, place) % 16
+        push(out, if digit < 10 { 48 + digit } else { 87 + digit })
+        place = quotient(place, 16)
+      }
+    }
+  }
+  return push(out, quote)
+}
+
+fn show(out: Number, a: Number, shape: Number) -> Number {
+  let what = word_at(shape)
+  if what == 1 { return push_all(out, raw(digits(a))) }
+  if what == 2 { return push_all(out, if a == 1 { raw(\"True\") } else { raw(\"False\") }) }
+  if what == 3 { return show_text(out, a) }
+  if what == 5 {
+    if a == 0 { return push_all(out, raw(\"None\")) }
+    return show(out, if word_at(shape + 8) <= 2 { word_at(a) } else { a }, shape + 8)
+  }
+  if what == 4 {
+    push(out, 91)
+    for i in 0 until word_at(a) {
+      if i > 0 { push_all(out, raw(\", \")) }
+      show(out, word_at(data(a) + 8 * i), shape + 8)
+    }
+    return push(out, 93)
+  }
+  let table = word_at(word_at(shape + 8))
+  push(out, 123)
+  for i in 0 until word_at(table) {
+    let wanted = word_at(word_at(a) + 8 * i)
+    var row = table + 8
+    repeat wanted times {
+      row += 8 + 8 * word_at(row)
+      row += 8 + 8 * word_at(row)
+    }
+    if i > 0 { push_all(out, raw(\", \")) }
+    push(out, 39)
+    for j in 1 to word_at(row) { push(out, word_at(row + 8 * j)) }
+    push_all(out, raw(\"': \"))
+    row += 8 + 8 * word_at(row)
+    show(out, word_at(a + 8 + 8 * wanted), row + 8)
+  }
+  return push(out, 125)
+}
+
+fn write_text(a: Number, to: Number) -> Number {
+  let count = word_at(a)
+  let room = take(count + 1)
+  var end = room
+  for i in 0 until count {
+    let c = word_at(data(a) + 8 * i)
+    if c < 128 {
+      set_byte(end, c)
+      end += 1
+    } else {
+      var place = if c < 2048 { 64 } else if c < 65536 { 4096 } else { 262144 }
+      set_byte(end, quotient(c, place) + (if c < 2048 { 192 } else if c < 65536 { 224 } else { 240 }))
+      end += 1
+      while place > 1 {
+        place = quotient(place, 64)
+        set_byte(end, 128 + quotient(c, place) % 64)
+        end += 1
+      }
+    }
+  }
+  var at = room
+  while at < end {
+    let sent = write_out(to, at, end - at)
+    if sent <= 0 { leave() }
+    at += sent
+  }
+  return 0
+}
+
+fn tell(a: Number, shape: Number) -> Number {
+  let out = show(fresh(0, 256), a, shape)
+  push(out, 10)
+  return write_text(out, 1)
+}
+
+fn stop(a: Number) -> Number {
+  let out = push_all(fresh(0, 64), a)
+  push(out, 10)
+  write_text(out, 2)
+  leave()
+  return 0
+}
+
+fn read_all() -> Number {
+  let start = word_at(1610612736)
+  var end = start
+  var got = 1
+  while got > 0 {
+    if end + 65536 > word_at(1610612744) { fail \"The input is too long for a program that stands alone\" }
+    got = read_in(end, 65536)
+    if got > 0 { end += got }
+  }
+  set_word(1610612736, end + 8 - (end - start) % 8)
+  let out = fresh(0, end - start)
+  var at = start
+  while at < end {
+    let c = byte_at(at)
+    var more = if c < 128 { 0 } else if c < 224 { 1 } else if c < 240 { 2 } else { 3 }
+    var letter = if c < 128 { c } else if c < 224 { c - 192 } else if c < 240 { c - 224 } else { c - 240 }
+    while more > 0 {
+      at += 1
+      letter = letter * 64 + byte_at(at) - 128
+      more -= 1
+    }
+    push(out, letter)
+    at += 1
+  }
+  return out
+}
+
+fn bad(at: Number) -> Number {
+  fail f\"The input is not written as this program needs it (at letter {word_at(at) + 1})\"
+  return 0
+}
+
+fn letter_at(t: Number, at: Number) -> Number {
+  let place = word_at(at)
+  return if place < word_at(t) { word_at(data(t) + 8 * place) } else { -1 }
+}
+
+fn next_letter(t: Number, at: Number) -> Number {
+  var c = letter_at(t, at)
+  while c == 32 or (c >= 9 and c <= 13) {
+    set_word(at, word_at(at) + 1)
+    c = letter_at(t, at)
+  }
+  return c
+}
+
+fn pass(t: Number, at: Number, wanted: Number) -> Number {
+  if next_letter(t, at) != wanted { bad(at) }
+  set_word(at, word_at(at) + 1)
+  return 0
+}
+
+fn pass_word(t: Number, at: Number, wanted: Number) -> Number {
+  next_letter(t, at)
+  for i in 0 until word_at(wanted) {
+    if letter_at(t, at) != word_at(data(wanted) + 8 * i) { bad(at) }
+    set_word(at, word_at(at) + 1)
+  }
+  return 0
+}
+
+fn read_hex(t: Number, at: Number) -> Number {
+  var value = 0
+  repeat 4 times {
+    let c = letter_at(t, at)
+    let digit = if c >= 48 and c <= 57 { c - 48 } else if c >= 97 and c <= 102 { c - 87 } else if c >= 65 and c <= 70 { c - 55 } else { -1 }
+    if digit < 0 { bad(at) }
+    value = value * 16 + digit
+    set_word(at, word_at(at) + 1)
+  }
+  return value
+}
+
+fn read_text(t: Number, at: Number) -> Number {
+  pass(t, at, 34)
+  let out = fresh(0, 16)
+  var c = letter_at(t, at)
+  while c != 34 {
+    if c < 32 { bad(at) }
+    set_word(at, word_at(at) + 1)
+    if c == 92 {
+      let e = letter_at(t, at)
+      set_word(at, word_at(at) + 1)
+      c = if e == 34 or e == 92 or e == 47 { e } else if e == 110 { 10 } else if e == 116 { 9 } else if e == 114 { 13 } else if e == 98 { 8 } else if e == 102 { 12 } else if e == 117 { read_hex(t, at) } else { bad(at) }
+      if c >= 55296 and c < 56320 and letter_at(t, at) == 92 {
+        set_word(at, word_at(at) + 1)
+        pass(t, at, 117)
+        let low = read_hex(t, at)
+        if low < 56320 or low > 57343 { bad(at) }
+        c = 65536 + (c - 55296) * 1024 + low - 56320
+      }
+    }
+    push(out, c)
+    c = letter_at(t, at)
+  }
+  set_word(at, word_at(at) + 1)
+  return out
+}
+
+fn read_number(t: Number, at: Number) -> Number {
+  let minus = next_letter(t, at) == 45
+  if minus { set_word(at, word_at(at) + 1) }
+  let start = word_at(at)
+  let end = digits_from(t, start)
+  if end == start { bad(at) }
+  var value = 0
+  for i in start until end {
+    let digit = word_at(data(t) + 8 * i) - 48
+    value = value * 10 + (if minus { -digit } else { digit })
+  }
+  set_word(at, end)
+  let c = letter_at(t, at)
+  if c == 46 or c == 101 or c == 69 { fail \"A program that stands alone can only read whole numbers yet\" }
+  return value
+}
+
+fn read_record(t: Number, at: Number, table: Number) -> Number {
+  let count = word_at(table)
+  let out = take(count + 1)
+  let order = take(count + 1)
+  set_word(out, order)
+  pass(t, at, 123)
+  for given in 0 until count {
+    if given > 0 { pass(t, at, 44) }
+    let name = read_text(t, at)
+    pass(t, at, 58)
+    var row = table + 8
+    var found = -1
+    for i in 0 until count {
+      let shape = row + 8 + 8 * word_at(row)
+      if word_at(row) == word_at(name) and alike(row + 8, data(name), word_at(name)) {
+        for j in 0 until given {
+          if word_at(order + 8 * j) == i { bad(at) }
+        }
+        found = i
+        set_word(out + 8 + 8 * i, read_value(t, at, shape + 8))
+      }
+      row = shape + 8 + 8 * word_at(shape)
+    }
+    if found < 0 { bad(at) }
+    set_word(order + 8 * given, found)
+  }
+  pass(t, at, 125)
+  return out
+}
+
+fn read_value(t: Number, at: Number, shape: Number) -> Number {
+  let what = word_at(shape)
+  let c = next_letter(t, at)
+  if what == 1 { return read_number(t, at) }
+  if what == 2 {
+    pass_word(t, at, if c == 116 { raw(\"true\") } else { raw(\"false\") })
+    return if c == 116 { 1 } else { 0 }
+  }
+  if what == 3 { return read_text(t, at) }
+  if what == 5 {
+    if c == 110 {
+      pass_word(t, at, raw(\"null\"))
+      return 0
+    }
+    return some(read_value(t, at, shape + 8), shape + 8)
+  }
+  if what == 6 { return read_record(t, at, word_at(word_at(shape + 8))) }
+  let out = fresh(0, 8)
+  pass(t, at, 91)
+  if next_letter(t, at) != 93 {
+    push(out, read_value(t, at, shape + 8))
+    while next_letter(t, at) == 44 {
+      pass(t, at, 44)
+      push(out, read_value(t, at, shape + 8))
+    }
+  }
+  pass(t, at, 93)
+  return out
+}
+
+fn read_input(shape: Number) -> Number {
+  let t = read_all()
+  let at = boxed(0)
+  let value = read_value(t, at, shape)
+  if next_letter(t, at) != -1 { bad(at) }
+  return value
+}"
+}

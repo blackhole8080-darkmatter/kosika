@@ -29,13 +29,22 @@ type ShotSpec struct {
 	CardFile    string // a helper's question (a gate card), as JSON
 	Chat        string // where the status bar says Kosi's chat goes: laptop or cloud
 	At          float64
-	Nexus       bool // draw Nexus instead of Kosi
+	Studio      string // Studio's address, to take Kosi's body and helpers from
+	Doing       string // what Kosi is shown doing: listening, thinking, working, answering or waiting
+	Nexus       bool   // draw Nexus instead of Kosi
 }
 
 // Shot builds the body like the window does and draws one frame.
 func Shot(o Options, s ShotSpec) error {
 	o.Nexus = s.Nexus
 	w := New(o)
+	if s.Studio != "" {
+		st, err := parseStudio(s.Studio)
+		if err != nil {
+			return err
+		}
+		w.studio = st
+	}
 	w.loadBody()
 	if s.Nexus {
 		w.loadNexus()
@@ -101,7 +110,13 @@ func Shot(o Options, s ShotSpec) error {
 	gtx := layout.Context{Ops: &ops, Constraints: layout.Exact(image.Pt(s.W, s.H)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
 	w.travel = at * 0.12 * w.ship
 	w.last = at - 0.05
+	w.sun.clock, w.sun.spun = at, at*0.13
 	w.nx.came, w.nx.turned, w.nx.spun = true, at, at/4
+	if doing, err := w.pose(s.Doing, at); err != nil {
+		return err
+	} else {
+		w.sun.settle(doing, w.used)
+	}
 	w.layout(gtx, at)
 	if at > bootTime { // the words and the answer have finished opening
 		w.nx.lineAt, w.nx.cardAt = 0, 0
@@ -129,4 +144,36 @@ func readJSON(path string, into any) error {
 		return err
 	}
 	return json.Unmarshal(data, into)
+}
+
+// pose puts the window in the state that makes Kosi do this, so a picture
+// shows what the window itself would.
+func (w *Window) pose(doing string, at float64) (int, error) {
+	switch doing {
+	case "":
+	case "listening":
+		if w.ed.Text() == "" {
+			w.ed.SetText("What needs me today?")
+		}
+	case "thinking", "working":
+		w.asking, w.asked, w.askAt = true, "What needs me today?", at-5
+		w.think, w.peek = 1, 1
+		if doing == "working" {
+			w.livePlan, w.planAt = &plan{Tools: []string{"Studio"}, On: []bool{true}, By: "word rules"}, at-4
+			w.liveSteps, w.stepAt = []step{{Label: "Read Studio's briefing", Ms: 12}}, []float64{at - 3}
+		}
+	case "answering":
+		if w.ans == nil {
+			w.ans, w.asked, w.focus = &answer{Chat: map[string]any{"text": "Nothing needs you right now."}}, "What needs me today?", 1
+			w.talk = []talkTurn{{w.asked, "Nothing needs you right now."}}
+		}
+		w.ansAt = at - 1
+	case "waiting":
+		if w.question == nil {
+			return 0, fmt.Errorf("a picture of Kosi waiting needs a question: -shot-card")
+		}
+	default:
+		return 0, fmt.Errorf("Kosi cannot be shown %s", doing)
+	}
+	return w.doing(at), nil
 }

@@ -2875,6 +2875,10 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     from . import kosi_parts
 
                     self._json(200, kosi_parts.cosmos())
+                elif method == "GET" and url.path == "/api/kosi/sun":
+                    from . import kosi_parts
+
+                    self._json(200, kosi_parts.sun(kosi_helpers.Helpers(app).names()))
                 elif method == "GET" and url.path == "/api/kosi/nexus-mind":
                     self._json(200, nexus_mind.ready())
                 elif method == "POST" and url.path == "/api/kosi/nexus-ask/live":
@@ -2994,6 +2998,15 @@ def _handler(app: App, port_holder: list[int]) -> type[BaseHTTPRequestHandler]:
                     body = self._body(4 * 1024 * 1024)
                     try:
                         self._json(200, beat(str(body.get("text", "")), body.get("at", 0), body.get("scene")))
+                    except SoftwareError as exc:
+                        raise AppError(str(exc)) from exc
+                elif method == "POST" and url.path.startswith("/api/software/crew/"):
+                    # The editor's Crew panel: Writer (a free model, read back by Kosika), Animator, Rigger.
+                    from .software_page import SoftwareError, crew
+
+                    body = self._body(8 * 1024 * 1024)
+                    try:
+                        self._json(200, crew(url.path.rsplit("/", 1)[-1], body))
                     except SoftwareError as exc:
                         raise AppError(str(exc)) from exc
                 elif method == "POST" and url.path == "/api/software/critic":

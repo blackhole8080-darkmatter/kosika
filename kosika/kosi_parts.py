@@ -435,6 +435,47 @@ def cosmos() -> dict[str, Any]:
     return made
 
 
+# ------------------------------------------------------------ Kosi's gold sun
+
+_suns: dict[int, dict[str, Any]] = {}
+
+
+def sun(helpers: list[str]) -> dict[str, Any]:
+    """Kosi's gold sun, as app_assets/kosi_sun.kos works it out, with a small
+    sphere for each of these helpers. The points are kept on disk after the
+    first time, like Kosi's body; the names are added fresh."""
+
+    import hashlib
+    import json
+    from pathlib import Path
+
+    from . import kosi_door
+
+    count = len(helpers)
+    if count not in _suns:
+        ask = {"o": {"helpers": count}}
+        here = Path(__file__).parent
+        program = here / "app_assets" / "kosi_sun.kos"
+        # its shapes live in these modules, so a change there makes a new sun
+        made_of = [program, *(here / "std" / name for name in ("hologram_lab.kos", "hologram_agents.kos", "hologram.kos"))]
+        digest = hashlib.sha256(b"".join(f.read_bytes() for f in made_of) + json.dumps(ask).encode()).hexdigest()[:16]
+        kept = kosi_door.kosi_home() / f"sun-{digest}.json"
+        made: dict[str, Any] | None = None
+        if kept.is_file():
+            try:
+                made = json.loads(kept.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        if made is None:
+            made = kosi_door.run_kos(program, "kosi_sun", ask, calls=kosi_door.BODY_CALLS)
+            if "error" in made:
+                return made
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            kept.write_text(json.dumps(made), encoding="utf-8")
+        _suns[count] = made
+    return {**_suns[count], "helpers": helpers}
+
+
 # ------------------------------------------------------------ Nexus's engine
 
 _nexus: dict[str, Any] | None = None

@@ -26,6 +26,7 @@ from .ast import (
     static_function_references,
 )
 from .board import BoardError, lower_board
+from .borrowing import lower_borrows
 from .board import supplied_names as board_names
 from .builtin_methods import did_you_mean
 from .checker import CheckError, check
@@ -93,6 +94,7 @@ def _references(program: Program) -> set[str]:
     names: set[str] = set()
     for record in program.records:
         names.update(base_type(field.type_name) for field in record.fields)
+        names.update(borrow.owner for borrow in record.borrows)
     for tool in program.tools:
         names.add(tool.output)
         if tool.input:
@@ -526,7 +528,7 @@ def load_program(
         merged = lower_sugar(
             lower_thinking(
                 lower_model_evidence(
-                    lower_board(lower_memory(lower_direct(lower_ambient(merged))))
+                    lower_board(lower_memory(lower_direct(lower_ambient(lower_borrows(merged)))))
                 )
             )
         )

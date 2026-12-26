@@ -1,0 +1,115 @@
+// Stable particle identities let the painter connect each sample to the same
+// particle in the next phase or form. Rows hold x/y/z, outward lighting
+record OneMorph { frame: Number[][][] }
+fn pack(f: Number[][][]) -> OneMorph { return {frame:f} }
+// direction x/y/z, and intensity. All geometry and flow come from Kosika.
+record TejasMorph { dust: Number[][][] liquid: Number[][][] knot: Number[][][] crystal: Number[][][] }
+fn unit(t: Number) -> Number { return t-t.floor() }
+fn q(v: Number) -> Number { return (v*1000).round()/1000 }
+fn sample(i: Number) -> Number[] {
+ let y=1-2*(i+0.5)/2400
+ let t=i*137.507764
+ let r=(1-y*y).sqrt()
+ return [r*t.cos(),y,r*t.sin()]
+}
+// Exact periodic solution of v' = (U*cos(w*t)-v)/tau, then integrate v.
+// The forcing amplitude and direction vary across the cloud's rest positions;
+// the driver does not depend on tracer positions and there are no collisions.
+fn dust_response(phase: Number, inertia: Number) -> Number {
+ return (phase.sin()-inertia*phase.cos())/(1+inertia*inertia)
+}
+fn k_dust(i: Number,p: Number) -> Number[] {
+ let s=sample(i)
+ let j=unit(i*0.754877666)
+ let g=unit(i*0.569840291)
+ let a=11*(p+i*41).sin()+22*(s[1]*140+p).sin()
+ let x=s[0]*a.cos()+s[2]*a.sin()
+ let z=s[2]*a.cos()-s[0]*a.sin()
+ let y=s[1]
+ let r=0.24+1.20*j.sqrt()
+ let inertia=0.13+1.10*g*g
+ let sweep=0.20*dust_response(p+83*y+51*z,inertia)
+ let lift=0.16*dust_response(p+110*x-66*z,0.42+inertia)
+ let pulse=0.19*dust_response(2*p-95*y+30*x,2*inertia)
+ let rr=r+pulse
+ return [q(x*rr-z*sweep),q(y*rr*0.60+lift),q(z*rr+x*sweep),q(x),q(y),q(z),q(0.11+0.75*g*g+0.09*(p+150*y).sin())]
+}
+fn k_liquid(i: Number,p: Number) -> Number[] {
+ let s=sample(i)
+ let x=s[0]
+ let y=s[1]
+ let z=s[2]
+ let a=190*x+59*(148*y+p).sin()+43*(182*z-2*p).sin()
+ let b=190*y+59*(148*z+p).sin()+43*(182*x-2*p).sin()
+ let c=190*z+59*(148*x+p).sin()+43*(182*y-2*p).sin()
+ let heat=0.53*(a+b).sin()+0.30*(1.9*c+a-p).sin()+0.17*(3.7*b-2.1*c).sin()
+ let r=0.95+0.20*heat
+ let shift=8*(2*p+148*y).sin()
+ let xx=x*shift.cos()+z*shift.sin()
+ let zz=z*shift.cos()-x*shift.sin()
+ return [q(xx*r),q(y*r),q(zz*r),q(xx),q(y),q(zz),q((heat+1)/2)]
+}
+fn k_trefoil(i: Number,p: Number) -> Number[] {
+ let t=360*unit(i*0.61803398875)
+ let a=360*(i+0.5)/2400
+ let loop=2*t+8*p.sin()
+ let r=0.75+0.32*(3*t-8*p.cos()).cos()
+ let y=0.39*(3*t).sin()
+ let thick=0.185+0.043*(3*t+p).sin()
+ let rd=r+thick*a.cos()
+ let shade=0.52+0.38*(3*t-p).cos()
+ return [q(rd*loop.cos()),q(y+thick*a.sin()),q(rd*loop.sin()),q(a.cos()*loop.cos()),q(a.sin()),q(a.cos()*loop.sin()),q(shade)]
+}
+fn k_crystal(i: Number,p: Number) -> Number[] {
+ let u=unit(i*0.61803398875)
+ let v=unit(i*0.41421356237)
+ let a=if u+v<1 {u} else {1-u}
+ let b=if u+v<1 {v} else {1-v}
+ let c=1-a-b
+ let signx=if i%2==0 {1} else {0-1}
+ let signy=if (i/2).floor()%2==0 {1} else {0-1}
+ let signz=if (i/4).floor()%2==0 {1} else {0-1}
+ let pane=i%8
+ let low=a.min(b).min(c)
+ let plate=0.20*(low*480).sin()+0.058*(p+pane*45).sin()
+ let m=(1.49+plate)*(1+0.042*(p+pane*45).sin())
+ let prominence=(a.max(b).max(c)-low)*0.42
+ return [q(a*m*signx),q(b*m*signy),q(c*m*signz),signx*0.577,signy*0.577,signz*0.577,q(0.47+prominence+0.084*(p+pane*45).cos())]
+}
+fn form_dust(offset: Number) -> Number[][][] { return for k in 0 until 3 { for i in 0 until 2400 { k_dust(i,(offset+k)*30) } } }
+workflow dust() -> OneMorph { p=pack(form_dust(0)) }
+workflow dust_b() -> OneMorph { p=pack(form_dust(3)) }
+workflow dust_c() -> OneMorph { p=pack(form_dust(6)) }
+workflow dust_d() -> OneMorph { p=pack(form_dust(9)) }
+fn form_liquid() -> Number[][][] { return for k in 0 until 5 { for i in 0 until 2400 { k_liquid(i,k*72) } } }
+workflow liquid() -> OneMorph { p=pack(form_liquid()) }
+fn form_knot() -> Number[][][] { return for k in 0 until 5 { for i in 0 until 2400 { k_trefoil(i,k*72) } } }
+workflow knot() -> OneMorph { p=pack(form_knot()) }
+fn form_crystal() -> Number[][][] { return for k in 0 until 5 { for i in 0 until 2400 { k_crystal(i,k*72) } } }
+workflow crystal() -> OneMorph { p=pack(form_crystal()) }
+test "stable index makes a distinct particle in each form" {
+ d=k_dust(150,0)
+ l=k_liquid(150,0)
+ k=k_trefoil(150,0)
+ c=k_crystal(150,0)
+ expect d.length()==7 and d!=l and l!=k and k!=c
+}
+test "motion phases change the liquid and close a full cycle" {
+ a=k_liquid(1327,0)
+ b=k_liquid(1327,115)
+ c=k_liquid(1327,360)
+ expect a!=b and a==c
+}
+
+test "dust drag lags the driver and attenuates the displacement" {
+ clean=dust_response(90,0)
+ drag=dust_response(90,1)
+ shifted=dust_response(0,1)
+ expect clean==1 and drag==0.5 and shifted==0-0.5
+}
+test "dust motion closes a full cycle without teleporting" {
+ a=k_dust(213,0)
+ b=k_dust(213,30)
+ c=k_dust(213,360)
+ expect a==c and a!=b and (a[0]-b[0]).abs()<0.4 and (a[1]-b[1]).abs()<0.4 and (a[2]-b[2]).abs()<0.4
+}

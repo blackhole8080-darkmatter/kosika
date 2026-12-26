@@ -1,0 +1,79 @@
+// Kosika Software: "The Lookout", a scene made of ways of standing.
+//
+// Three travellers wait on a wet roof after rain. She has seen something in the sky, the young man
+// hears it behind them, and by the last shot all three are ready. Nobody walks: each shot is one
+// stance from std/software_stance.kos, alive with breath, wind and the face.
+// The people and the place are Kosika's own.
+//
+//   kosika-native run examples/software/lookout.kos --json > lookout.json
+
+import "std/software.kos"
+import "std/software_anime.kos"
+import "std/software_ik.kos"
+import "std/software_acting.kos"
+import "std/software_stance.kos"
+import "std/software_fx.kos"
+
+record Shot { scene: SwScene problems: Text[] }
+// One figure in one shot: from when to when, which stance, where and turned how far.
+record Mark { t0: Number t1: Number stance: Text mirror: Bool x: Number z: Number turn: Number }
+
+fn young() -> Mark[] {
+  return [{t0: 0, t1: 3.2, stance: "at_ease", mirror: false, x: 0.95, z: 0.1, turn: -14}, {t0: 3.204, t1: 5.6, stance: "at_ease", mirror: false, x: 0.95, z: -0.6, turn: -14},
+    {t0: 5.604, t1: 7.8, stance: "looking_back", mirror: true, x: 0.95, z: 0.1, turn: -26}, {t0: 7.804, t1: 10.5, stance: "ready", mirror: true, x: 1.0, z: -0.1, turn: 14}]
+}
+fn she() -> Mark[] {
+  return [{t0: 0, t1: 3.2, stance: "hand_on_hip", mirror: false, x: 0, z: 0.35, turn: 4}, {t0: 3.204, t1: 5.6, stance: "looking_up", mirror: false, x: 0, z: 0.35, turn: 12},
+    {t0: 5.604, t1: 7.8, stance: "hand_on_hip", mirror: false, x: 0, z: 0.35, turn: 4}, {t0: 7.804, t1: 10.5, stance: "ready", mirror: false, x: -0.1, z: 0.6, turn: 0}]
+}
+fn he() -> Mark[] {
+  return [{t0: 0, t1: 7.8, stance: "arms_folded", mirror: false, x: -1, z: 0, turn: 12}, {t0: 7.804, t1: 10.5, stance: "ready", mirror: true, x: -1.15, z: 0, turn: -24}]
+}
+
+fn acted(marks: Mark[], feels: SwBeat[], T: Number) -> SwTrack[] {
+  var body: SwTrack[] = []
+  for m in marks {
+    let pose = if m.mirror { st_mirror(st_stance(m.stance)) } else { st_stance(m.stance) }
+    let held = sw_pose(m.t0, m.t1, st_place(pose, m.x, m.z, m.turn))
+    body = if body.is_empty() { held } else { sw_over(body, held) }
+  }
+  // the stance carries the head, so the feeling moves only the face
+  return sw_join(body).concat(for tr in ac_play(feels, T) where not ["x", "y", "z"].contains(tr.axis) { tr })
+}
+
+fn lookout() -> SwScene {
+  let T = 10.5
+  let a = acted(young(), [{t: 0, what: "calm"}, {t: 5.8, what: "curious"}, {t: 7.8, what: "determined"}], T)
+  let b = acted(she(), [{t: 0, what: "calm"}, {t: 3.4, what: "curious"}, {t: 7.8, what: "determined"}], T)
+  let c = acted(he(), [{t: 0, what: "calm"}, {t: 7.8, what: "fierce"}], T)
+  let camera = [
+    sw_camera(0, [0.5, 0.62, 5.0], [0, 0.98, 0], 24), sw_camera(3.2, [0.1, 0.58, 4.5], [0, 0.98, 0], 25),
+    sw_camera(3.204, [0.75, 0.80, 2.7], [0, 1.28, 0.35], 26), sw_camera(5.6, [0.62, 0.72, 2.55], [0, 1.36, 0.35], 25),
+    sw_camera(5.604, [2.9, 1.25, 2.5], [0.75, 1.12, 0.1], 27), sw_camera(7.8, [2.7, 1.3, 2.4], [0.75, 1.16, 0.1], 26),
+    sw_camera(7.804, [-0.5, 0.42, 4.5], [-0.05, 0.84, 0.1], 29), sw_camera(T, [-0.15, 0.40, 4.0], [-0.05, 0.92, 0.1], 31)]
+  let props: SwProp[] = [
+    {kind: "kit: anime, young man, clean shaven, spiky hair, sharp eyes, no jewellery", at: [0, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, young woman, long hair, no jewellery, crimson coat, gold sash", at: [1, 0, 0], size: 1, t0: 0, t1: T},
+    {kind: "kit: anime, broad warrior, topknot, full beard, heavy brow, armbands, red sash", at: [2, 0, 0], size: 1, t0: 0, t1: T},
+    sw_life(0, "l", 0.6, 0, T), sw_life(1, "r", 0.6, 0, T), sw_life(2, "l", 0.5, 0, T),
+    sw_city(-80, 26, 90, 3, 520, 0, T), sw_terrace(0, 0.3, 15, 15, 80, 0, T), sw_dressing(0, 0.3, 15, 15, 3, 0.6, 0, T), sw_blow(-3, 1.2, 0, T)]
+  let fires = for q in sw_bowls(0, 0.3, 15, 15) { sw_fire(q[0], q[1], 0.95, 0, T) }
+  let beats: SwBeat[] = [{t: 0, what: "three travellers wait"}, {t: 3.2, what: "she looks up"}, {t: 5.6, what: "he hears it behind them"}, {t: 7.8, what: "ready"}]
+  return sw_with_look(sw_scene("The Lookout", T, sw_figure().concat(sw_figure_as("rival", 1)).concat(sw_figure_as("g2", 1)), a.concat(sw_as("rival", b)).concat(sw_as("g2", c)), camera, props.concat(fires), beats), "sandhya")
+}
+
+fn shot() -> Shot {
+  let s = lookout()
+  return {scene: s, problems: sw_problems(s)}
+}
+
+workflow main() -> Shot {
+  step make {
+    let out: Shot = shot()
+    return out
+  }
+}
+
+test "three travellers stand, and the scene has no problem" {
+  expect shot().problems == []
+}

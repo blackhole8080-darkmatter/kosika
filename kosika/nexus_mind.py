@@ -351,13 +351,15 @@ def rest(worker: subprocess.Popen[str] | None = None) -> None:
 
 
 def think(text: str, history: list[tuple[str, str]], chosen: dict[str, str], runner: str,
-          told: Callable[[str], None], tried: Callable[[dict[str, Any]], None] | None = None) -> str:
-    """One turn in the worker. told hears each step, and tried each try at a
+          told: Callable[[str], None], tried: Callable[[dict[str, Any]], None] | None = None,
+          tries: int = 0, patience: float | None = None) -> str:
+    """One turn in the worker. tries, when nobody is waiting at a window, gives a
+    program that many tries and a longer card of the language. told hears each step, and tried each try at a
     program, while it is written and once it is tested. Raises RuntimeError in words when it fails."""
 
     global _kept, _rest
     given = {**chosen, "text": text, "history": history, "kosika_python": sys.executable, "root": str(ROOT),
-             **job_of(text)}
+             **job_of(text), **({"tries": tries} if tries else {})}
     with _turn_lock:
         if _rest is not None:
             _rest.cancel()
@@ -369,7 +371,7 @@ def think(text: str, history: list[tuple[str, str]], chosen: dict[str, str], run
                 _kept = (runner, _start(runner))
             worker = _kept[1]
             try:
-                said = _turn(worker, given, told, tried)
+                said = _turn(worker, given, told, tried, patience or PATIENCE)
             except _Silent:
                 # A kept process may have died between two asks: once more, fresh.
                 _drop()
@@ -392,14 +394,14 @@ class _Silent(Exception):
 
 
 def _turn(worker: subprocess.Popen[str], given: dict[str, Any], told: Callable[[str], None],
-          tried: Callable[[dict[str, Any]], None] | None) -> str:
+          tried: Callable[[dict[str, Any]], None] | None, patience: float) -> str:
     late = threading.Event()
 
     def stop() -> None:
         late.set()
         worker.kill()
 
-    clock = threading.Timer(PATIENCE, stop)
+    clock = threading.Timer(patience, stop)
     clock.start()
     heard = False
     try:
@@ -429,7 +431,7 @@ def _turn(worker: subprocess.Popen[str], given: dict[str, Any], told: Callable[[
     finally:
         clock.cancel()
     if late.is_set():
-        raise RuntimeError(f"no answer in {int(PATIENCE)} seconds")
+        raise RuntimeError(f"no answer in {int(patience)} seconds")
     if heard:
         raise RuntimeError("it stopped without an answer")
     raise _Silent

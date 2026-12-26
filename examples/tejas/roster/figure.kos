@@ -1,0 +1,9 @@
+import "std/anatomy3d.kos"
+import "std/motion3d.kos"
+import "std/rig3d.kos"
+workflow main() -> M3Actor { body = a3_body(r3_slim()) }
+test "the existing standing figure joints are present" {
+ actor = a3_body(r3_slim())
+ expect actor.rig.bones.length() == 32
+ expect actor.parts.length() > 20
+}

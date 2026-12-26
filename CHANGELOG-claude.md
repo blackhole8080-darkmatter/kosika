@@ -2,6 +2,51 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Kosi's window is lighter to draw, and shows the answer
+
+Changed: a trial on the laptop gave under 20 frames a second, stripes on the sun, and an answer lost
+under 19 steps. The sky is now one picture instead of thousands of shapes for the GPU; the sun's work
+is split over a few cores; each number of points has its own even spread; "Motion: off" draws once a
+second; and a long list of steps is cut short so that what the tools said always has its room.
+
+Tests run: `go test ./kosi`, `go vet` for Linux and Windows. The sun takes 6.5 ms a picture in the
+cloud (8.9 before). On the laptop, in the background with other programs running: 29 frames a second
+instead of 19 to 20, half the graphics chip instead of all of it, and 1 frame a second with motion off.
+
+Untested: the window in front on the laptop.
+
+## 2026-12-25 · Slimmer shoulders, and a cloak that gives way to a sword
+
+Changed: `software/figure.js`, `sculpt.js`, `wardrobe.js`, `styles.js`, `cloth.js`, `player.html`,
+`tests/test_software_page.py`. Film figures only; the grey, chalkboard and comic figures are as they were.
+
+- Shoulders were 30% of a figure's height. They are now about 27%, as on a person, and less for women.
+  Broad warriors stay broader. Only the shoulder joint moves as the figure is drawn, so elbows,
+  hands and swords stay exactly where the scene put them, and no saved key changes.
+- Long hair lies on the shoulders, front or back, instead of going through them, also when the head turns.
+- A cloak now gives way just before a quick sword and flies out again after it. Before, a cut faster than
+  about 5 m/s went straight through. When a shot opens with a sword behind the back, the cloth now
+  settles on the right side of it. With the slimmer shoulders it also bunches less.
+
+Measured: a sword stood in the cloak in 72 of 16,464 moments of "The long duel", now in none. In 16
+made-up cuts at 6 to 28 m/s it was 9.7% of the moments, now none.
+
+Tests run: `tests/test_software_page.py` and `test_software_film.py`, 44, two of them new. No `.kos` file changed.
+
+Untested: live playback on a laptop. Hair does not feel raised arms, only the shoulders and chest.
+
+## 2026-12-25 · Kosi's window shows a sun of molten gold
+
+Changed: in the gold look Kosi's body is now the hologram sun of `std/hologram_agents.kos`, worked
+out by `kosika/app_assets/kosi_sun.kos` and painted by `desktop/kosi/sun.go`. Its halo takes the shape
+of what Kosi is really doing, with a small sphere for every helper. The status bar says the state in a
+word and Studio, Ollama and the router say on or off. Amber (now orange) is kept for "asks first" and
+is no longer Kosi's gold. "Motion: off" stands the sun still. The white-line look keeps its orb.
+
+Tests run: `go test ./kosi`, `tests/test_kosi_parts.py`, `kosi_sun.kos` on both engines.
+
+Untested: a real screen, Windows by hand, and the laptop's speed (9 ms a picture on a cloud CPU).
+
 ## 2026-12-25 · A room where the agents talk
 
 Changed: `kosika/app_assets/agent_room.kos` holds the rules, the reading and the page of the agents'
@@ -79,6 +124,100 @@ film's moves.
 
 Untested: the left arm in a film, two hands at once, and a hand that holds something.
 
+## 2026-12-25 · Different people, and real ears
+
+Changed: `software/figure.js`, `sculpt.js`, `styles.js`, `player.html`, `software/README.md`. New:
+`examples/software/six_faces.kos`. Eighteen kit phrases ("long face", "heart face", "wide nose", "full
+lips", "close set eyes" and so on) change the bone under a film figure's face. The head is built, drawn
+and painted once and then drawn out into that person, so the eyes, paint and beard follow, and hair
+follows the skull. Words add up. Ears are now modelled (rolled rim, inner fold, bowl, flap and lobe) and
+hair grows round them; they can be big, small or pointed. Eyes can be named in six colours.
+
+Every film figure gets the new ears. A face with none of the new words is otherwise as it was.
+
+Tests run: `tests/test_software_page.py` and `test_software_film.py` 42, one of them new: each phrase
+moves its own feature, the painter can undo every shape to a hundredth of a millimetre, the neck still
+meets the head, and both ears match. `six_faces.kos` 1 on both engines; program hashes.
+
+Untested: live playback on a laptop. Hats and headphones over the new ears were not looked at.
+
+## 2026-12-25 · Stronger fight poses
+
+Changed: `software/life.js`, `cloth.js`, `player.html`, `std/software.kos`, `long_duel_dusk.kos`. A new
+prop, `sw_power(who, amount, t0, t1)`, gives a fighter a low, wide stance with the back foot turned out
+and the hips side-on, draws the weight back before a fast cut and drives it in behind, and throws the
+free arm the other way. It is worked out as the shot is drawn, so it adds no key and `long_duel.kos` is
+unchanged. The feet are planted again after it, and it lets go in a leap or a fall. Cloth now rides over
+a sword held against it.
+
+Tests run: `tests/test_software_page.py` and `test_software_film.py` 41, two of them new;
+`std/software.kos` 26 on both engines; program hashes. Over the whole duel, 12 drawings a second, no
+blade enters a body and a planted foot moves 2 cm at most, in one landing.
+
+Untested: live playback on a laptop. A very fast cut can still pass through cloth, and the cloak
+bunches up behind the shoulders in quick moves.
+
+## 2026-12-25 · The long duel, polished
+
+Changed: `software/cloth.js`, `styles.js`, `player.html`. A cloak's clasps and cord now lie on the
+sculpted chest of whoever wears them, instead of standing off it like pins. The cloak has pleats that
+are gathered at the shoulders and open towards the hem, shaped and painted light and dark. In the two
+styles with a "beam" trail (sandhya, vira) a sword cut is a thin line of light with fine strokes behind
+it, not a white slab, and a cut that passes close to the lens fades, so it no longer whites out a shot.
+
+Tests run: `tests/test_software_page.py` 35, with a new one: pleats only stand out from the back, the
+border keeps its colour, and the clasps lie on the chest on two builds.
+
+Untested: live playback on a laptop. Swords still pass through the cloak.
+
+## 2026-12-25 · Hair in fine blades
+
+Changed: `software/figure.js`, `sculpt.js`, `styles.js`. In the six film styles each lock of hair was one
+round tube, so hair read as rope. Now every cut grows from the scalp as layered clumps of thin, tapered
+blades with a few stray hairs. Each blade has its own tone and a darker root, and swings from root to
+tip. The braid is a real three-strand plait. A figure builds about a third faster, because the hair is
+no longer worked out from distances (measured on a cloud machine: 7.8 s to 4.4 s for the spiky hero).
+
+Tests run: `tests/test_software_page.py` 34, with a new one: every cut is whole, the same each time,
+held at the root, never over the eyes, and no blade is wider than 35 mm. The comic, painted and grey
+looks draw the same pixels as before in the two frames compared.
+
+Untested: live playback on a laptop. Hair can still pass through shoulders and cloth.
+
+## 2026-12-25 · Steps between ways of standing
+
+New: `std/software_steps.kos`. A figure goes from stance to stance on its feet: it walks, turns round
+by stepping, or moves one foot, with the heel landing first and the arms swinging against the legs.
+`examples/software/change_of_watch.kos`, "Change of Watch", is a 16 second short acted this way.
+
+Tests: 6 in `software_steps.kos` and 1 in `change_of_watch.kos`, on both engines. They measure that no
+foot on the floor slides 12 mm or more between film frames, or sinks 4 mm, and that one is always down.
+Untested: live playback on a laptop. It walks forward only, on level ground, and does not look out for
+other figures or for set pieces in the way.
+
+## 2026-12-25 · Bodies with a waist, and ways of standing
+
+Changed: `software/figure.js` reshapes the film figures: a narrower waist, sloping shoulders, fuller
+thighs that taper to the knee, a calf, a woman's build of its own, a higher belt, trousers that hang
+and boots that follow the leg. Wrists, ankles, bone names and material codes are as they were.
+New: `std/software_stance.kos` has six standing poses with the weight on one leg, a mirror and a way
+to place and turn them. `examples/software/lookout.kos`, "The Lookout", is a short made of them.
+
+Tests: 5 in `software_stance.kos` on both engines, 1 in `lookout.kos`, and the Software page tests.
+Untested: live playback on a laptop. The stances hold still: there is no step from one to the next.
+
+## 2026-12-25 · Faces closer to modern anime
+
+Changed: `software/figure.js` gives men, women and heavy builds their own jaw, cheeks, neck and eyes.
+Eyes at rest are cut by their lids instead of showing white all round, and kit words "wide eyes",
+"narrow eyes", "sharp eyes" and "tired eyes" change them. Lips are thinner, the fringe is swept locks,
+and fear and smiles are softer on women. `software/sculpt.js` lets locks pass in front of the drawn
+brows and ends long hair in points. `software/styles.js` paints lighter lips and folds.
+
+Tests: `tests/test_software_page.py`, one new test on eye shape by build and by eye word. Chalkboard,
+comic, clay and painted were compared with the last version on a figure with no film kit.
+Untested: live playback on a laptop. Faces are still simpler than hand-drawn film close-ups.
+
 ## 2026-12-24 · Heads that turn, in the school style
 
 Changed: `std/anime_cel_turn.kos` draws a student's head at any angle from one side to the other. The
@@ -127,6 +266,23 @@ of the track's true beats; the ninth waits for a line to finish, and the plan sa
 
 Untested: how it sounds, which was measured and never heard; a real recorded song; a run on a
 laptop. A video used as a shot is not searched for camera angles or words.
+
+## 2026-12-24 · "The long duel" at dusk
+
+Changed: `examples/software/long_duel_dusk.kos` takes the grey fight of `long_duel.kos` with every
+key unchanged and dresses it: characters, city roof, wind, dust, faces, 20 camera shots, the look
+"sandhya". New in `std/software.kos`: `sw_dressing`, what stands on a rooftop (plants, crates, fire
+bowls, flags, banners) and the rain left on its floor, and `sw_bowls`, where to put its fires. In
+the six film styles: roofs have worn paving, puddles that mirror what stands over them, and
+firelight; flames and dust are painted (they were flat spikes and hard white balls); cloth rests on
+the trousers instead of the leg inside them. Sandhya has a deeper shade and a slightly lower sun.
+
+Tests run: long_duel_dusk.kos 3 and std/software.kos 25 on both engines; `tests/test_software_page.py`,
+hash baseline and std name clashes 35 passed; Go tests pass. Chalkboard, comic, clay, painted, nagari and
+agni compared with the first dusk version on two frames each: no pixel differs.
+
+Untested: playback on a laptop. Known: a sword can still pass through cloth, and a puddle can only
+mirror what the camera already sees.
 
 ## 2026-12-24 · Modern clothes and hands that gesture
 
@@ -915,6 +1071,67 @@ character; mended, it passes. The other 3 fail in this container before the chan
 
 Not fixed: the Python engine cannot write a number of more than 4,300 digits, and the Go engine can.
 Untested: any processor other than 64-bit Intel or AMD, and any system other than Linux.
+
+## 2026-12-25 · The compiler builds itself
+
+Changed: the compiler in `compiler/` now builds texts, lists, records, optional values, f-texts,
+`match`, and programs whose `main` takes an input. That is enough for it to build itself:
+`python compiler/itself.py OUT` makes a compiler that runs with no engine, and the one it makes of
+itself is the same to the last byte. With `KOSIKA_COMPILER=OUT`, `compiler/make.py` uses it.
+
+Checked: 1,000 random programs beside both engines, none wrong. An engine is still needed once, to make
+the first one (about 13 GB of memory, and the Go engine), and `kosika check` is still part of the
+engines. It cannot build decimals, `try`, imports, agents or models yet, and it writes for Linux only.
+
+## 2026-12-25 · Python and Go read into Kosika
+
+Changed: `kosika translate FILE.py` or `FILE.go` now writes a file's functions in Kosika. No model is used.
+Each function is run beside the original on about 60 made-up inputs, and only those that answer alike are
+written, with tests made of the original's answers. The rest are named, with the reason.
+
+Checked: on functions not looked at while building it, Go 152 of 673. Python was 134 of 423. Many small
+gaps are left, so most functions are still refused. The original is run on your computer, so read a file
+only if you would run it. Numbers and limits: `benchmarks/reading/README.md`.
+
+## 2026-12-25 · One style for a website, a poster, a live app and an anime scene
+
+- `std/style.kos`: a `Style` is colours by what they are for, letters, shape and
+  paint. `style_css`, `style_site`, `style_poster` and `style_film` use it. A film
+  look turned into a style goes back to film unchanged; for any other style the
+  sky, hills and clothes are worked out from its colours, and pass `flm_problems`.
+- `warning` and `wrong` are never used for decoration, and `second` and `third`
+  only appear in pictures. Agreed with the hologram interface work, whose
+  colours the `hologram` style uses (its draft 3).
+- `dressed(view, css)` in `std/live.kos`, and `software/styled.mjs`.
+- `std/anime_styles.kos` now exports `flm_light`, `flm_gap` and `flm_is_hex`.
+- Limits: the letters are the reader's own fonts unless the named ones are
+  installed. Contrast is measured on plain colours, not over a picture.
+
+## 2026-12-25 · Borrowing: one record using another's functions
+
+Changed: `borrow gallop, tired from Horse` inside a record, in both engines (kosika/borrowing.py,
+native/borrowing.go). The body is checked as if it were written in the borrowing record, and an error in
+it says who borrowed it from whom. No classes and no inheritance.
+
+Tests run: conformance case `borrowing` and four refused programs, examples/borrowing.kos 2. Fifteen
+programs, right and wrong, gave the same words and the same error code in both engines.
+
+Untested: `kosika translate` still leaves out records with functions, borrowed or not.
+
+## 2026-12-25 · Live apps and games
+
+Changed: `std/live.kos` and `kosika play FILE.kos` (native/play.go, play_app.go, play_page.html). An app
+is `start`, `on` and `look`, plain functions that Kosika calls for each click, key, letter or tick. The
+page decides nothing. `--save PAGE.html` packs the app and the engine, as WebAssembly, in one page
+(8.2 MB) that needs no server and no network. An event may take 5 seconds, and when it fails the app
+stays as it was. The page answers this computer only. Examples: `examples/live/todo.kos` and
+`examples/live/lanterns.kos`. AGENT_GUIDE.md now shows `{..task, done: true}`, which it had left out.
+
+Tests run: native/play_test.go 3, tests/test_live_apps.py 3, live.kos 5, todo.kos 3 and lanterns.kos 4 in
+both engines. Tried by hand in Chromium, opened and saved: the game drew 60 times a second in both, and
+at iPhone 13 size a held button steered the boat. The saved page made no network request.
+
+Untested: Safari, Firefox, a real phone, Windows, and an app much bigger than these two.
 
 ## 2026-12-23 · Experts that write Python and Go from Kosika
 

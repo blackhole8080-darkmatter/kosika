@@ -1,0 +1,119 @@
+import "std/designs_line.kos"
+// Nonlinear conservative shallow-water model. Units: m, m/s, s.
+record TankCell { h: Number m: Number n: Number }
+record TankFrame { t: Number surface: Number[] centre: Number[] ux: Number[] uy: Number[] volume: Number peak: Number cfl: Number minimum: Number }
+record TankRelease { x: Number y: Number mm: Number pair: Bool }
+record TankRun { schema: Text nx: Number ny: Number cell: Number rest: Number board: Text frames: TankFrame[] }
+fn tank_wall(a: TankCell, x: Bool) -> TankCell {
+  return {h:a.h,m:if x {0-a.m} else {a.m},n:if x {a.n} else {0-a.n}}
+}
+fn tank_flux(a: TankCell, b: TankCell, x: Bool) -> TankCell {
+  let ma = if x {a.m} else {a.n}
+  let mb = if x {b.m} else {b.n}
+  let va = ma/a.h
+  let vb = mb/b.h
+  let maxc = (va.abs()+(9.81*a.h).sqrt()).max(vb.abs()+(9.81*b.h).sqrt())
+  let pa = 4.905*a.h*a.h
+  let pb = 4.905*b.h*b.h
+  let px = if x {pa+pb} else {0}
+  let py = if x {0} else {pa+pb}
+  return {h:0.5*(ma+mb-maxc*(b.h-a.h)),m:0.5*(va*a.m+vb*b.m+px-maxc*(b.m-a.m)),n:0.5*(va*a.n+vb*b.n+py-maxc*(b.n-a.n))}
+}
+fn tank_step(a: TankCell[], nx: Number, ny: Number, s: Number) -> TankCell[] {
+  let xf: TankCell[] = for b in 0 until (nx+1)*ny {
+    let ix = b%(nx+1)
+    let iy = (b/(nx+1)).floor()
+    let l = a[iy*nx+(ix-1).max(0)]
+    let r = a[iy*nx+ix.min(nx-1)]
+    tank_flux(if ix == 0 {tank_wall(l,true)} else {l},if ix == nx {tank_wall(r,true)} else {r},true)
+  }
+  let yf: TankCell[] = for b in 0 until nx*(ny+1) {
+    let ix = b%nx
+    let iy = (b/nx).floor()
+    let l = a[(iy-1).max(0)*nx+ix]
+    let r = a[iy.min(ny-1)*nx+ix]
+    tank_flux(if iy == 0 {tank_wall(l,false)} else {l},if iy == ny {tank_wall(r,false)} else {r},false)
+  }
+  return for i in 0 until nx*ny {
+    let j = i+(i/nx).floor()
+    let e = xf[j+1]
+    let w = xf[j]
+    let n = yf[i+nx]
+    let b = yf[i]
+    let c = a[i]
+    {h:c.h-s*(e.h-w.h+n.h-b.h),m:c.m-s*(e.m-w.m+n.m-b.m),n:c.n-s*(e.n-w.n+n.n-b.n)}
+  }
+}
+fn tank_seed(nx: Number, ny: Number, cell: Number, rest: Number, kick: Number, cx: Number, cy: Number, pair: Bool) -> TankCell[] {
+  return for i in 0 until nx*ny {
+    let x = (i%nx+0.5-nx/2)*cell
+    let y = ((i/nx).floor()+0.5-ny/2)*cell
+    let d1 = (x-cx)*(x-cx)+(y-cy)*(y-cy)
+    let d2 = (x-0.215)*(x-0.215)+(y-0.095)*(y-0.095)
+    let h = rest+kick*((0-d1/0.0108).exp()+(if pair {0.81*(0-d2/0.0079).exp()} else {0}))
+    {h:h,m:0,n:0}
+  }
+}
+fn tank_frame(a: TankCell[], nx: Number, ny: Number, cell: Number, rest: Number, t: Number, dt: Number) -> TankFrame {
+  var vol = 0.0
+  var mn = 999.0
+  var mx = 0.0
+  var cfl = 0.0
+  let wave: Number[] = for c in a {
+    vol = vol+c.h*cell*cell
+    mn = mn.min(c.h)
+    mx = mx.max((c.m*c.m+c.n*c.n).sqrt()/c.h)
+    cfl = cfl.max(dt/cell*((c.m.abs()+c.n.abs())/c.h+2*(9.81*c.h).sqrt()))
+    ((c.h-rest)*1000000).round()
+  }
+  let y = (ny/2).floor()-1
+  let slice: Number[] = for i in 0 until nx { (wave[y*nx+i]+wave[(y+1)*nx+i])/2 }
+  let npx = (nx/4).floor()
+  let npy = (ny/4).floor()
+  let mxs: Number[] = for p in 0 until npx*npy {
+    let k = (p % npx)*4+1+((p/npx).floor()*4+1)*nx
+    let velocity = 1000*a[k].m/a[k].h
+    velocity.round()
+  }
+  let mys: Number[] = for p in 0 until npx*npy {
+    let k = (p % npx)*4+1+((p/npx).floor()*4+1)*nx
+    let velocity = 1000*a[k].n/a[k].h
+    velocity.round()
+  }
+  return {t:t,surface:wave,centre:slice,ux:mxs,uy:mys,volume:vol,peak:mx,cfl:cfl,minimum:mn}
+}
+fn tank_board() -> Text {
+  let l = ln_look(ln_default())
+  return ln_open(l,780,430,"Closed Basin: computed center slice")+ln_text(32,42,13,l.dim,ln_mono(),"start","","KOSIKA / CONSERVATIVE SHALLOW WATER")+ln_text(32,83,35,l.ink,ln_serif(),"start","","Closed Basin")+ln_text(32,117,16,l.accent,ln_sans(),"start","","32 × 24 cells  /  reflecting walls")+ln_text(32,143,13,l.dim,ln_mono(),"start","","Height and momentum evolve together; the walls pass no water.")+ln_line(48,262,730,262,l.dim,1,true,ln_arrow(l,"quiet"))+ln_line(48,226.2,730,226.2,l.dim,0.45,true,ln_arrow(l,"quiet"))+ln_line(48,297.8,730,297.8,l.dim,0.45,true,ln_arrow(l,"quiet"))+ln_text(757,230,11,l.dim,ln_mono(),"end","","+5 mm")+ln_text(757,302,11,l.dim,ln_mono(),"end","","−5 mm")+ln_line(48,180,48,342,l.ink,1,false,ln_arrow(l,"line"))+ln_text(38,172,14,l.ink,ln_serif(),"start","","η · height above still water")+ln_text(730,365,12,l.dim,ln_mono(),"end","","Center slice · basin width 1.152 m")+ln_text(32,395,14,l.ink,ln_sans(),"start","","Vertical display scale enlarged · depth averaged · no spray")+"</svg>"
+}
+fn tank_record(p: TankRelease) -> TankRun {
+  let nx = 32
+  let ny = 24
+  let cell = 0.036
+  let rest = 0.034
+  let dt = 0.014
+  var a = tank_seed(nx,ny,cell,rest,p.mm.min(22).max(5)/1000,p.x.max(0-0.40).min(0.40),p.y.max(0-0.27).min(0.27),p.pair)
+  let frames: TankFrame[] = for i in 0 until 65 {
+    let pose = tank_frame(a,nx,ny,cell,rest,i*2*dt,dt)
+    a = tank_step(tank_step(a,nx,ny,dt/cell),nx,ny,dt/cell)
+    pose
+  }
+  return {schema:"kosika.science.shallow-water/v1",nx:nx,ny:ny,cell:cell,rest:rest,board:tank_board(),frames:frames}
+}
+workflow main() -> TankRun { result = tank_record({x:0-0.245,y:0-0.055,mm:14,pair:true}) }
+workflow release(p: TankRelease) -> TankRun { result = tank_record(p) }
+test "reflecting boundary has zero mass flux; flat water stays still" {
+  p = {h:0.04,m:0.003,n:0.002}
+  wall = tank_flux(tank_wall(p,true),p,true)
+  expect wall.h.abs() < 0.0000001
+  initial = tank_seed(6,6,0.036,0.034,0,0,0,false)
+  moved = tank_step(initial,6,6,0.39)
+  expect (moved[0].h-0.034).abs() < 0.0000001 and moved[0].m == 0 and moved[21].n == 0
+}
+test "release builds flow, conserves volume and stays wet" {
+  a = tank_seed(16,12,0.05,0.034,0.014,0-0.245,0-0.055,true)
+  b = tank_step(tank_step(tank_step(a,16,12,0.28),16,12,0.28),16,12,0.28)
+  f = tank_frame(a,16,12,0.05,0.034,0,0.014)
+  g = tank_frame(b,16,12,0.05,0.034,0.042,0.014)
+  expect (f.volume-g.volume).abs() < 0.00000001 and g.minimum > 0.03 and g.peak > 0.005 and g.cfl < 1
+}

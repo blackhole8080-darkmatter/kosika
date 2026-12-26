@@ -20,6 +20,10 @@ func enterBrowser() bool {
 	// kosi_model computes all 162 cells and 7 shapes in one run. The
 	// command-line default of 10,000 is unchanged.
 	maxFunctionCalls = 1_000_000
+	// A page made by `play --save` holds its own program and only needs that.
+	if enterPlay() {
+		select {}
+	}
 	enterKosiBrowser()
 	select {}
 }

@@ -11,7 +11,17 @@
 //   speech     the head moves with the words: down a little on each strong one (std/software_speech.kos)
 //   wind-up    a quick move is preceded by a small one the other way
 //
-// The feet stay where the tracks put them, and so does a hand on a sword, on the floor or passing
+// A fighter needs more than life. A scene with a "power" prop (sw_power) gets fight stances from the same tracks:
+//
+//   stance     hips low between the feet, the back foot set wide, flat and turned out, the front one ahead, the hips
+//              turned side-on under the shoulders and the free arm held out against the sword
+//   strike     before a fast cut the weight goes back and the body coils; with it the hips drive forward and down,
+//              the trunk goes in after the blade and the free arm is thrown back
+//
+// It lets go wherever the figure leaps, falls or lies down. The sword hand goes down and forward with
+// its shoulder and no other way, so the blade keeps its line and blades that met still meet.
+//
+// With life, the feet stay where the tracks put them, and so does a hand on a sword, on the floor or passing
 // something over: the legs and arms are solved again to reach. Nothing here keeps a memory, so any
 // frame can be drawn by itself. Samples never cross a camera cut.
 //
@@ -43,9 +53,12 @@ const DELAY=SPRING.reduce((s,v,i)=>s+v*i*STEP,0);
 const LAG={head:-.05,chest:.02,arm_l:.06,arm_r:.06,fore_l:.10,fore_r:.10};
 const drift=(t,seed,rate)=>.6*Math.sin(t*rate+seed*2.4)+.4*Math.sin(t*rate*1.73+seed*5.1+1);
 
+const SURGE=.12; // how long, in seconds, a body takes to gather for a cut, and to go into it
+const SOLE=.05; // how high an ankle is over a flat sole, on a figure of size 1
 function make(scene,value,plain){
   const roots=scene.parts.filter(p=>p.name==='root'||p.name.endsWith('.root')).map(p=>p.name.slice(0,-4)),lives=scene.props.filter(p=>p.kind==='life'&&roots[Math.round(p.at[0])]!==undefined);
-  if(!lives.length)return plain;
+  const powers=scene.props.filter(p=>p.kind==='power'&&roots[Math.round(p.at[0])]!==undefined);
+  if(!lives.length&&!powers.length)return plain;
   const cuts=[];for(let i=1;i<scene.camera.length;i++){const a=scene.camera[i-1].t,b=scene.camera[i].t;if(b-a<.02)cuts.push([a,b])}
   const within=t=>{let lo=0,hi=scene.seconds;for(const [a,b] of cuts){if(t>=b-1e-6)lo=b;else{hi=a;break}}return [lo,Math.max(lo,hi)]};
   const joints={};for(const p of scene.parts)joints[p.name]=p.joint;
@@ -96,8 +109,49 @@ function make(scene,value,plain){
       if(k>0){const now=ap(fore,wrist),goal=lerp(now,ap(raw['fore_'+s],wrist),k),[a,b]=reach(arm,fore,now,goal,up,.33*size,mul(fwd,-1));P[pre+'arm_'+s]=a;P[pre+'fore_'+s]=b}
       else{P[pre+'arm_'+s]=arm;P[pre+'fore_'+s]=fore}}
   }
+  // ---- power
+  const inv=m=>[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]],bell=(q,w)=>Math.exp(-q*q/(2*w*w));
+  // how fast the end of the blade goes at time t, in the tracks alone, from 0 (still) to 1 (a full cut)
+  const quick=new Map();function speed(pre,t,span,size){const k=pre+Math.round(t*1e4)+'|'+span[0];if(quick.has(k))return quick.get(k);
+    const tip=q=>{const F=plainAt(q)[pre+'fore_r'],a=(11.53+value(pre+'fore_r','wrist',q,0))*D;return ap(F,[0,-.33*size-Math.sin(a),Math.cos(a)])},a=clamp(t-.02,...span),b=clamp(t+.02,...span),v=b>a?soft(len(sub(tip(b),tip(a)))/(b-a),4,13):0;
+    if(quick.size>4000)quick.clear();quick.set(k,v);return v}
+  // the middle of f around time t, over about w seconds each way. It is read on a fixed grid, fine enough that no
+  // spike falls between two readings, so it changes smoothly from one frame to the next
+  const GRID=1/60,about=(f,t,w)=>{let s=0,n=0;for(let i=Math.ceil((t-3*w)/GRID);i*GRID<=t+3*w;i++){const k=bell(i*GRID-t,w);s+=k*f(i*GRID);n+=k}return s/n};
+  // 1 while the figure is on its feet, 0 in the air, falling or down
+  function footed(pre,t,span,size){return about(e=>{const q=clamp(e,...span),P=plainAt(q),R=P[pre+'root'],low=Math.min(P[pre+'foot_l'].t[1],P[pre+'foot_r'].t[1]);
+    return soft(R.r[4],.80,.96)*(1-soft(low,.10*size,.20*size))*soft(R.t[1],.60*size,.80*size)},t,.10)}
+  function empower(P,f,t){
+    const who=Math.round(f.at[0]),pre=roots[who],span=within(t),amount=f.size*soft(t,f.t0-.001,f.t0+(f.t0>0?.4:0))*(f.t1>=scene.seconds?1:1-soft(t,f.t1-.4,f.t1));if(!(amount>0))return;
+    const J=n=>joints[pre+n],up=-J('fore_l')[1],size=up/.31,G=amount*footed(pre,t,span,size);
+    const hit=amount*Math.min(1,1.25*about(e=>speed(pre,clamp(e,...span),span,size),t-.03,SURGE)),coil=amount*Math.min(1,1.25*about(e=>speed(pre,clamp(e,...span),span,size),t+.34,SURGE))*(1-Math.min(1,hit));
+    const raw={};for(const p of scene.parts)if(p.name.startsWith(pre)&&!p.name.slice(pre.length).includes('.'))raw[p.name.slice(pre.length)]=P[pre+p.name.slice(pre.length)];
+    const R=raw.root,yaw=value(pre+'root','y',t,0),face=rot(0,yaw,0),fwd=[face[2],0,face[8]],right=[face[0],0,face[6]];
+    // where the feet stand: the same shift all through a fight, so a foot that was planted still is
+    const feet={};for(const s of ['l','r']){const back=s==='r',A=raw['foot_'+s],go=add(mul(fwd,(back?-.15:.09)*size*G),mul(right,(back?-.06:.03)*size*G)),toe=back?-52:6;
+      const flat=G*(1-soft(A.t[1],.10*size,.24*size))*(back?1-.65*hit:1),was=norm([A.r[2],A.r[5],A.r[8]]),out=rot(0,toe*G,0),level=m3(out,face);
+      // the sole comes down flat from wherever the tracks tipped it
+      const tipped=m3(rot(0,toe*G,0),A.r),dir=norm(lerp([tipped[2],tipped[5],tipped[8]],[level[2],level[5],level[8]],flat)),x0=norm(lerp([tipped[0],tipped[3],tipped[6]],[level[0],level[3],level[6]],flat)),y=norm(cross(dir,x0)),x=cross(y,dir);
+      const h=lerp([0,A.t[1],0],[0,Math.min(A.t[1],SOLE*size),0],flat)[1];feet[s]={t:[A.t[0]+go[0],h,A.t[2]+go[2]],r:[x[0],y[0],dir[0],x[1],y[1],dir[1],x[2],y[2],dir[2]]}}
+    // the hips: low, side-on, and thrown into the cut
+    const high=soft(R.t[1],.70*size,.90*size),drop=(.105*high+.05*hit+.03*coil)*G*size,turnTo=(-24+20*hit-8*coil)*G,push=(.03+.13*hit-.09*coil)*G*size;
+    const root={r:m3(rot(0,turnTo,0),R.r),t:add(R.t,add(mul(fwd,push-.02*size*G),[0,-drop,0]))},hipOf=s=>ap(root,J('thigh_'+s)),long=-(J('shin_l')[1]+J('foot_l')[1]);
+    for(let i=0;i<2;i++)for(const s of ['l','r']){const d=sub(hipOf(s),feet[s].t),side=Math.hypot(d[0],d[2]),most=Math.sqrt(Math.max(0,(long*.992)**2-side*side));if(d[1]>most&&G>0)root.t=add(root.t,[0,(most-d[1])*Math.min(1,G*1.6),0])}
+    P[pre+'root']=root;
+    for(const s of ['l','r']){const T={r:m3(m3(root.r,inv(R.r)),raw['thigh_'+s].r),t:hipOf(s)},low={r:m3(m3(T.r,inv(raw['thigh_'+s].r)),raw['shin_'+s].r),t:ap(T,J('shin_'+s))};
+      const F=feet[s].r,knee=norm([F[2],.0,F[8]]),[a,b,e]=reach(T,low,ap(low,J('foot_'+s)),lerp(raw['foot_'+s].t,feet[s].t,1),-J('shin_'+s)[1],-J('foot_'+s)[1],knee,Math.min(1,G*1.3));P[pre+'thigh_'+s]=a;P[pre+'shin_'+s]=b;P[pre+'foot_'+s]={r:F,t:e}}
+    // the trunk keeps its own turn in the world and leans along the blade's way; the face stays on the other fighter
+    const lean=(5+13*hit-11*coil)*G,side=(5*hit-6*coil-3)*G,more=(12*hit-16*coil-4)*G,about3=m3(face,m3(rot(lean,more,side),inv(face)));
+    const chest={r:m3(about3,raw.chest.r),t:ap(root,J('chest'))};P[pre+'chest']=chest;
+    const nod=m3(face,m3(rot(-lean*.75,-more*.8,-side*.6),inv(face)));P[pre+'head']={r:m3(nod,m3(about3,raw.head.r)),t:ap(chest,J('head'))};
+    for(const s of ['l','r']){const x=s==='l'?1:-1,w=raw['arm_'+s].r,k=G*(s==='l'?1:0),swing=m3(face,m3(rot((34*hit-30*coil-14)*k,0,(12+10*hit)*k*x),inv(face)));
+      const arm={r:m3(swing,m3(about3,w)),t:ap(chest,J('arm_'+s))},fore={r:m3(m3(m3(arm.r,inv(w)),raw['fore_'+s].r),rot(-(14-10*hit)*k,0,0)),t:ap(arm,J('fore_'+s))};
+      if(s==='l'){P[pre+'arm_l']=arm;P[pre+'fore_l']=fore;continue}
+      const wrist=[0,-.33*size,0],sunk=sub(arm.t,raw.arm_r.t),goal=add(ap(raw.fore_r,wrist),add([0,sunk[1]*.92,0],mul(fwd,.7*dot(sunk,fwd)))),[a,b]=reach(arm,fore,ap(fore,wrist),goal,up,.33*size,mul(fwd,-1));P[pre+'arm_r']=a;
+P[pre+'fore_r']=b}
+  }
   const done=new Map();
-  return t=>{const k=Math.round(t*1e5);if(done.has(k))return {...done.get(k)};const out={...plainAt(t)};for(const f of lives)if(t>=f.t0-1e-6&&t<=f.t1+1e-6)enliven(out,f,t);if(done.size>200)done.clear();done.set(k,out);return {...out}};
+  return t=>{const k=Math.round(t*1e5);if(done.has(k))return {...done.get(k)};const out={...plainAt(t)};for(const f of lives)if(t>=f.t0-1e-6&&t<=f.t1+1e-6)enliven(out,f,t);for(const f of powers)if(t>=f.t0-1e-6&&t<=f.t1+1e-6)empower(out,f,t);if(done.size>200)done.clear();done.set(k,out);return {...out}};
 }
 (typeof window!=='undefined'?window:globalThis).KosikaLife={make,reach,DELAY};
 })();
