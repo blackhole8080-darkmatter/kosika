@@ -104,13 +104,13 @@ function depth(L,x,y,side=1){const q=section(L,y),n=L.n,a=Math.min(.985,Math.abs
 
 // The build, in metres on a figure 1.8 m tall: seven and a half heads high, the shoulders about twice the waist. The side view is a
 // long S: the ribs lean back over the hips, the waist comes forward, the seat and the calves sit behind the line.
-const MAN={trunk:[[-.06,0,.006,.134,.086,.088],[.03,0,.013,.122,.083,.073],[.07,0,.013,.121,.085,.073],[.12,0,.010,.130,.094,.081],[.20,0,.003,.153,.110,.101],[.28,0,-.004,.171,.119,.117],[.35,0,-.010,.172,.109,.117],[.405,0,-.016,.146,.086,.100],[.45,0,-.018,.098,.060,.076],[.49,0,-.017,.058,.046,.054]],
+const MAN={trunk:[[-.06,0,.006,.134,.086,.088],[.03,0,.013,.122,.083,.073],[.07,0,.013,.121,.085,.073],[.12,0,.010,.130,.094,.081],[.20,0,.003,.153,.110,.101],[.28,0,-.004,.165,.119,.117],[.35,0,-.010,.162,.109,.117],[.405,0,-.016,.136,.086,.100],[.45,0,-.018,.098,.060,.076],[.49,0,-.017,.058,.046,.054]],
   hips:[[-.11,0,-.010,.088,.058,.086],[-.06,0,-.008,.140,.080,.111],[-.01,0,-.002,.146,.088,.108],[.05,0,.006,.137,.087,.090],[.10,0,.012,.127,.084,.076],[.16,0,.013,.122,.083,.073]],
   arm:[[.044,-.040,-.006,.020,.024,.026],[.022,-.030,-.004,.037,.040,.043],[-.020,-.013,-.001,.0485,.053,.054],[-.070,-.004,.001,.0495,.055,.053],[-.115,-.002,.004,.0415,.050,.046],[-.155,-.002,.005,.0385,.048,.044],[-.205,-.002,.004,.0380,.046,.045],[-.255,0,.002,.0350,.038,.040],[-.315,.001,-.002,.0345,.032,.038]],
   fore:[[.02,0,-.002,.034,.032,.036],[-.030,.004,.001,.0410,.038,.037],[-.070,.006,.003,.0425,.040,.037],[-.125,.003,.002,.0355,.036,.032],[-.180,.001,.001,.0275,.031,.028],[-.225,0,0,.0230,.028,.026]],
   thigh:[[.05,.004,.004,.064,.070,.082],[0,.012,.006,.083,.088,.092],[-.08,.014,.010,.086,.094,.084],[-.17,.011,.012,.078,.089,.073],[-.27,.005,.010,.064,.075,.062],[-.36,.000,.006,.052,.059,.053],[-.42,-.002,.006,.048,.053,.048],[-.47,-.001,.004,.047,.050,.045]],
   shin:[[.02,-.001,.004,.047,.048,.045],[-.035,0,.002,.0440,.044,.050],[-.095,.005,-.003,.0520,.040,.064],[-.15,.005,-.004,.0510,.037,.063],[-.22,.002,-.002,.0415,.035,.049],[-.30,0,-.001,.0325,.032,.037],[-.39,0,-.002,.0290,.030,.032],[-.44,0,-.004,.0310,.032,.036]]};
-const HER={trunk:[[-.06,0,.006,.128,.078,.088],[.03,0,.015,.103,.071,.064],[.07,0,.015,.100,.071,.063],[.12,0,.012,.107,.077,.068],[.19,0,.004,.123,.088,.082],[.27,0,-.004,.134,.092,.094],[.35,0,-.011,.137,.084,.094],[.405,0,-.016,.120,.069,.083],[.45,0,-.018,.082,.050,.065],[.49,0,-.017,.048,.040,.046]],
+const HER={trunk:[[-.06,0,.006,.128,.078,.088],[.03,0,.015,.103,.071,.064],[.07,0,.015,.100,.071,.063],[.12,0,.012,.107,.077,.068],[.19,0,.004,.123,.088,.082],[.27,0,-.004,.130,.092,.094],[.35,0,-.011,.128,.084,.094],[.405,0,-.016,.110,.069,.083],[.45,0,-.018,.082,.050,.065],[.49,0,-.017,.048,.040,.046]],
   hips:[[-.11,0,-.012,.090,.058,.092],[-.06,0,-.010,.145,.080,.114],[-.01,0,-.004,.145,.082,.108],[.05,0,.006,.126,.078,.085],[.10,0,.014,.110,.073,.068],[.16,0,.015,.101,.071,.063]],
   arm:MAN.arm.map(([y,x,z,a,f,b])=>[y,x-.024*Math.max(0,1+y/.18),z,a*.76,f*.74,b*.74]),fore:MAN.fore.map(([y,x,z,a,f,b])=>{const k=.80+.04*Math.max(0,Math.min(1,(-y-.12)/.1));return [y,x,z,a*k,f*k,b*k]}),
   thigh:MAN.thigh.map(([y,x,z,a,f,b])=>[y,x*.4-.003,z,a*(.95+.05*y),f*.97,b*1.0]),shin:MAN.shin.map(([y,x,z,a,f,b])=>[y,x,z,a*(y<-.38?.90:.88),f*(y<-.38?.92:.91),b*(y<-.38?.92:.91)])};
@@ -124,6 +124,23 @@ function build(look){const b=look.bulk||0,her=!!look.woman,k=her+':'+b;if(BUILT.
   L.guard=loft(widen(M.arm,h,.0135));
   BUILT.set(k,L);return L}
 
+// How far in from the rig's own shoulder joints a film figure's shoulders sit, in metres each side. The rig stands
+// its arms .47 apart, wide for a person; the hands must stay exactly where a scene put them.
+const inset=look=>{const b=look.bulk||0;return (look.woman?.036:.032)-.020*Math.max(0,b)+.004*Math.max(0,-b)};
+// Moves both shoulders in on a figure's places (without the figure's name in front). The elbows and hands do not move: the upper arm turns to
+// meet its elbow and is drawn out to reach it. In the rest pose (`rest`) the whole arm comes in instead, at its own length.
+function settle(P,look,rest){const C=P.chest,d=inset(look),out={...P};
+  for(const [s,x] of [['l',1],['r',-1]]){const A=P['arm_'+s],F=P['fore_'+s];if(!A||!F||!C)continue;
+    const v=[-x*d*C.r[0],-x*d*C.r[3],-x*d*C.r[6]],t=A.t.map((q,i)=>q+v[i]);
+    if(rest){out['arm_'+s]={r:A.r,t};out['fore_'+s]={r:F.r,t:F.t.map((q,i)=>q+v[i])};continue}
+    const a=F.t.map((q,i)=>q-A.t[i]),b=F.t.map((q,i)=>q-t[i]),la=Math.hypot(...a),lb=Math.hypot(...b),u=a.map(q=>q/la),w=b.map(q=>q/lb),k=u[0]*w[0]+u[1]*w[1]+u[2]*w[2];
+    // the smallest turn that takes the old arm's line to the new one, then the length along the arm (its own y)
+    const c=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],e=1/(1+Math.max(-.99,k)),r=new Array(9),K=lb/la;
+    const T=[k+c[0]*c[0]*e,c[0]*c[1]*e-c[2],c[0]*c[2]*e+c[1],c[1]*c[0]*e+c[2],k+c[1]*c[1]*e,c[1]*c[2]*e-c[0],c[2]*c[0]*e-c[1],c[2]*c[1]*e+c[0],k+c[2]*c[2]*e];
+    for(let i=0;i<3;i++)for(let j=0;j<3;j++)r[i*3+j]=(T[i*3]*A.r[j]+T[i*3+1]*A.r[3+j]+T[i*3+2]*A.r[6+j])*(j===1?K:1);
+    out['arm_'+s]={r,t}}
+  return out}
+
 // Each shape: [material, from, to, radius, radius, blend, squash, free, form]. Blend is in thousandths of a
 // metre when over 2. Squash [across, deep] flattens a round form. Free says what is meshed by itself: 1 the sash's
 // tails, 2 the coat's skirt, 3 and 4 the hands. A form is a loft on one part's axes, in place of the cone.
@@ -135,11 +152,11 @@ function shapes(P,look,war){
   // a band laid on the trunk along points [x, y], in front (1) or behind (-1), `out` proud of it
   const band=(m,pts,side,out,r,k=4)=>{const q=pts.map(([x,y])=>[x,y,depth(B.trunk,x,y,side)+side*out]);for(let i=1;i<q.length;i++)add(m,C,q[i-1],C,q[i],r,r,k)};
   if(look.wear&&!war){const cut=(m,part,a,part2,c,ra,rb)=>S.push([m,ap(part,a),ap(part2,c),ra,rb,6,null,0,null,true]);
-    window.KosikaWardrobe.shapes({P,B,g,h,her,bulk:b,add,form,ring,cut,depth,section,hand:handForm},look.wear);return S}
+    window.KosikaWardrobe.shapes({inset:inset(look),P,B,g,h,her,bulk:b,add,form,ring,cut,depth,section,hand:handForm},look.wear);return S}
   const top=war?1:6,front=(x,y)=>depth(B.trunk,x,y,1),back=(x,y)=>depth(B.trunk,x,y,-1);
   form(top,C,B.trunk,30,war?.012:B.trunk.y0);form(war?3:6,R,B.hips,26,B.hips.y0,war?.108:B.hips.y1);if(war)form(1,R,B.hips,20,.106,B.hips.y1);
   if(her)for(const x of [1,-1])add(top,C,[.058*x,.292,front(.058,.292)-.040],C,[.066*x,.312,front(.066,.312)-.046],.053,.044,26);
-  for(const [s,x] of [['l',1],['r',-1]]){const A=P['arm_'+s],F=P['fore_'+s],H=P['thigh_'+s],N=P['shin_'+s],O=P['foot_'+s],D=B[(war?'bare':'cloth')+s],sh=her?.026:0;
+  for(const [s,x] of [['l',1],['r',-1]]){const A=P['arm_'+s],F=P['fore_'+s],H=P['thigh_'+s],N=P['shin_'+s],O=P['foot_'+s],D=B[(war?'bare':'cloth')+s],sh=(her?.026:0)+inset(look);
     // from the neck down to the point of the shoulder, and the wall of the armpit in front and behind
     add(top,C,[.030*x,.496,-.026],C,[(.172-sh)*x,.432,-.016],.029*g*(her?.82:1),.031*g*(her?.86:1),26);
     add(top,C,[(.120-sh*.4)*x,.375,.020],C,[(.194-sh)*x,.410,.005],.048*g*(her?.88:1),.037*h*(her?.84:1),22);
@@ -526,8 +543,8 @@ function sway(poseAt,pre,t,wind,seed){
 
 // The figure's proportions, measured on the forms themselves and in metres: what a test holds them to.
 function measure(look){const B=build(look),f=faceOf(look),at=(L,y)=>[...section(L,y)],arm=at(B.barel.arm,-.02),crown=SKULL[1]+SKULL[4],w=at(B.trunk,.03),c=at(B.trunk,.28),s=at(B.hips,-.04),calf=at(B.barel.shin,-.12),ankle=at(B.barel.shin,-.36);
-  return {heads:(1.55+crown*SIZE)/((crown-f.floor)*SIZE),shoulders:2*(.235+arm[0]+arm[2]),waist:2*w[2],hips:2*s[2],chest:c[3]+c[4],middle:w[3]+w[4],seat:s[4]-s[1],small:w[4]-w[1],calf:calf[3]+calf[4],ankle:ankle[3]+ankle[4],
+  return {heads:(1.55+crown*SIZE)/((crown-f.floor)*SIZE),shoulders:2*(.235-inset(look)+arm[0]+arm[2]),waist:2*w[2],hips:2*s[2],chest:c[3]+c[4],middle:w[3]+w[4],seat:s[4]-s[1],small:w[4]-w[1],calf:calf[3]+calf[4],ankle:ankle[3]+ankle[4],
     nose:f.nose[2]+f.nose[5]+f.nose[8]-at(f.form,.062)[3],chin:at(f.form,.030)[3]-at(f.form,.046)[3],jaw:at(f.form,.050)[2]/at(f.form,.115)[2]}}
 
-window.KosikaFigure={SHAPES,shapeOf,unshape,shaped,shapedNormal,ears,measure,loftAt,build,section,jawOf,feelOf,looseJaw,strands,looseCloth,sway,clothAt,hands,handOf,handSkin,HANDS,shapes,head,face,smoothNormal,SIZE};
+window.KosikaFigure={settle,inset,SHAPES,shapeOf,unshape,shaped,shapedNormal,ears,measure,loftAt,build,section,jawOf,feelOf,looseJaw,strands,looseCloth,sway,clothAt,hands,handOf,handSkin,HANDS,shapes,head,face,smoothNormal,SIZE};
 })();

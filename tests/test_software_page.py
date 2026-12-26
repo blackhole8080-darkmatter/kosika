@@ -389,6 +389,40 @@ console.log(JSON.stringify(out));
         self.assertTrue(made["young"], "grey eyes turned the hair grey")
 
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_a_cloak_gives_way_before_a_quick_sword(self) -> None:
+        script = r"""
+const fs=require('fs');(0,eval)(fs.readFileSync(process.argv[1],'utf8'));const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
+const J={root:[0,.95,0],chest:[0,1.05,0],head:[0,1.55,0],arm_l:[.2,1.47,0],fore_l:[.2,1.16,0],arm_r:[-.2,1.47,0],fore_r:[-.2,1.16,0],thigh_l:[.095,.93,0],shin_l:[.095,.48,0],thigh_r:[-.095,.93,0],shin_r:[-.095,.48,0]};
+const pose=()=>Object.fromEntries(Object.entries(J).map(([n,p])=>[n,{r:I,t:p}])),sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const hit=(o,e,a,b,c)=>{const E=sub(b,a),G=sub(c,a),d=sub(e,o),p=cr(d,G),k=dot(E,p);if(Math.abs(k)<1e-12)return false;const s=sub(o,a),u=dot(s,p)/k,q=cr(s,E),v=dot(d,q)/k,t=dot(G,q)/k;return u>=0&&v>=0&&u+v<=1&&t>0&&t<1};
+// a sword swung across behind the back, its hilt near the body: how many moments it stands in the cloth
+const swing=(speed,told)=>{const at=t=>[[(t-.6)*speed,1,-.3],[(t-.6)*speed,.65,-1.2]],m=C.make(C.of('red cloak'),pose,0,[0,-3],1,told?t=>[at(t)]:undefined);let n=0,back=0;
+  for(let i=0;i<120;i++){const t=.5+i/600,f=m.at(t)[0],p=k=>[f.p[k*3],f.p[k*3+1],f.p[k*3+2]],[a,b]=at(t);let h=0;for(let r=0;r<f.rows-1&&!h;r++)for(let c=0;c<f.cols-1&&!h;c++){const k=r*f.cols+c;if(hit(a,b,p(k),p(k+1),p(k+f.cols+1))||hit(a,b,p(k),p(k+f.cols+1),p(k+f.cols)))h=1}n+=h}
+  const f=m.at(1.6)[0];return [n,Math.min(...f.p.filter((v,i)=>i%3===2))]};
+console.log(JSON.stringify([12,25].map(v=>({told:swing(v,true),blind:swing(v,false)}))));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "cloth.js")], capture_output=True, text=True, encoding="utf-8", check=True)
+        for cut in json.loads(run.stdout):
+            self.assertGreater(cut["blind"][0], 5, "the sword was never in the way")
+            self.assertEqual(cut["told"][0], 0, "the sword goes through the cloak")
+            self.assertLess(cut["told"][1], -0.3, "and the cloth flies out again after it")
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
+    def test_shoulders_come_in_and_the_hands_stay_where_the_scene_put_them(self) -> None:
+        script = r"""
+globalThis.window=globalThis;const fs=require('fs'),path=require('path');for(const f of ['sculpt.js','figure.js'])(0,eval)(fs.readFileSync(path.join(process.argv[1],f),'utf8'));
+const F=KosikaFigure,rot=(x,z)=>{const a=Math.cos(x),b=Math.sin(x),c=Math.cos(z),d=Math.sin(z);return [c,-d,0,a*d,a*c,-b,b*d,b*c,a]},ap=(m,p)=>[0,1,2].map(i=>m.r[i*3]*p[0]+m.r[i*3+1]*p[1]+m.r[i*3+2]*p[2]+m.t[i]),far=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+const out=[];for(const [x,z] of [[0,.1],[1.4,.3],[-.8,1.5],[2.9,.2]]){const P={chest:{r:rot(.2,.1),t:[0,1.05,0]}};for(const [s,k] of [['l',1],['r',-1]]){P['arm_'+s]={r:rot(x,z*k),t:ap(P.chest,[.235*k,.42,0])};P['fore_'+s]={r:rot(x+.4,z*k),t:ap(P['arm_'+s],[0,-.31,0])}}
+  const Q=F.settle(P,{});for(const s of ['l','r'])out.push({fore:Q['fore_'+s]===P['fore_'+s],elbow:far(ap(Q['arm_'+s],[0,-.31,0]),P['fore_'+s].t),inn:far(Q['arm_'+s].t,P['arm_'+s].t)})}
+console.log(JSON.stringify(out));
+"""
+        run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent)], capture_output=True, text=True, encoding="utf-8", check=True)
+        for arm in json.loads(run.stdout):
+            self.assertTrue(arm["fore"])
+            self.assertLess(arm["elbow"], 1e-6)  # the upper arm still ends at its elbow
+            self.assertAlmostEqual(arm["inn"], 0.032, places=6)
+
+    @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_a_cloak_rides_over_a_blade_that_is_held_against_it(self) -> None:
         script = """
 require(process.argv[1]);const C=globalThis.KosikaCloth,I=[1,0,0,0,1,0,0,0,1];
@@ -648,6 +682,9 @@ console.log(JSON.stringify(out));
                 self.assertLess(m["jaw"], 0.9)  # and the face narrows to the chin
         self.assertGreater(made["woman"]["hips"] / made["woman"]["waist"], made["plain"]["hips"] / made["plain"]["waist"])
         self.assertGreater(made["broad"]["jaw"], made["lean"]["jaw"])
+        self.assertTrue(0.25 < made["plain"]["shoulders"] / 1.8 < 0.28, made["plain"]["shoulders"])  # a person's are about .27 of the height
+        self.assertLess(made["woman"]["shoulders"], made["plain"]["shoulders"])
+        self.assertLess(made["plain"]["shoulders"] + 0.05, made["broad"]["shoulders"])
         self.assertLess(made["form"][0], 0)  # inside a form, and outside it to the side and behind
         self.assertGreater(min(made["form"][1:]), 0.2)
 

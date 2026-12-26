@@ -49,7 +49,7 @@ const step=(a,b,v)=>{const u=Math.max(0,Math.min(1,(v-a)/(b-a)));return u*u*(3-2
 const LONG={overcoat:-.40,kurta:-.36,dress:-.30},SKIRT=-.25;
 
 function shapes(k,W){
-  const {P,B,g,h,her,add,form,ring,cut,depth,section,hand}=k,R=P.root,C=P.chest,out=W.outer,blazer=out==='blazer',open=out==='jacket'||out==='overcoat'||blazer,top=out?6:7,TAU=Math.PI*2;
+  const {inset,P,B,g,h,her,add,form,ring,cut,depth,section,hand}=k,R=P.root,C=P.chest,out=W.outer,blazer=out==='blazer',open=out==='jacket'||out==='overcoat'||blazer,top=out?6:7,TAU=Math.PI*2;
   const bare=!out,collar=W.under==='shirt',pants=W.legs&&W.legs!=='skirt',full=out&&out!=='dress',thick=out==='hoodie'?.020:out==='jacket'?.019:out==='overcoat'?.017:blazer?.013:.007;
   const under=ease(B.trunk,.006),shirtHips=ease(B.hips,.010);
   // the shirt: all of it when it is worn alone, and what shows in an open front otherwise
@@ -60,7 +60,7 @@ function shapes(k,W){
     const low=out==='hoodie'?-.010:blazer?-.062:.030;form(6,R,ease(B.hips,y=>thick+bag(y-.10)),24,low,B.hips.y1)}
   if(!W.legs)form(6,R,ease(B.hips,.004),22);else form(3,R,ease(B.hips,.003),22,B.hips.y0,.075);
   if(her)for(const x of [1,-1]){const e=out?thick*.7:.004,f=y=>depth(B.trunk,.06,y,1);add(top,C,[.056*x,.292,f(.292)-.044+e],C,[.064*x,.312,f(.312)-.050+e],.053,.045,30);if(open)add(7,C,[.054*x,.292,f(.292)-.044],C,[.060*x,.312,f(.312)-.050],.053,.044,30)}
-  for(const [s,x] of [['l',1],['r',-1]]){const A=P['arm_'+s],F=P['fore_'+s],H=P['thigh_'+s],N=P['shin_'+s],O=P['foot_'+s],D=B['bare'+s],sh=her?.018:0,sleeve=full||out==='kurta'||(bare&&collar);
+  for(const [s,x] of [['l',1],['r',-1]]){const A=P['arm_'+s],F=P['fore_'+s],H=P['thigh_'+s],N=P['shin_'+s],O=P['foot_'+s],D=B['bare'+s],sh=(her?.018:0)+(inset||0),sleeve=full||out==='kurta'||(bare&&collar);
     // the shoulder, from the neck to the point, and the wall of the armpit in front and behind
     const e=out?thick*.62:.005,slim=out==='dress';
     add(top,C,[.034*x,.486,-.026],C,[(.176-sh)*x,.434,-.016],.028*g+e*.7,.033*g+e*(slim?.2:1),24);

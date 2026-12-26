@@ -2,6 +2,26 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Slimmer shoulders, and a cloak that gives way to a sword
+
+Changed: `software/figure.js`, `sculpt.js`, `wardrobe.js`, `styles.js`, `cloth.js`, `player.html`,
+`tests/test_software_page.py`. Film figures only; the grey, chalkboard and comic figures are as they were.
+
+- Shoulders were 30% of a figure's height. They are now about 27%, as on a person, and less for women.
+  Broad warriors stay broader. Only the shoulder joint moves as the figure is drawn, so elbows,
+  hands and swords stay exactly where the scene put them, and no saved key changes.
+- Long hair lies on the shoulders, front or back, instead of going through them, also when the head turns.
+- A cloak now gives way just before a quick sword and flies out again after it. Before, a cut faster than
+  about 5 m/s went straight through. When a shot opens with a sword behind the back, the cloth now
+  settles on the right side of it. With the slimmer shoulders it also bunches less.
+
+Measured: a sword stood in the cloak in 72 of 16,464 moments of "The long duel", now in none. In 16
+made-up cuts at 6 to 28 m/s it was 9.7% of the moments, now none.
+
+Tests run: `tests/test_software_page.py` and `test_software_film.py`, 44, two of them new. No `.kos` file changed.
+
+Untested: live playback on a laptop. Hair does not feel raised arms, only the shoulders and chest.
+
 ## 2026-12-25 · Kosi's window shows a sun of molten gold
 
 Changed: in the gold look Kosi's body is now the hologram sun of `std/hologram_agents.kos`, worked
