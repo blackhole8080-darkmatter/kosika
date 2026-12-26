@@ -1,0 +1,76 @@
+// Kosika Science: bounded, read-only agent handoff for the Equation Bench.
+// Models route and explain. The Kosika workflow computes and checks answers.
+import "algebra.kos"
+
+record ScienceTask { action: Text a: Number b: Number c: Number }
+record RoutePrompt { action: Text }
+record RouteChoice { room: Text }
+record ReviewPrompt { case_type: Text roots: Number[] residuals: Number[] }
+record ReviewOpinion { checked: Text }
+record ScienceRun { status: Text route: Text check: Text solution: Solution note: Text }
+
+model science_route { input: RoutePrompt output: RouteChoice }
+model science_review { input: ReviewPrompt output: ReviewOpinion }
+agent kosi_science {
+ model: science_route
+ can: []
+ max_steps: 1
+ instructions: "You are Kosi for Science. Return room equation-bench only for a request to solve a real quadratic. Otherwise return not-routed. Do not invoke tools."
+}
+agent nexus_science_review {
+ model: science_review
+ can: []
+ max_steps: 1
+ instructions: "You are the Nexus science review role. Return checked as one of no-real-roots, double-root, or two-real-roots. Use the supplied computed outputs, not a replacement computation. Do not invoke tools."
+}
+
+fn check_solve(s: Solution) -> Text {
+ let count = s.roots.length()
+ if s.discriminant < 0 and count == 0 { return "no-real-roots" }
+ if s.discriminant == 0 and count == 1 and s.residuals[0].abs() < 0.00000001 { return "double-root" }
+ if s.discriminant > 0 and count == 2 and s.roots[0] < s.roots[1] and s.residuals[0].abs() < 0.00000001 and s.residuals[1].abs() < 0.00000001 { return "two-real-roots" }
+ return "failed"
+}
+fn checked_request(task: ScienceTask) -> ScienceTask {
+ if task.action != "solve quadratic" or task.a == 0 { fail "Only nonzero real quadratics are supported here" }
+ if task.a.abs() > 12 or task.b.abs() > 12 or task.c.abs() > 12 { fail "Coefficients must be between -12 and 12" }
+ if task.a != task.a.round() or task.b != task.b.round() or task.c != task.c.round() { fail "Coefficients must be integers" }
+ return task
+}
+fn compute_approved(task: ScienceTask, route: RouteChoice) -> Solution {
+ if route.room != "equation-bench" { fail "Unsupported Science room" }
+ return solve_quadratic({a:task.a,b:task.b,c:task.c})
+}
+fn checked_solve(s: Solution) -> ReviewPrompt {
+ let check = check_solve(s)
+ if check == "failed" { fail "Computed curve failed numeric checks" }
+ return {case_type:check, roots:s.roots, residuals:s.residuals}
+}
+fn report(s: Solution, check: ReviewPrompt, review: ReviewOpinion, route: RouteChoice) -> ScienceRun {
+ if review.checked != check.case_type { fail "Nexus label disagrees with the numeric check" }
+ return {status:"reviewed",route:route.room,check:check.case_type,solution:s,note:"Kosika calculated the result. Both agents had an empty tool list."}
+}
+workflow science(task: ScienceTask) -> ScienceRun {
+ valid = checked_request(task)
+ route = ask kosi_science(action: valid.action)
+ exact = compute_approved(valid,route)
+ checked = checked_solve(exact)
+ reviewed = ask nexus_science_review(case_type:checked.case_type, roots:checked.roots, residuals:checked.residuals)
+ result = report(exact,checked,reviewed,route)
+}
+
+test "Kosi routes and Nexus agrees with a verified result" {
+ answers science_route: [{room:"equation-bench"}]
+ answers science_review: [{checked:"two-real-roots"}]
+ result = science({action:"solve quadratic",a:1,b:0-4,c:3})
+ expect result.status == "reviewed"
+ expect result.solution.roots == [1,3]
+ expect result.check == "two-real-roots"
+}
+test "agents preserve the no-real-roots case" {
+ answers science_route: [{room:"equation-bench"}]
+ answers science_review: [{checked:"no-real-roots"}]
+ result = science({action:"solve quadratic",a:1,b:2,c:3})
+ expect result.solution.roots.length() == 0
+ expect result.check == "no-real-roots"
+}
