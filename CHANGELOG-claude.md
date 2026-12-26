@@ -2,6 +2,19 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-25 · Kosi's window is lighter to draw, and shows the answer
+
+Changed: a trial on the laptop gave under 20 frames a second, stripes on the sun, and an answer lost
+under 19 steps. The sky is now one picture instead of thousands of shapes for the GPU; the sun's work
+is split over a few cores; each number of points has its own even spread; "Motion: off" draws once a
+second; and a long list of steps is cut short so that what the tools said always has its room.
+
+Tests run: `go test ./kosi`, `go vet` for Linux and Windows. The sun takes 6.5 ms a picture in the
+cloud (8.9 before). On the laptop, in the background with other programs running: 29 frames a second
+instead of 19 to 20, half the graphics chip instead of all of it, and 1 frame a second with motion off.
+
+Untested: the window in front on the laptop.
+
 ## 2026-12-25 · Slimmer shoulders, and a cloak that gives way to a sword
 
 Changed: `software/figure.js`, `sculpt.js`, `wardrobe.js`, `styles.js`, `cloth.js`, `player.html`,
