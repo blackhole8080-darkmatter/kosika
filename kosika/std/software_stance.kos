@@ -9,6 +9,8 @@
 //   looking_back  stopped halfway through a step, the face over the right shoulder
 //   ready         low and turned, the open hand ahead, the fist held back
 //   looking_up    the head back, the right hand on the heart
+//   hands_behind  one hand in the other behind the back, the chest open
+//   hands_in_front  the hands together before the belt, the head a little down
 //
 //   import "std/software_stance.kos"
 //   tracks = st_hold("", "at_ease", 0, 4).concat(st_hold("rival", "arms_folded", 0, 4))
@@ -26,7 +28,7 @@ import "software_ik.kos"
 
 export [st_names, st_stance, st_mirror, st_place, st_hold]
 
-fn st_names() -> Text[] { return ["at_ease", "hand_on_hip", "arms_folded", "looking_back", "ready", "looking_up"] }
+fn st_names() -> Text[] { return ["at_ease", "hand_on_hip", "arms_folded", "looking_back", "ready", "looking_up", "hands_behind", "hands_in_front"] }
 
 // The angles of one part, x y z; the root's place follows as px py pz, and a forearm's bend stands alone.
 fn st_turn(part: Text, v: Number[]) -> SwJoint[] { return [sw_j(part, "x", v[0]), sw_j(part, "y", v[1]), sw_j(part, "z", v[2])] }
@@ -45,7 +47,7 @@ fn st_leg(side: Text, thigh: Number[], knee: Number, foot: Number[]) -> SwJoint[
 fn st_stance(name: Text) -> SwJoint[] {
   if name == "hand_on_hip" {
     return st_body([-0.055, 0.92, 0], [0, -10, -7], [-4, 16, 14], [3, 14, -6])
-      .concat(st_arm("l", [2, -26.1, 11.5], -27.1, 0.1))
+      .concat(st_arm("l", [2.6, -12.4, 4], -22.3, 0.1))
       .concat(st_arm("r", [47.3, 46.5, 6.7], -92.9, 0.1))
       .concat(st_leg("l", [-16.69, 16.59], 28.02, [-12.6, 37.3, -17.5]))
       .concat(st_leg("r", [-8.67, 11.03], 21.66, [-11.7, -1, -4]))
@@ -59,8 +61,8 @@ fn st_stance(name: Text) -> SwJoint[] {
   }
   if name == "looking_back" {
     return st_body([0.045, 0.93, 0], [0, -24, 6], [-2, -24, -11], [-2, -40, 6])
-      .concat(st_arm("l", [-4.9, -25.9, 13.4], -27.8, 0.2))
-      .concat(st_arm("r", [24.6, 21.6, -7.3], -32.9, 0.1))
+      .concat(st_arm("l", [-4.3, -14, 3.7], -21.7, 0.2))
+      .concat(st_arm("r", [17.7, 11.3, -3], -27.1, 0.1))
       .concat(st_leg("l", [-9.38, -9.34], 15.91, [-9.4, 18.1, 0.9]))
       .concat(st_leg("r", [-14.38, -13.77], 40.69, [-0.6, -5.2, 12.3]))
   }
@@ -73,14 +75,28 @@ fn st_stance(name: Text) -> SwJoint[] {
   }
   if name == "looking_up" {
     return st_body([-0.05, 0.924, -0.02], [-3, 6, -6], [-9, 4, 9], [-22, 10, -5])
-      .concat(st_arm("l", [11.6, -21.6, 7.5], -29.9, -0.1))
+      .concat(st_arm("l", [7.6, -11.3, 3.2], -21.4, -0.1))
       .concat(st_arm("r", [-58.5, 60.5, -55.6], -111.9, 0))
       .concat(st_leg("l", [-4.37, 12.59], 26.64, [-20.2, 12.3, -11.5]))
       .concat(st_leg("r", [-10.25, 9.93], 19.26, [-6.9, -16.8, -2]))
   }
+  if name == "hands_behind" {
+    return st_body([-0.048, 0.93, -0.01], [-1, -5, -6], [-5, 7, 10], [4, 6, -4])
+      .concat(st_arm("l", [59.2, -54.6, -56.6], -38.7, 0.2))
+      .concat(st_arm("r", [63.8, 56, 54.2], -53.8, 0.3))
+      .concat(st_leg("l", [-15.92, 12.74], 24.05, [-7.4, 27.7, -10.3]))
+      .concat(st_leg("r", [-5.01, 9.71], 15.23, [-8.8, -7.7, -2.6]))
+  }
+  if name == "hands_in_front" {
+    return st_body([0.046, 0.93, -0.015], [0, 5, 5], [-1, -6, -9], [8, -5, 4])
+      .concat(st_arm("l", [-32.3, -57.8, 22.3], -34, 0.25))
+      .concat(st_arm("r", [-28.4, 59.4, -17.7], -30, 0.3))
+      .concat(st_leg("l", [-7.29, -8.6], 16.95, [-9.3, 7.5, 2.4]))
+      .concat(st_leg("r", [-16.76, -10.21], 25.23, [-8.9, -25.9, 9.2]))
+  }
   return st_body([0.05, 0.93, -0.01], [0, 6, 6], [-3, -8, -11], [4, -8, 5])
-      .concat(st_arm("l", [6.7, -28.3, 11.8], -30.7, 0.15))
-      .concat(st_arm("r", [-0.5, 30.5, -10.9], -26.6, 0.2))
+      .concat(st_arm("l", [7, -12.4, 3.8], -25.3, 0.15))
+      .concat(st_arm("r", [1.1, 14, -3], -23.4, 0.2))
       .concat(st_leg("l", [-5.91, -9.8], 15.16, [-8.7, 6.6, 2.9]))
       .concat(st_leg("r", [-16.85, -13.03], 23.31, [-6.6, -29, 10.3]))
 }

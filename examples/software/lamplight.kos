@@ -21,7 +21,7 @@ fn she() -> StpMark[] {
     {t: 9.4, stance: "at_ease", mirror: false, x: -1.3, z: -0.54, turn: 247}]
 }
 fn he() -> StpMark[] {
-  return [{t: 0, stance: "at_ease", mirror: true, x: -2.35, z: -0.98, turn: 78},
+  return [{t: 0, stance: "hands_behind", mirror: false, x: -2.35, z: -0.98, turn: 78},
     {t: 7.2, stance: "at_ease", mirror: false, x: -2.35, z: -0.98, turn: 67}]
 }
 

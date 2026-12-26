@@ -2,6 +2,20 @@
 
 One entry per task: date, what changed, tests run with counts, what is untested.
 
+## 2026-12-26 · Arms that rest, and weight that stays on one leg
+
+Changed: `std/software_stance.kos`, `std/software_steps.kos`, `software/life.js`, `examples/software/lamplight.kos`.
+
+- In the standing poses, relaxed arms hang by the body with the elbow back, where they were held out.
+- Two poses are new: `hands_behind` and `hands_in_front`.
+- `sw_life` no longer pushes the hips over the other leg when a pose already has its weight on one. The
+  two used to cancel, so the figure stood up straight.
+- In a walk the arms swing forward and back, not out to the sides.
+
+Tests: the 5 in `software_stance.kos` and 6 in `software_steps.kos`, and one each in the four scenes
+that use them. The life test also measures that a poised figure keeps its leg and its feet.
+Not tested: live playback on a laptop.
+
 ## 2026-12-26 · Houses, cedars, boulders, walls and meadows close to the characters
 
 New: `software/country.js`, `examples/software/lamplight.kos`. Changed: `std/software.kos`,

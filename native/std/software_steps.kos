@@ -365,7 +365,7 @@ fn stp_frame(m: StpMove, path: StpPath, t: Number) -> StpFrame {
   for i in 0 until 2 {
     let s = stp_side(i)
     let swing = gait * s
-    arms = arms.append(stp_blend(m.walk, m.a.arms[i], sw_rot(4 - 24 * swing, -12 * s, 8 * s), m.b.arms[i], late, on))
+    arms = arms.append(stp_blend(m.walk, m.a.arms[i], sw_rot(3 - 22 * swing, -6 * s, 2.5 * s), m.b.arms[i], late, on))
     let loose = -20 - 14 * swing.max(-0.4)
     bends = bends.append(if m.walk { stp_mix(stp_mix(m.a.bends[i], loose, late), m.b.bends[i], on) } else { stp_mix(m.a.bends[i], m.b.bends[i], late) })
     hands = hands.append(if m.walk { stp_mix(stp_mix(m.a.hands[i], 0.25, late), m.b.hands[i], on) } else { stp_mix(m.a.hands[i], m.b.hands[i], late) })

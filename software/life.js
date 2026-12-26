@@ -78,18 +78,21 @@ function make(scene,value,plain){
       if(p.kind!=='letter')continue;const mine=Math.round(p.at[0])===who&&(p.at[1]?'l':'r')===side;if(!mine)continue;
       for(const o of scene.props)if(o!==p&&o.kind==='letter'){if(Math.abs(p.t1-o.t0)<.05)k=Math.max(k,1-soft(Math.abs(t-p.t1),.12,.55));if(Math.abs(o.t1-p.t0)<.05)k=Math.max(k,1-soft(Math.abs(t-p.t0),.12,.55))}}
     return k}
+  // 1 for a figure whose poses put its weight on one leg already, as those of std/software_stance.kos do: life then
+  // only lets the weight drift, and does not push the hips over the other leg and stand the figure up straight
+  const poised={};for(const pre of roots)poised[pre]=scene.tracks.some(tr=>tr.part===pre+'root'&&tr.axis==='z'&&tr.keys.some(k=>Math.abs(k.v)>3&&Math.abs(k.v)<15))?1:0;
   function enliven(out,f,t){
     const who=Math.round(f.at[0]),pre=roots[who],P=out,amount=f.size*soft(t,f.t0-.001,f.t0+(f.t0>0?.4:0))*(f.t1>=scene.seconds?1:1-soft(t,f.t1-.4,f.t1));if(!(amount>0))return;
     const raw={};for(const p of scene.parts)if(p.name.startsWith(pre)&&!p.name.slice(pre.length).includes('.'))raw[p.name.slice(pre.length)]=P[p.name];
     const J=n=>joints[pre+n],up=-J('fore_l')[1],size=up/.31,span=within(t),side=f.at[1]<0?-1:1,seed=who*3.7+1,g=amount*stands(pre,t,span,size),v=(n,x)=>value(pre+n,x,t,0);
     // the hips: over the leg that carries the figure, higher on that side, turned a little
-    const w=side*(.78+.22*drift(t,seed,.55)),R=raw.root,right=[R.r[0],R.r[3],R.r[6]],fwd=[R.r[2],R.r[5],R.r[8]];
+    const own=poised[pre],w=side*(.78*(1-own)+.22*drift(t,seed,.55)),R=raw.root,right=[R.r[0],R.r[3],R.r[6]],fwd=[R.r[2],R.r[5],R.r[8]];
     const hipsIn=rot(0,-6*w*g,6.5*w*g);let root={r:m3(R.r,hipsIn),t:add(R.t,add(mul(right,.062*w*g*size),mul(fwd,.006*drift(t,seed+2,.8)*g*size)))};
     // the feet: the free one a little forward and out, both turned out
-    const feet={};for(const s of ['l','r']){const x=s==='l'?1:-1,free=x!==side,A=raw['foot_'+s],go=free?g:0;feet[s]={t:add(A.t,add(mul(right,x*.05*go*size),mul(fwd,.11*go*size))),r:m3(rot(0,x*(free?28:8)*g,0),A.r)}}
+    const feet={};for(const s of ['l','r']){const x=s==='l'?1:-1,free=x!==side,A=raw['foot_'+s],go=free?g*(1-own):0;feet[s]={t:add(A.t,add(mul(right,x*.05*go*size),mul(fwd,.11*go*size))),r:m3(rot(0,x*(free?28:8)*g*(1-own),0),A.r)}}
     const long=-(J('shin_l')[1]+J('foot_l')[1]),hipOf=s=>ap(root,J('thigh_'+s)),carry=side>0?'l':'r';
     if(g>0){ // the leg that carries is nearly straight, and neither has to stretch
-      for(let i=0;i<3;i++){const d=sub(hipOf(carry),feet[carry].t),flat=Math.hypot(d[0],d[2]),want=Math.sqrt(Math.max(0,(long*.997)**2-flat*flat));root.t=add(root.t,[0,(want-d[1])*.7*g,0])}
+      for(let i=0;i<3;i++){const d=sub(hipOf(carry),feet[carry].t),flat=Math.hypot(d[0],d[2]),want=Math.sqrt(Math.max(0,(long*.997)**2-flat*flat));root.t=add(root.t,[0,(want-d[1])*.7*g*(1-own),0])}
       for(const s of ['l','r']){const d=sub(hipOf(s),feet[s].t),flat=Math.hypot(d[0],d[2]),most=Math.sqrt(Math.max(0,(long*.998)**2-flat*flat));if(d[1]>most)root.t=add(root.t,[0,most-d[1],0])}}
     P[pre+'root']=root;
     for(const s of ['l','r']){const top={r:m3(m3(root.r,[R.r[0],R.r[3],R.r[6],R.r[1],R.r[4],R.r[7],R.r[2],R.r[5],R.r[8]]),raw['thigh_'+s].r),t:hipOf(s)};

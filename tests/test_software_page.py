@@ -494,9 +494,10 @@ const scene=(props,cut=3)=>({seconds:6,parts,tracks,camera:[{t:0},{t:cut},{t:cut
 const gap=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i])),tilt=M=>Math.asin(M.r[3])/D,L=life(1),R=life(-1),a=L(1),p=plain(1),b=R(1);let slide=0,sound=true;
 for(let i=0;i<120;i++){const q=L(i*.05);for(const k in q)sound=sound&&q[k].t.every(Number.isFinite)&&q[k].r.every(Number.isFinite);for(const f of ['foot_l','foot_r'])slide=Math.max(slide,gap(q[f].t,a[f].t))}
 const hand=M=>ap(M.fore_r,[0,-.33,0]),pass=[{kind:'letter',at:[0,0],size:1,t0:0,t1:4},{kind:'letter',at:[1,1],size:1,t0:4,t1:6}],H=K.make(scene([{kind:'life',at:[0,1],size:1,t0:0,t1:6},...pass]),value,plain);
+tracks.push({part:'root',axis:'z',keys:[{t:0,v:6}]});const stood=life(-1)(1),posed=plain(1);tracks.pop();
 const fresh=life(1),apart=life(1,2.2),arm=t=>hand(L(t))[1]-hand(plain(t))[1];
 console.log(JSON.stringify({same:K.make(scene([]),value,plain)===plain,sound,slide,stay:gap(a.foot_l.t,p.foot_l.t),left:a.root.t[0]-p.root.t[0],right:b.root.t[0]-p.root.t[0],hips:tilt(a.root),chest:tilt(a.chest),
-  again:gap(fresh(4.4).head.t,L(4.4).head.t),held:gap(hand(H(4)),hand(plain(4))),late:arm(2.2),cut:gap(hand(apart(2.19)),hand(life(1,5)(2.19)))}));
+  again:gap(fresh(4.4).head.t,L(4.4).head.t),held:gap(hand(H(4)),hand(plain(4))),poised:tilt(stood.root),over:Math.abs(stood.root.t[0]-posed.root.t[0]),foot:Math.max(gap(stood.foot_l.t,posed.foot_l.t),gap(stood.foot_r.t,posed.foot_r.t)),late:arm(2.2),cut:gap(hand(apart(2.19)),hand(life(1,5)(2.19)))}));
 """
         run = subprocess.run(["node", "-e", script, str(Path(sp.PLAYER).parent / "life.js")], capture_output=True, text=True, encoding="utf-8", check=True)
         made = json.loads(run.stdout)
@@ -508,6 +509,10 @@ console.log(JSON.stringify({same:K.make(scene([]),value,plain)===plain,sound,sli
         self.assertLess(made["right"], -0.03)
         self.assertGreater(made["hips"], 2)  # the hips and the chest tilt against each other
         self.assertLess(made["chest"], -1)
+        # a pose that has its weight on one leg keeps it there, whichever leg the scene's life would choose
+        self.assertGreater(made["poised"], 4)
+        self.assertLess(made["over"], 0.02)
+        self.assertLess(made["foot"], 0.002)
         self.assertLess(made["again"], 1e-9)  # any frame can be drawn by itself
         self.assertLess(made["held"], 0.002)
         self.assertLess(made["late"], -0.01)  # a raised hand trails the pose
